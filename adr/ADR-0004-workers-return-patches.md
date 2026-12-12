@@ -1,6 +1,6 @@
 # ADR-0004: Workers return patches; only the gate writes
 
-Status: Proposed.
+Status: Accepted by the owner, 2026-12-12.
 
 ## Context
 
