@@ -45,7 +45,7 @@ You drive it from a console: a page on GitHub Pages where you shape an outcome i
 
 ## Cost
 
-On a public repository, standard GitHub-hosted runners are free, with up to 20 concurrent jobs and 6 hours per job. The cost that limits this factory is model usage, billed per token through Amazon Bedrock on your AWS account. Every run has hard caps on calls and time, stops cleanly when it reaches one, and resumes from where it stopped ([ADR-0006](adr/ADR-0006-budgets-and-model-access.md)). The console has a daily cap of its own, and an AWS Budgets alert backs up both ([ADR-0012](adr/ADR-0012-bedrock-through-oidc.md)). The console's Lambda functions, table, and function URLs should cost very little at one person's usage.
+On a public repository, standard GitHub-hosted runners are free, with up to 20 concurrent jobs and 6 hours per job. The cost that limits this factory is model usage, billed per token through Amazon Bedrock on your AWS account. Every run has hard caps on calls and time, stops cleanly when it reaches one, and resumes from where it stopped ([ADR-0012](adr/ADR-0012-bedrock-through-oidc.md)). The console has a daily cap of its own, and an AWS Budgets alert backs up both ([ADR-0012](adr/ADR-0012-bedrock-through-oidc.md)). The console's Lambda functions, table, and function URLs should cost very little at one person's usage.
 
 ## Repository settings
 

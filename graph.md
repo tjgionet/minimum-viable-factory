@@ -38,7 +38,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-302 | Each role has a tool allowlist | J-301 | ADR-0007 | open |
 | J-401 | Workers write back facts | J-202 | ADR-0011 | open |
 | J-403 | Every agent call leaves a complete trace | J-302 | ADR-0008 | open |
-| J-501 | Runs stop at their caps and resume | J-201 | ADR-0006 | open |
+| J-501 | Runs stop at their caps and resume | J-201 | ADR-0012 | open |
 | J-101 | Outcomes are files the owner commits | J-303 | ADR-0002 | open |
 | J-102 | Product owner breaks an outcome into jobs | J-101, J-302 | ADR-0011 | open |
 | J-103 | Reviewer checks criteria for what they leave out | J-102 | ADR-0005 | open |
@@ -50,7 +50,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-602 | Inherited requirements are part of proof | J-601 | ADR-0010 | open |
 | J-603 | Two requirements ship with version 1 | J-602, J-305 | ADR-0009, ADR-0010 | open |
 | J-404 | A run can be replayed from its records | J-403 | ADR-0008 | open |
-| J-502 | Outcomes are computed, not estimated | J-201, J-501 | ADR-0006 | open |
+| J-502 | Outcomes are computed, not estimated | J-201, J-501 | ADR-0012 | open |
 | J-503 | Escalations reach the owner | J-104 | ADR-0002 | open |
 | J-701 | Only the owner can sign in | J-303 | ADR-0013 | open |
 | J-702 | The product owner conversation is live and can only draft | J-701, J-102 | ADR-0012, ADR-0013 | open |
@@ -72,17 +72,17 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0003](adr/ADR-0003-graph-as-files.md) | Graph as append-only files on a state branch; proof is code | Superseded by ADR-0011 |
 | [ADR-0004](adr/ADR-0004-workers-return-patches.md) | Workers return patches; only the gate writes | Accepted |
 | [ADR-0005](adr/ADR-0005-locked-tests-and-required-checks.md) | Tests locked by path; required checks for version 1 | Accepted |
-| [ADR-0006](adr/ADR-0006-budgets-and-model-access.md) | Hard budgets; agents through pinned Claude Code | Accepted |
+| [ADR-0006](adr/ADR-0006-budgets-and-model-access.md) | Hard budgets; agents through pinned Claude Code | Superseded by ADR-0012 |
 | [ADR-0007](adr/ADR-0007-untrusted-input-and-tool-allowlist.md) | Outside content is data; tool allowlist per role | Accepted |
 | [ADR-0008](adr/ADR-0008-traces.md) | Every agent run leaves a trace written by code | Accepted |
 | [ADR-0009](adr/ADR-0009-dependencies-verified.md) | Dependencies verified by code; TypeScript and npm first | Accepted |
 | [ADR-0010](adr/ADR-0010-enterprise-requirements.md) | Enterprise requirements in one owned folder, attached to every job | Accepted |
 | [ADR-0011](adr/ADR-0011-factory-in-typescript.md) | The factory is written in TypeScript; graph stays as files | Accepted |
-| [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret; supersedes ADR-0006 once accepted | Proposed |
+| [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret; budgets unchanged | Accepted |
 | [ADR-0013](adr/ADR-0013-owner-console-on-aws.md) | Owner console: GitHub Pages and a serverless AWS backend | Proposed |
 | [ADR-0014](adr/ADR-0014-approval-runs-a-deterministic-pusher.md) | Approval runs a deterministic pusher, never an agent | Proposed |
 
-Edges: ADR-0011 `supersedes` ADR-0003.
+Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006.
 
 ## Version 1 is done when
 

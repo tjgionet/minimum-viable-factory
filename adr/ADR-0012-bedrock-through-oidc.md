@@ -1,6 +1,6 @@
 # ADR-0012: Agents reach Claude through Amazon Bedrock, with no stored secret
 
-Status: Proposed. Direction chosen by the owner on 2026-12-12 (Bedrock, on AWS); the details below are proposed. Supersedes ADR-0006 once accepted.
+Status: Accepted by the owner, 2026-12-12. Supersedes ADR-0006.
 
 This restates ADR-0006 with one change: model access goes through Amazon Bedrock under short-lived AWS credentials, instead of a Claude subscription token stored as a repository secret. The budgets in ADR-0006 stand as accepted.
 

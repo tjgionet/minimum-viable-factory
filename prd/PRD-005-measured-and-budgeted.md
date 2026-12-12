@@ -7,7 +7,7 @@ Kit: E7, WO1, WO2, WO4, WO5. Quick Assessment: question 10.
 ## Jobs
 
 ### J-501 Runs stop at their caps and resume
-- Each run enforces the caps in ADR-0006. At a cap it stops, records which cap, and leaves the frontier intact; the next run continues from it.
+- Each run enforces the caps in ADR-0012. At a cap it stops, records which cap, and leaves the frontier intact; the next run continues from it.
 - Test: a fixture run with a cap of two calls stops after two, and the next run dispatches the same intent.
 
 ### J-502 Outcomes are computed, not estimated

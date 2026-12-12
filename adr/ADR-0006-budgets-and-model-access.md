@@ -1,6 +1,6 @@
 # ADR-0006: Hard budgets, and how agents reach the model
 
-Status: Accepted by the owner, 2026-12-12.
+Status: Superseded by [ADR-0012](ADR-0012-bedrock-through-oidc.md), 2026-12-12. Accepted by the owner earlier the same day; the budgets stand, and only model access changed, to Amazon Bedrock.
 
 ## Context
 
