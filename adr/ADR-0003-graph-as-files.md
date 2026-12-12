@@ -1,6 +1,6 @@
 # ADR-0003: The graph lives in the repository as files; proof is a query in code
 
-Status: Proposed. The alternatives are open; this is the owner's call.
+Status: Accepted by the owner, 2026-12-12.
 
 ## Context
 
