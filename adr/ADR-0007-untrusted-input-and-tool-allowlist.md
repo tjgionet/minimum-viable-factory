@@ -1,6 +1,6 @@
 # ADR-0007: Outside content is data, and every tool an agent can use is allowlisted
 
-Status: Proposed.
+Status: Accepted by the owner, 2026-12-12.
 
 ## Context
 
