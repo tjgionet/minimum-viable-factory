@@ -10,7 +10,7 @@ This adds the console (PRD-007) to version 1. ADR-0001's bar is unchanged: the f
 
 ## Decision
 
-1. **The page** is a static TypeScript app on GitHub Pages, built and published from this repository. It holds no secret.
+1. **The page** is a static TypeScript app on GitHub Pages, built and published from this repository, and it is the console's whole interface: the conversation, approvals, Run, status, and results all happen there. It holds no secret, so it is fine that anyone can load it.
 2. **The backend** is AWS Lambda behind function URLs with response streaming, defined as infrastructure code in `infra/` (AWS CDK, TypeScript) and deployed by the owner. Three functions, each holding only what it needs:
 
     | Function | Can | Cannot |
@@ -21,7 +21,7 @@ This adds the console (PRD-007) to version 1. ADR-0001's bar is unchanged: the f
 
     This is ADR-0004's rule applied to the console: the function that runs a model holds nothing that can write, and the function that writes runs no model.
 
-3. **Only the owner gets in.** Sign-in is through a GitHub App installed on this repository only. Every function refuses any request without a valid session, and `session` issues one only when the GitHub user's numeric ID matches the owner's, stored in configuration, not their username, which can change.
+3. **Only the owner gets in.** Each function accepts browser requests only from the console's Pages address (CORS), which stops other sites using the owner's browser to call it. That is not the security boundary, since anything outside a browser can send any origin; the session check is. Sign-in is through a GitHub App installed on this repository only. Every function refuses any request without a valid session, and `session` issues one only when the GitHub user's numeric ID matches the owner's, stored in configuration, not their username, which can change.
 4. **Not a control plane.** The backend is reachable from the internet, so the kit's rule that the coordinator is not (H3) is kept by giving it no control: it cannot dispatch intents, approve tests, merge, or change any graph. The most it can do is what the owner could do in GitHub themselves: open a pull request into `outcomes/` and press Run, each only after the owner's approval on the page.
 5. **Drafts** are stored in a DynamoDB table, readable by `chat` and `pusher`, keyed by draft, with the full conversation that produced each one.
 6. **Status and results come from the factory's own records.** The page reads the public `factory-state` branch and the Actions run status through GitHub's API: the frontier, each job's proof state, evidence, escalations, and cost so far. When an outcome is proven, the page shows what was delivered and links to it: the merged changes, the release, and, if the outcome describes a web app, its deployed preview.
@@ -33,6 +33,7 @@ This adds the console (PRD-007) to version 1. ADR-0001's bar is unchanged: the f
 
 - **GitHub only, no backend.** Each message starts a workflow run, so replies take about a minute. Rejected: the owner wants a live conversation.
 - **One function doing everything.** Simpler, but one function would hold both a model and write access, which ADR-0004 rules out.
+- **Amazon Bedrock AgentCore or the Strands Agents framework** to run the product owner agent. Considered by the owner on 2026-12-12 and set aside for version 1. The console's agent is one model in conversation with the owner, which a streaming Lambda function handles. The factory already keeps memory, traces, and tool limits in its own code, on purpose, so that code decides (V6); a managed runtime would duplicate those and put the most security-critical parts where they cannot be read or tested here. Worth revisiting if agents should run long tasks in AWS rather than in GitHub Actions.
 
 ## Consequences
 
