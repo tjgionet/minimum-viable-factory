@@ -1,6 +1,6 @@
 # ADR-0002: Runs on GitHub Actions in this repository, started only by its owner
 
-Status: Proposed.
+Status: Accepted by the owner, 2026-12-12.
 
 ## Context
 

@@ -60,7 +60,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | ADR | Decision | Status |
 |---|---|---|
 | [ADR-0001](adr/ADR-0001-minimum-is-the-quick-assessment.md) | The minimum is the kit's Quick Assessment; deferrals recorded | Accepted |
-| [ADR-0002](adr/ADR-0002-github-actions-owner-only.md) | GitHub Actions in this repository, started only by its owner | Proposed |
+| [ADR-0002](adr/ADR-0002-github-actions-owner-only.md) | GitHub Actions in this repository, started only by its owner | Accepted |
 | [ADR-0003](adr/ADR-0003-graph-as-files.md) | Graph as append-only files on a state branch; proof is code | Superseded by ADR-0011 |
 | [ADR-0004](adr/ADR-0004-workers-return-patches.md) | Workers return patches; only the gate writes | Accepted |
 | [ADR-0005](adr/ADR-0005-locked-tests-and-required-checks.md) | Tests locked by path; required checks for version 1 | Proposed |
