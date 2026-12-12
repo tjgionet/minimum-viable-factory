@@ -1,6 +1,6 @@
 # ADR-0010: Enterprise requirements live in one owned folder and attach to every job
 
-Status: Proposed.
+Status: Accepted by the owner, 2026-12-12.
 
 ## Context
 
