@@ -1,6 +1,6 @@
 # ADR-0005: Tests are locked by path; required checks for version 1
 
-Status: Proposed.
+Status: Accepted by the owner, 2026-12-12.
 
 ## Context
 
