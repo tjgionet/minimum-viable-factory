@@ -1,6 +1,6 @@
 # ADR-0001: The minimum is the kit's Quick Assessment
 
-Status: Proposed. Accepted only by the owner.
+Status: Accepted by the owner, 2026-12-12.
 
 ## Context
 
