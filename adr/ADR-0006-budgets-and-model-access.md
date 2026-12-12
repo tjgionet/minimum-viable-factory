@@ -1,6 +1,6 @@
 # ADR-0006: Hard budgets, and how agents reach the model
 
-Status: Proposed.
+Status: Accepted by the owner, 2026-12-12.
 
 ## Context
 
