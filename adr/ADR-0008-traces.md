@@ -1,6 +1,6 @@
 # ADR-0008: Every agent run leaves a trace written by code
 
-Status: Proposed.
+Status: Accepted by the owner, 2026-12-12.
 
 ## Context
 

@@ -66,7 +66,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0005](adr/ADR-0005-locked-tests-and-required-checks.md) | Tests locked by path; required checks for version 1 | Accepted |
 | [ADR-0006](adr/ADR-0006-budgets-and-model-access.md) | Hard budgets; agents through pinned Claude Code | Accepted |
 | [ADR-0007](adr/ADR-0007-untrusted-input-and-tool-allowlist.md) | Outside content is data; tool allowlist per role | Accepted |
-| [ADR-0008](adr/ADR-0008-traces.md) | Every agent run leaves a trace written by code | Proposed |
+| [ADR-0008](adr/ADR-0008-traces.md) | Every agent run leaves a trace written by code | Accepted |
 | [ADR-0009](adr/ADR-0009-dependencies-verified.md) | Dependencies verified by code; TypeScript and npm first | Accepted |
 | [ADR-0010](adr/ADR-0010-enterprise-requirements.md) | Enterprise requirements in one owned folder, attached to every job | Proposed |
 | [ADR-0011](adr/ADR-0011-factory-in-typescript.md) | The factory is written in TypeScript; graph stays as files | Accepted |
