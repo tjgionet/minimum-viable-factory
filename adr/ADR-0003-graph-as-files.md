@@ -1,6 +1,6 @@
 # ADR-0003: The graph lives in the repository as files; proof is a query in code
 
-Status: Accepted by the owner, 2026-12-12.
+Status: Superseded by [ADR-0011](ADR-0011-factory-in-typescript.md), 2026-12-12. Accepted by the owner earlier the same day; the only change is the factory's own language.
 
 ## Context
 
