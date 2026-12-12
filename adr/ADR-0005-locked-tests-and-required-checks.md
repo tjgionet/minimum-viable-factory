@@ -9,8 +9,8 @@ The kit requires tests to be written from the PRD before implementation, and tha
 ## Decision
 
 1. For each job, a testing intent writes its tests first, under `tests/<job-id>/`. The gate merges them to `main` only after the reviewer has checked the criteria for missing behaviors (E1) and the owner has approved the pull request. From then on they are locked.
-2. Protected paths: `tests/`, `enterprise/`, `.github/`, verification config (`pyproject.toml` test sections, `pytest.ini`, `conftest.py`, linter and type-checker config), and `state/`. An implementation patch touching any of them is refused.
-3. Required check types for a job in version 1: at least one `integration` or `e2e` test against real dependencies, `static` (linter), `type_check` where the language has one, and `review`. `stub_scan` and `coverage` are advisory; `mutation` is advisory (ADR-0001).
+2. Protected paths: `tests/`, `enterprise/`, `.github/`, verification config (`tsconfig.json`, the test runner's config such as `vitest.config.ts`, the linter's config such as `eslint.config.js`, and the `scripts` section of `package.json`), and `state/`. An implementation patch touching any of them is refused.
+3. Required check types for a job in version 1: at least one `integration` or `e2e` test against real dependencies, `static` (the linter), `type_check` (`tsc --noEmit` in strict mode), and `review`. `stub_scan` and `coverage` are advisory; `mutation` is advisory (ADR-0001).
 4. A canary job ships with the factory: a stub implementation that returns a hardcoded value for a job with real tests. The gate must refuse it. It runs on every change to the gate (V3), and on the owner's request.
 
 ## Consequences

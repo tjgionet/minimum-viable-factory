@@ -4,7 +4,7 @@ Outcome: the owner commits an outcome, and the factory delivers working software
 Personas: P1 Owner.
 Kit: E1, E3, E7. Quick Assessment: the precondition for all eleven.
 
-Version 1 builds Python projects (ADR-0009). A target project lives in its own folder or repository named in the outcome file.
+Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-0009). A target project lives in its own folder or repository named in the outcome file.
 
 ## Jobs
 
@@ -35,5 +35,5 @@ Version 1 builds Python projects (ADR-0009). A target project lives in its own f
 - Test: a fixture intent that exceeds the turn cap ends with facts written and a split request, not a partial merge.
 
 ### J-106 A first real outcome is proven end to end
-- The factory takes `outcomes/0001-example.md`, a small Python command-line tool with at least three jobs, and proves every job and merges it, with no code written by a person.
+- The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs, and proves every job and merges it, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.

@@ -20,7 +20,7 @@ Kit: V1, V2, V3, V6. Quick Assessment: questions 1, 2, 3, 4 (2, 3 and 4 are stop
 ### J-203 Tests are locked by path
 - The gate refuses an implementation patch that touches any protected path (ADR-0005), and records the refusal as a finding.
 - Tests for a job change only through a testing intent, approved by the owner.
-- Test: an implementation patch that edits `tests/`, `.github/`, `conftest.py`, or `pyproject.toml` test settings is refused; the same code change without them is applied.
+- Test: an implementation patch that edits `tests/`, `.github/`, `tsconfig.json`, the test runner or linter config, or the `scripts` in `package.json` is refused; the same code change without them is applied.
 
 ### J-204 A hollow implementation fails the gate
 - The stub canary (ADR-0005) runs on every change to the gate or its checks, and on request.
