@@ -13,8 +13,9 @@ These rules apply to every agent that works here: the agents that build the fact
 | You are | You may change | You may not change |
 |---|---|---|
 | Product owner | `prd/`, `graph.md` (personas, outcomes, jobs, criteria) | Anything else |
+| Product owner in the console | Drafts only, in the drafts table. The owner approves; deterministic code commits (ADR-0014). | Anything in the repository |
 | Testing agent | `tests/` for the job you were given | Source code, CI, other jobs' tests |
-| Implementation worker | Source code for your job | `tests/`, `.github/`, `enterprise/`, verification config, lockfiles except through a dependency request (H4) |
+| Implementation worker | Source code for your job | `tests/`, `.github/`, `enterprise/`, `infra/`, verification config, lockfiles except through a dependency request (H4) |
 | Reviewer | Nothing. You record challenges. | Everything |
 | A person | Anything, including `adr/` | |
 

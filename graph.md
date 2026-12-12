@@ -19,6 +19,7 @@ The PRD and ADR graph for the minimum viable factory. Edge meanings follow the m
 | [PRD-004](prd/PRD-004-learns-and-can-be-replayed.md) | Learns as it goes, and every run can be replayed | 8, 9 | E4, E12 |
 | [PRD-005](prd/PRD-005-measured-and-budgeted.md) | Measured and within budget | 10 | E7, WO1, WO2, WO4, WO5 |
 | [PRD-006](prd/PRD-006-enterprise-requirements.md) | Enterprise requirements reach every job | 11 | E14 |
+| [PRD-007](prd/PRD-007-owner-console.md) | The owner drives the factory from one page | adds no new authority | V6, H1, H3, E7, E12 |
 
 ## Jobs
 
@@ -51,9 +52,16 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-404 | A run can be replayed from its records | J-403 | ADR-0008 | open |
 | J-502 | Outcomes are computed, not estimated | J-201, J-501 | ADR-0006 | open |
 | J-503 | Escalations reach the owner | J-104 | ADR-0002 | open |
+| J-701 | Only the owner can sign in | J-303 | ADR-0013 | open |
+| J-702 | The product owner conversation is live and can only draft | J-701, J-102 | ADR-0012, ADR-0013 | open |
+| J-703 | Approval opens a pull request through deterministic code | J-702, J-101 | ADR-0014 | open |
+| J-704 | Run starts the factory as the owner | J-701 | ADR-0002, ADR-0014 | open |
+| J-705 | The page shows the factory's status from its records | J-701, J-403, J-502 | ADR-0013 | open |
+| J-706 | The result is presented when an outcome is proven | J-705 | ADR-0013 | open |
+| J-707 | Console spend is capped and every call is traced | J-702 | ADR-0012, ADR-0013 | open |
 | J-106 | A first real outcome is proven end to end | every other job | all | open |
 
-The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (ADR-0001). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. J-106 is version 1's acceptance test.
+The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (ADR-0001). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.
 
 ## Decisions
 
@@ -70,6 +78,9 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0009](adr/ADR-0009-dependencies-verified.md) | Dependencies verified by code; TypeScript and npm first | Accepted |
 | [ADR-0010](adr/ADR-0010-enterprise-requirements.md) | Enterprise requirements in one owned folder, attached to every job | Accepted |
 | [ADR-0011](adr/ADR-0011-factory-in-typescript.md) | The factory is written in TypeScript; graph stays as files | Accepted |
+| [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret; supersedes ADR-0006 once accepted | Proposed |
+| [ADR-0013](adr/ADR-0013-owner-console-on-aws.md) | Owner console: GitHub Pages and a serverless AWS backend | Proposed |
+| [ADR-0014](adr/ADR-0014-approval-runs-a-deterministic-pusher.md) | Approval runs a deterministic pusher, never an agent | Proposed |
 
 Edges: ADR-0011 `supersedes` ADR-0003.
 
@@ -77,3 +88,4 @@ Edges: ADR-0011 `supersedes` ADR-0003.
 
 1. J-106 is proven: one real outcome, built and proven end to end by the factory.
 2. The owner has answered all eleven Quick Assessment questions safely, with evidence, in `assessment/quick-assessment-v1.md`.
+3. PRD-007 is proven: the owner can shape, approve, start, watch, and receive that outcome from the console (ADR-0013).

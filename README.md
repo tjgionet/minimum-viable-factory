@@ -24,11 +24,13 @@ The kit defines its own minimum: the eleven questions in its [Quick Assessment](
 | 10 | Can you state last month's median lead time and cost per finished task? | Yes | [PRD-005](prd/PRD-005-measured-and-budgeted.md) |
 | 11 | Do enterprise requirements reach every task as checks that must pass? | Yes | [PRD-006](prd/PRD-006-enterprise-requirements.md) |
 
-And underneath all of it, the factory has to build software at all: [PRD-001](prd/PRD-001-outcome-to-proven-software.md).
+And underneath all of it, the factory has to build software at all: [PRD-001](prd/PRD-001-outcome-to-proven-software.md). On top of it, the owner drives it from one page: [PRD-007](prd/PRD-007-owner-console.md).
 
 ## How it works, in one paragraph
 
 You write an outcome. A product owner agent turns it into jobs with acceptance criteria. A testing agent writes tests for each job, and they are locked. The coordinator, which is code, picks the next job and hands one worker a small brief. The worker writes code and returns a patch; it never holds write access. The gate, which is code, refuses any patch that touches tests or CI, applies the rest to the job's branch, runs the checks, and records evidence. The proof query, which is code, decides whether the job is proven. A reviewer agent looks for reasons the proof is hollow and can block it. Only proven jobs merge. Everything runs on GitHub Actions in this repository, started only by you.
+
+You drive it from a console: a page on GitHub Pages where you shape an outcome in a live conversation with the product owner agent, approve it, press Run, watch the jobs get proven, and see what was delivered. A small serverless backend on AWS streams the conversation through Amazon Bedrock. The function that runs the model can't write anything, and the function that opens your pull request runs no model ([ADR-0013](adr/ADR-0013-owner-console-on-aws.md), [ADR-0014](adr/ADR-0014-approval-runs-a-deterministic-pusher.md)).
 
 ## Where things are
 
@@ -38,10 +40,12 @@ You write an outcome. A product owner agent turns it into jobs with acceptance c
 | [`graph.md`](graph.md) | The PRD and ADR graph: personas, outcomes, jobs, decisions, and the edges between them. |
 | [`prd/`](prd/) | One file per outcome: its jobs and their acceptance criteria. |
 | [`adr/`](adr/) | One file per architecture decision. |
+| `infra/` | The AWS setup, as code: the console's backend, the agents' Bedrock role, the budget alert. Protected; deployed by the owner. |
+| `console/` | The console page, published to GitHub Pages. |
 
 ## Cost
 
-On a public repository, standard GitHub-hosted runners are free, with up to 20 concurrent jobs and 6 hours per job. The cost that limits this factory is model usage, so every run has hard caps on calls and cost, stops cleanly when it reaches one, and resumes from where it stopped ([ADR-0006](adr/ADR-0006-budgets-and-model-access.md)).
+On a public repository, standard GitHub-hosted runners are free, with up to 20 concurrent jobs and 6 hours per job. The cost that limits this factory is model usage, billed per token through Amazon Bedrock on your AWS account. Every run has hard caps on calls and time, stops cleanly when it reaches one, and resumes from where it stopped ([ADR-0006](adr/ADR-0006-budgets-and-model-access.md)). The console has a daily cap of its own, and an AWS Budgets alert backs up both ([ADR-0012](adr/ADR-0012-bedrock-through-oidc.md)). The console's Lambda functions, table, and function URLs should cost very little at one person's usage.
 
 ## Repository settings
 
@@ -51,6 +55,8 @@ Code in this repository cannot read these, so the owner sets them once, under Se
 - **Actions, General, Workflow permissions:** read repository contents by default. Allow GitHub Actions to create pull requests, since the product owner's proposals arrive as pull requests.
 - **Rules:** protect `main` and `factory-state` so only the owner and the gate can change them, and changes to `.github/`, `tests/`, `enterprise/`, and `adr/` need the owner's review.
 - **Collaborators:** none with write access, unless you would trust them to start the factory.
+- **Environments:** create `factory-agents`, limited to the `main` branch. Only jobs in it can assume the AWS role that reaches Bedrock (ADR-0012).
+- **Pages:** publish from GitHub Actions, for the console.
 
 ## Built against
 

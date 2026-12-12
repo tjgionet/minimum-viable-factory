@@ -28,4 +28,4 @@ Kit: V1, V2, V3, V6. Quick Assessment: questions 1, 2, 3, 4 (2, 3 and 4 are stop
 
 ### J-205 No model is ever the only thing between work and main
 - Merging, marking proven, and granting access are done only by the gate's code. The workflows give no model-running job write access (ADR-0004), and the consistency check fails if one does.
-- Test: the consistency check fails on a fixture workflow where a job holding the model secret has `contents: write`.
+- Test: the consistency check fails on a fixture workflow where a job that can reach the model also has `contents: write`.

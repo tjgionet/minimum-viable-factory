@@ -19,7 +19,7 @@ Kit: H1, H2, H3, H4. Quick Assessment: questions 5, 6 (stop-ship) and 7.
 - Test: the check fails on fixture workflows triggered by `issues`, `issue_comment`, `pull_request_target`, or `fork`, and on a privileged job missing the owner guard.
 
 ### J-304 Credentials are scoped to the job that needs them
-- The model secret is available only to agent jobs, which have read-only repository access. Write access is held only by the gate job, which has no model secret (ADR-0004). Every action is pinned to a commit and every image to a digest.
+- Model credentials are available only to agent jobs, which have read-only repository access. Write access is held only by the gate job, which has no model credentials (ADR-0004). Every action is pinned to a commit and every image to a digest.
 - Test: the consistency check fails if any job has both, or anything is unpinned.
 
 ### J-305 Dependencies are verified before merge
