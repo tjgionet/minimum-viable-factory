@@ -56,6 +56,10 @@ The kit says a control may be off only with a recorded reason and owner (H2). Ev
 | Version 1 leaves ten controls for later: parallel workers, follow-up rules, coverage-driven ranking, ensembles, variant search, retrieval scope, duplicate merging, batched escalations, mutation testing as a required check, and agent evaluation sets. | E2, E5, E6, E8, E9, E10, E11, E13, V4, V7 | [ADR-0001](adr/ADR-0001-minimum-is-the-quick-assessment.md) |
 | When parallel workers are built, the next step is chosen once per wave, not after every result, and follow-up work starts at the next wave. Result-to-dispatch time is measured to show the cost. | E2 | [ADR-0018](adr/ADR-0018-parallel-workers-in-waves.md) |
 
+## Setting it up
+
+[`SETUP.md`](SETUP.md) walks through every key, credential, and permission in order, one action per step, and marks which steps need you and which a script does.
+
 ## Repository settings
 
 Code in this repository cannot read these, so the owner sets them once, under Settings, before the factory first runs:

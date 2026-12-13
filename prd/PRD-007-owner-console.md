@@ -9,12 +9,12 @@ The console adds no new authority: everything it does, the owner could do in Git
 ## Jobs
 
 ### J-700 The console stack exists, with each function holding only what it needs
-- A second stack in `infra/`, `FactoryConsole`, creates what ADR-0013 decides: the `session`, `chat`, and `pusher` functions with function URLs, the drafts table, and the secrets for the GitHub App's key and the session signing key, with one IAM role per function.
-- Each function's role allows only its row of ADR-0013's table: only `chat` can call Bedrock, on the pinned model only; only `pusher` can read the GitHub App's key; only `session` can read the session signing key.
+- A second stack in `infra/`, `FactoryConsole`, creates what ADR-0013 decides: the `session`, `chat`, and `pusher` functions with function URLs, the drafts table, and three secrets in AWS Secrets Manager, with one IAM role per function. The three secrets are the GitHub App's private key, its client secret (needed to complete sign-in), and the session signing key. The stack generates the signing key's value itself, so no person ever sees it; the owner puts in the other two (SETUP.md, part D).
+- Each function's role allows only its row of ADR-0013's table: only `chat` can call Bedrock, on the pinned model only; only `pusher` can read the GitHub App's private key; only `session` can read the client secret and the session signing key.
 - Each function URL allows browser requests only from the console's Pages address. `chat` has reserved concurrency set.
 - Each function's log group is created in the same stack, with retention, and its role can write only to that log group (ADR-0015).
 - Deployed by the owner, like J-306.
-- Tests, against the synthesized template: each role's permissions match its row and nothing more; `chat` cannot read either secret; `pusher` cannot call Bedrock; the allowed origin is exactly the Pages address; every function has its own log group and write permission to it.
+- Tests, against the synthesized template: each role's permissions match its row and nothing more; `chat` cannot read any secret; `pusher` cannot call Bedrock; the allowed origin is exactly the Pages address; every function has its own log group and write permission to it.
 - After the owner deploys it, the verify script passes. Each function refuses a request with no session, and logs one line with reason code `no_session`.
 
 ### J-701 Only the owner can sign in
