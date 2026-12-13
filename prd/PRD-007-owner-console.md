@@ -14,7 +14,7 @@ The console adds no new authority: everything it does, the owner could do in Git
 - Each function URL allows browser requests only from the console's Pages address. `chat` has reserved concurrency set.
 - Each function's log group is created in the same stack, with retention, and its role can write only to that log group (ADR-0015).
 - Deployed by the owner, like J-306. The GitHub App is created by `setup:github-app`, which writes its private key and client secret straight into Secrets Manager .
-- Tests, against the synthesized template: each role's permissions match its row and nothing more; `chat` cannot read any secret; `pusher` cannot call Bedrock; the allowed origin is exactly the Pages address; every function has its own log group and write permission to it.
+- Tests, against the generated template: each role's permissions match its row and nothing more; `chat` cannot read any secret; `pusher` cannot call Bedrock; the allowed origin is exactly the Pages address; every function has its own log group and write permission to it.
 - After the owner deploys it, the verify script passes. Each function refuses a request with no session, and logs one line with reason code `no_session`.
 
 ### J-701 Only the owner can sign in
