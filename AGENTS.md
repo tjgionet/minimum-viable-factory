@@ -45,7 +45,7 @@ Do not restate a fact in a second place. Link to it.
 
 ## Changes to decisions
 
-Decisions are never edited in place. A change is a new ADR that supersedes the old one, with a `supersedes` edge in `graph.md` (E8). Only a person accepts an ADR.
+The repository holds only the current ADRs and the implementation. A decision that changes is replaced by a new ADR, and the old file is deleted. There are no superseded or retired records, no errata, and no review documents: git history is the record of the past. Only a person accepts an ADR.
 
 ## Bootstrapping
 

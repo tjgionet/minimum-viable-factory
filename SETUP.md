@@ -2,7 +2,7 @@
 
 Everything the factory needs (keys, credentials, permissions), set up in order: six commands and four clicks.
 
-You run every step from your own computer, signed in to GitHub and AWS as an administrator. The scripts use those two sign-ins to do everything GitHub's and AWS's APIs allow (ADR-0019). Agents never hold either sign-in (ADR-0004, ER-003).
+You run every step from your own computer, signed in to GitHub and AWS as an administrator. The scripts use those two sign-ins to do everything GitHub's and AWS's APIs allow . Agents never hold either sign-in (ADR-0004, ER-003).
 
 Each step is marked with who does it:
 

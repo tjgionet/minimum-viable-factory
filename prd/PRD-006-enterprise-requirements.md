@@ -21,4 +21,4 @@ Kit: E14. Quick Assessment: question 11.
 - Each lives in `enterprise/` with its owner, statement, and locked tests.
 - Test: a patch containing a fixture API key is refused and recorded against ER-001.
 - Test, ER-003: fixture templates fail the check for each of these, one at a time: a role trusting `"*"`; an OIDC trust with a wildcard subject; a bucket policy open to `"*"` with no source condition; a Bedrock grant on `"*"`; an ingress rule from `0.0.0.0/0`; a function URL with no IAM auth that is not in `public-entrypoints.json`. A template with none of these passes. Infrastructure defined in a form the check does not read fails.
-- Test, ER-003 on the factory itself: the synthesized templates of the factory's own stacks (J-306, J-700) pass, with the console's three function URLs listed in `public-entrypoints.json`.
+- Test, ER-003 on the factory itself: the generated templates of the factory's own stacks (J-306, J-700) pass, with the console's three function URLs listed in `public-entrypoints.json`.

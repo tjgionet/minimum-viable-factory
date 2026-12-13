@@ -1,6 +1,6 @@
 
 
-## Minimum definition (moved from ADR-0001 on 2026-12-13)
+## Minimum definition
 
 1. Version 1 is done when the factory proves one real outcome end to end (PRD-001) and gives a safe answer, with evidence, to all eleven Quick Assessment questions. The answers are recorded in `assessment/quick-assessment-v1.md` by the owner, in the form the kit's report template uses.
 2. Stop-ship questions (2 to 6) are built first, before anything that makes the factory faster.
@@ -24,4 +24,4 @@ Owner of every deferral: the repository owner. Each one is revisited when the fa
 ## Consequences
 
 - Version 1 is slower than the kit's full design, and fully as honest: nothing on the deferred list weakens questions 1 to 7.
-- The deferral list is the version 2 backlog. Removing an item means building it and supersedes this ADR.
+- The deferral list is the version 2 backlog. Removing an item means building it and changing this PRD.

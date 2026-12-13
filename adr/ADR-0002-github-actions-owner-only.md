@@ -8,10 +8,10 @@ The kit requires that the coordinator's interface is not reachable from the publ
 
 ## Decision
 
-1. The coordinator, workers, gate, and reviewer run as GitHub Actions jobs in this repository. There is no server: the control plane is the workflow files and the graph (ADR-0011).
+1. The coordinator, workers, gate, and reviewer run as GitHub Actions jobs in this repository. There is no server: the control plane is the workflow files and the graph in the repository.
 2. A workflow that can use a secret or write to the repository runs only when the owner starts it or on a schedule, and only for this repository and its owner.
 3. No workflow runs on an event a stranger can cause. A pull request may run the tests with a read-only token and no secrets.
-4. A consistency check on every push and pull request enforces rules 2 and 3 and requires actions and container images to be pinned. It ports machines-that-learn's check (ADR-0011) with the same test cases.
+4. A consistency check on every push and pull request enforces rules 2 and 3 and requires actions and container images to be pinned. It is ported from machines-that-learn's check, with the same test cases.
 5. Outcomes are files in `outcomes/` committed by the owner, not issues.
 
 ## Consequences

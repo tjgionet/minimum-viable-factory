@@ -6,12 +6,12 @@ Status: Accepted by the owner, 2026-12-12.
 
 The owner wants one page where they can work with the product owner agent to shape an outcome, approve it, start the factory, watch it, and see the result, with the conversation feeling live. GitHub Pages serves static files only, so it cannot hold a credential or run a model; a live conversation needs a backend.
 
-This adds the console (PRD-007) to version 1. ADR-0001's bar is unchanged: the factory still has to answer all eleven Quick Assessment questions safely. Version 1 is done when that holds, J-106 is proven, and PRD-007 is proven.
+This adds the console (PRD-007) to version 1. The bar in PRD-001 is unchanged: the factory still has to answer all eleven Quick Assessment questions safely. Version 1 is done when that holds, J-106 is proven, and PRD-007 is proven.
 
 ## Decision
 
 1. **The page** is a static app on GitHub Pages, built and published from this repository. It is the console's whole interface. It holds no secret, so it is fine that anyone can load it.
-2. **The backend** is serverless functions on AWS behind streaming function URLs, defined as infrastructure code in `infra/` (plain TypeScript, ADR-0019). Each function holds only what it needs:
+2. **The backend** is serverless functions on AWS behind streaming function URLs, defined as infrastructure code in `infra/` (plain TypeScript). Each function holds only what it needs:
 
     | Function | Can | Cannot |
     |---|---|---|
