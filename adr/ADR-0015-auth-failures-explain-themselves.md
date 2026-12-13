@@ -19,7 +19,7 @@ The kit asks that failures be recorded by code as they happen (E12), and that wh
 ## Decision
 
 1. **CloudTrail into CloudWatch.** The `FactoryAgentAccess` stack records management events in the factory's region to a CloudWatch Logs group with a retention period, so failures can be searched and alarmed.
-2. **An alarm that says why.** Failed role assumptions and access errors from the factory's roles notify the owner by email, linking to a saved query that shows each failure's error code, role, and model. For a failed role assumption the query shows the subject GitHub actually sent, beside the one the trust policy expects.
+2. **An alarm that says why.** Failed role assumptions and access errors from the factory's roles notify the owner by email, linking to a saved query that shows each failure's error code, role, and model. CloudTrail does not record the subject GitHub sent on a failed role assumption, so a subject mismatch is diagnosed from the expected subject written by the preflight (point 6) and the trace in point 5.
 3. **No role without its log group.** Every function's log group is created in the same stack as the function, with a retention period, and each function can write only to its own.
 4. **Refusals carry a reason code.** The console logs every refusal as one structured line with a reason code. Tokens, secrets, and session values are never logged. The codes are defined in code.
 5. **The factory explains its own failures.** When an agent job cannot get AWS credentials or a model call is refused, the harness records the error and the expected subject in the intent's trace (ADR-0008) and opens an escalation (J-503) saying what to look up.
