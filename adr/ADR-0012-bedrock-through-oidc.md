@@ -1,8 +1,8 @@
 # ADR-0012: Agents reach Claude through Amazon Bedrock, with no stored secret
 
-Status: Accepted by the owner, 2026-12-12. Supersedes ADR-0006.
+Status: Accepted by the owner, 2026-12-12.
 
-This restates ADR-0006 with one change: model access goes through Amazon Bedrock under short-lived AWS credentials, instead of a Claude subscription token stored as a repository secret. The budgets in ADR-0006 stand as accepted.
+Model access goes through Amazon Bedrock under short-lived AWS credentials, not a Claude subscription token stored as a repository secret.
 
 ## Context
 
@@ -15,7 +15,7 @@ The owner chose AWS for the factory's minimum version, with Bedrock for model ac
 3. **Only this repository's agent jobs can assume it.** The trust policy admits one exact subject: this repository, running in the `factory-agents` environment, which is limited to `main`. A fork, another branch, or another repository cannot assume it.
 4. **`id-token: write` is not write access.** Agent jobs hold the permission that requests the OIDC token, and no job holding it may also hold write access to contents, pull requests, issues, or actions (ADR-0004). The consistency check enforces this.
 5. **Pinned.** Claude Code is pinned to an exact version and each role's model is a pinned identifier, never an alias that can move (V7).
-6. **Budgets, as accepted in ADR-0006.** Each run is capped by repository variables. At a cap the run stops, records why, and resumes next time. Cost per proven job is computed from Bedrock's reported usage.
+6. **Budgets.** Each run is capped by repository variables. At a cap the run stops, records why, and resumes next time. Cost per proven job is computed from Bedrock's reported usage.
 7. **An account-level backstop.** An AWS Budgets alert on Bedrock spend emails the owner. The per-run caps are the control; the alert catches anything they miss.
 
 ## Consequences

@@ -2,8 +2,6 @@
 
 Status: Accepted by the owner, 2026-12-13.
 
-Erratum (2026-12-13): the claim that CloudTrail records the subject GitHub sent for a failed role assumption is wrong. It records the subject only on success (see ADR-0020, retired, kept as history). The rest of this record stands.
-
 ## Context
 
 The owner has seen IAM roles switched on without logging tied to them, so failures showed up only as a bare "access denied", and fixing them took repeated trial and error. This factory has three places where that can happen:
