@@ -1,6 +1,6 @@
 # ADR-0015: Every authentication and provisioning failure is logged with its reason, in CloudWatch, from the first deploy
 
-Status: Accepted by the owner, 2026-12-13.
+Status: Accepted by the owner, 2026-12-13. Partly superseded by ADR-0020: the sentence claiming CloudTrail records the subject for failed role assumptions no longer holds.
 
 ## Context
 

@@ -83,13 +83,14 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret; budgets unchanged | Accepted |
 | [ADR-0013](adr/ADR-0013-owner-console-on-aws.md) | Owner console: GitHub Pages and a serverless AWS backend | Accepted |
 | [ADR-0014](adr/ADR-0014-approval-runs-a-deterministic-pusher.md) | Approval runs a deterministic pusher, never an agent; Run is GitHub's own page | Accepted |
-| [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Accepted |
+| [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Accepted; partly superseded by ADR-0020 |
 | [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements attach to every job; three in v1, including source-and-identity access | Accepted |
 | [ADR-0017](adr/ADR-0017-graph-store-moves-to-aws.md) | Graph behind one storage interface; files in v1, an AWS data store after | Accepted |
 | [ADR-0018](adr/ADR-0018-parallel-workers-in-waves.md) | When parallel workers are built, they run in waves on Actions; per-wave re-ranking is a recorded deviation | Accepted (plan, after version 1) |
 | [ADR-0019](adr/ADR-0019-infrastructure-as-plain-typescript.md) | Infrastructure as CloudFormation from plain TypeScript; setup and deploy by owner-run scripts | Accepted |
+| [ADR-0020](adr/ADR-0020-subject-logged-on-success.md) | CloudTrail records the GitHub subject only on a successful role assumption; supersedes ADR-0015's claim about failures | Accepted |
 
-Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006. ADR-0014 narrows ADR-0013: `pusher` opens pull requests only. ADR-0016 `supersedes` ADR-0010. ADR-0017 `supersedes` ADR-0011. ADR-0019 changes the tooling named in ADR-0013 and ADR-0015, and nothing else in them.
+Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006. ADR-0014 narrows ADR-0013: `pusher` opens pull requests only. ADR-0016 `supersedes` ADR-0010. ADR-0017 `supersedes` ADR-0011. ADR-0019 changes the tooling named in ADR-0013 and ADR-0015, and nothing else in them. ADR-0020 `supersedes` the failed-role-assumption subject claim in ADR-0015, and nothing else in it.
 
 ## Version 1 is done when
 
