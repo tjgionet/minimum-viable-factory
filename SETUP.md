@@ -1,8 +1,8 @@
 # Setup manual
 
-Everything the factory needs (keys, credentials, permissions), set up in order: six commands and four clicks.
+Everything the factory needs (keys, credentials, permissions), set up in order. Each step says whether you run a command or click something.
 
-You run every step from your own computer, signed in to GitHub and AWS as an administrator. The scripts use those two sign-ins to do everything GitHub's and AWS's APIs allow . Agents never hold either sign-in (ADR-0004, ER-003).
+You run every step from your own computer, signed in to GitHub and AWS as an administrator. The scripts use those two sign-ins to do everything GitHub's and AWS's APIs allow. Agents never hold either sign-in (ADR-0004, ER-003).
 
 Each step is marked with who does it:
 
@@ -12,7 +12,7 @@ Each step is marked with who does it:
 
 Every script first prints what it will change and changes nothing. Read the list, then run the same command again with `--apply`. Running a script twice is safe.
 
-**Three rules**
+**Three rules** (the reasons are in ADR-0012 and ER-001)
 
 1. Never create an AWS access key for the factory. Nothing in it uses one.
 2. Never put a key or secret in the repository, in a GitHub secret, or in a chat. The scripts put each one where it belongs without showing it to you.
@@ -42,7 +42,7 @@ Every script first prints what it will change and changes nothing. Read the list
 
 ## 1. GitHub settings
 
-**When:** after the spec's pull request is merged.
+**When:** after pull request 6 (the J-306 tests) is merged.
 
 **1.1 SCRIPT**
 
@@ -108,13 +108,15 @@ Use your email address and the monthly Bedrock spend that should trigger an aler
 npm run infra:verify -- FactoryAgentAccess --region us-east-1
 ```
 
-**AUTOMATIC:** for now it checks that the stack completed, and prints the failing resources and reasons if not. Checking the email subscriptions, model access and a test call through the role, and setting the repository variables, are not yet in the script. It makes one test call through the role, and prints the exact cause of anything that fails. Then it sets the repository variables the agents need: the role ARN, the region, and the pinned model IDs. These are not secrets; none of them grants access on its own.
+**AUTOMATIC:** it checks that the stack completed, and prints the failing resources and reasons if not. Checking the email subscriptions, model access, a test call through the role, and setting the repository variables (the role ARN, the region, and the pinned model IDs) are planned, not yet built. The variables are not secrets, and none of them grants access on its own.
 
-**Done when:** it ends with `All checks passed.`
+**Done when:** it prints `Stack checks passed.`, and you have done the other checks by hand.
 
 ---
 
-## 4. The console
+## 4. The console (planned, not yet built)
+
+These steps describe the console from J-700 onward. The scripts and stack named here do not exist yet.
 
 **When:** after job J-700 is merged.
 
@@ -165,7 +167,7 @@ Nothing secret is in GitHub. Everything secret is in AWS, and each secret is rea
 
 ---
 
-## Replacing or revoking access
+## Replacing or revoking access (planned, not yet built)
 
 | To | Run or do |
 |---|---|
@@ -180,5 +182,5 @@ Nothing secret is in GitHub. Everything secret is in AWS, and each secret is rea
 
 1. **Read the email.** An auth failure triggers the alarm (ADR-0015). The email links to a saved CloudWatch query that shows the reason.
 2. **Run the verify script for that stack.** It prints the failing resource and the cause, such as a mismatched GitHub identity, a model not yet allowed, or an unconfirmed email.
-3. **A GitHub job can't get into AWS:** the verify script compares the identity GitHub actually sent, taken from CloudTrail, with the one trusted. If they differ, run 3.1 and 3.2 again.
+3. **A GitHub job can't get into AWS:** a refused login does not record the identity GitHub sent. Compare the error in the saved query with the subject preflight expects, and if they differ, run 3.1 and 3.2 again.
 4. **The console refuses you:** each refusal is logged with a reason code (`no_session`, `session_expired`, `not_owner`, `bad_origin`, ...). Open the function's log group in CloudWatch and search for the code.
