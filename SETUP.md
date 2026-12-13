@@ -94,6 +94,14 @@ It reads the exact identity GitHub sends AWS for this repository and writes it i
 
 **3.2 SCRIPT**
 
+First, find the pinned model ARNs in your account (read-only; the printed ARNs are what you pass as `--model-id`):
+
+```sh
+npm run infra:models -- --region us-east-1 --pin claude-opus-5-5
+```
+
+Then deploy:
+
 ```sh
 npm run infra:deploy -- FactoryAgentAccess --email you@example.com --monthly-budget-usd 50 --region us-east-1 --model-id <pinned-model-arn> --apply
 ```
