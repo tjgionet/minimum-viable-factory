@@ -4,6 +4,8 @@ Status: Accepted by the owner, 2026-12-12.
 
 Kit lineage: [SPEC §8 (E12)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
 
+Enterprise requirement: [ER-005](../prd/PRD-006-enterprise-requirements.md), every agent run is traced by code (draft, not yet enforced).
+
 ## Context
 
 The kit requires that a person can see, and repeat, what each agent was given and did, from records written by code as calls happen, never reconstructed from the agent's own account (E12).
