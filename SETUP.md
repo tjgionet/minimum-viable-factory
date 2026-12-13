@@ -1,0 +1,184 @@
+# Setup manual
+
+Everything the factory needs (keys, credentials, permissions), set up in order: six commands and four clicks.
+
+You run every step from your own computer, signed in to GitHub and AWS as an administrator. The scripts use those two sign-ins to do everything GitHub's and AWS's APIs allow (ADR-0019). Agents never hold either sign-in (ADR-0004, ER-003).
+
+Each step is marked with who does it:
+
+- **SCRIPT**: you run one command.
+- **YOU**: a click that GitHub or AWS only lets a person make.
+- **AUTOMATIC**: happens on its own.
+
+Every script first prints what it will change and changes nothing. Read the list, then run the same command again with `--apply`. Running a script twice is safe.
+
+**Three rules**
+
+1. Never create an AWS access key for the factory. Nothing in it uses one.
+2. Never put a key or secret in the repository, in a GitHub secret, or in a chat. The scripts put each one where it belongs without showing it to you.
+3. If a step fails, the script says why. Fix that, then run it again.
+
+---
+
+## 0. Before you start
+
+- [ ] Node.js 22 or newer, the GitHub CLI (`gh`), the AWS CLI v2, and `git`
+- [ ] Clone the repository and open a terminal in it:
+
+    ```sh
+    git clone https://github.com/tjgionet/minimum-viable-factory.git
+    cd minimum-viable-factory
+    ```
+
+- [ ] Signed in to GitHub as the repository's owner: `gh auth status` shows `tjgionet`
+- [ ] Signed in to AWS with your administrator role: `aws sts get-caller-identity` shows your account
+- [ ] Choose the AWS region the factory will live in:
+
+    ```sh
+    export AWS_REGION=us-east-1   # or another region that offers the pinned Claude models
+    ```
+
+---
+
+## 1. GitHub settings
+
+**When:** after the spec's pull request is merged.
+
+**1.1 SCRIPT**
+
+```sh
+npm run setup:github -- --apply
+```
+
+**AUTOMATIC:** it sets the following.
+
+- fork pull requests need your approval
+- the workflow token is read-only by default, and may open pull requests
+- `main` is protected: no deletion, no force push, changes by pull request, with you and the gate allowed to merge
+- release tags (`v*`) can be created only by you
+- the `factory-agents` environment exists, limited to `main`
+
+It stops if anyone else has write access to the repository.
+
+**Done when:** it ends with `GitHub settings match the spec.`
+
+---
+
+## 2. Bedrock
+
+**When:** any time after step 0.
+
+**2.1 SCRIPT**
+
+```sh
+npm run setup:bedrock -- --apply
+```
+
+**AUTOMATIC:** it submits Anthropic's one-time use form for your AWS account through Bedrock's API, and checks that the pinned Claude models are offered in your region.
+
+**Done when:** it ends with `Bedrock is ready.` If it reports the form was just submitted, Bedrock can take up to 15 minutes to allow the first call.
+
+---
+
+## 3. The agents' access to Bedrock
+
+**When:** after job J-306 is merged.
+
+**3.1 SCRIPT**
+
+```sh
+npm run infra:preflight
+```
+
+It reads the exact identity GitHub sends AWS for this repository and writes it into the trust policy. Expect something like `repo:tjgionet@14298783/minimum-viable-factory@1493830813:environment:factory-agents`. This repository uses GitHub's newer format with numeric IDs, which is why this step exists.
+
+**3.2 SCRIPT**
+
+```sh
+npm run infra:deploy -- FactoryAgentAccess --email you@example.com --monthly-budget-usd 50 --apply
+```
+
+Use your email address and the monthly Bedrock spend that should trigger an alert.
+
+**3.3 YOU: Confirm two emails from AWS.** One is for the budget alert and one for the auth-failure alarm. Click **Confirm subscription** in each. Until you do, the alarms have nobody to tell.
+
+**3.4 SCRIPT**
+
+```sh
+npm run infra:verify -- FactoryAgentAccess --apply
+```
+
+**AUTOMATIC:** it checks every resource, both email subscriptions, and model access. It makes one test call through the role, and prints the exact cause of anything that fails. Then it sets the repository variables the agents need: the role ARN, the region, and the pinned model IDs. These are not secrets; none of them grants access on its own.
+
+**Done when:** it ends with `All checks passed.`
+
+---
+
+## 4. The console
+
+**When:** after job J-700 is merged.
+
+**4.1 SCRIPT**
+
+```sh
+npm run infra:deploy -- FactoryConsole --apply
+```
+
+**AUTOMATIC:** it creates the three functions, the drafts table, and three secrets in AWS Secrets Manager. AWS generates the session signing key itself, so no person ever sees it.
+
+**4.2 SCRIPT, then YOU: create the GitHub App**
+
+```sh
+npm run setup:github-app -- --apply
+```
+
+It opens your browser on a pre-filled GitHub App, installable only on your account. The app has two permissions, read and write on contents and on pull requests; its webhook is off and its sign-in callback points at the console. **YOU:** click **Create GitHub App**.
+
+**AUTOMATIC:** the script receives the app's private key and client secret, and writes them straight into AWS Secrets Manager. They never touch your disk or screen. It then gives the console the app's client ID.
+
+**4.3 YOU: Install the app.** The script opens the app's install page. Choose **Only select repositories**, select `minimum-viable-factory`, and click **Install**.
+
+**4.4 SCRIPT**
+
+```sh
+npm run infra:verify -- FactoryConsole --apply
+```
+
+**Done when:** it ends with `All checks passed.`, and you can sign in at the console's address, which the script prints.
+
+---
+
+## Where everything lives
+
+| What | Where | Who can read it | Secret? |
+|---|---|---|---|
+| Your GitHub and AWS sign-ins | Your computer | You | Yes |
+| Agents' AWS access | Issued per job by AWS through GitHub OIDC, expires within the hour | Agent jobs on `main` in `factory-agents` | Never stored |
+| Agents' role ARN, region, model IDs | GitHub repository variables | Anyone who can see the repository | No |
+| GitHub App client ID, your GitHub user ID | Console stack parameters | — | No |
+| GitHub App private key | AWS Secrets Manager `mvf/github-app-private-key` | Only the `pusher` function | Yes |
+| GitHub App client secret | AWS Secrets Manager `mvf/github-app-client-secret` | Only the `session` function | Yes |
+| Session signing key | AWS Secrets Manager `mvf/session-signing-key` | Only the `session` function | Yes; no person ever sees it |
+| Bedrock access for the console | The `chat` function's IAM role | Only `chat` | Never stored |
+
+Nothing secret is in GitHub. Everything secret is in AWS, and each secret is readable by one function.
+
+---
+
+## Replacing or revoking access
+
+| To | Run or do |
+|---|---|
+| Replace the GitHub App's private key and client secret | `npm run setup:github-app -- --rotate --apply`, then delete the old key on the app's page |
+| Sign everyone out of the console | `aws secretsmanager rotate-secret --secret-id mvf/session-signing-key` |
+| Cut the console off from GitHub at once | Uninstall the GitHub App from the repository |
+| Cut the agents off from Bedrock at once | Delete the `factory-agents` environment, or `npm run infra:destroy -- FactoryAgentAccess --apply` |
+
+---
+
+## If something fails
+
+1. **Read the email.** An auth failure triggers the alarm (ADR-0015). The email links to a saved CloudWatch query that shows the reason.
+2. **Run the verify script for that stack.** It prints the failing resource and the cause, such as a mismatched GitHub identity, a model not yet allowed, or an unconfirmed email.
+3. **A GitHub job can't get into AWS:** the verify script compares the identity GitHub actually sent, taken from CloudTrail, with the one trusted. If they differ, run 3.1 and 3.2 again.
+4. **The console refuses you:** each refusal is logged with a reason code (`no_session`, `session_expired`, `not_owner`, `bad_origin`, ...). Open the function's log group in CloudWatch and search for the code.
