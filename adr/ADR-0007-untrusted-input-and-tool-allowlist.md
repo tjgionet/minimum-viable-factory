@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-12.
 
+Kit lineage: [SPEC §9 (H1, H2)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
+
 ## Context
 
 Agents read content they did not write: package documentation, error output, web pages. The kit requires that it reaches them marked as data with an unpredictable marker (H1), and that every tool call is checked against an allowlist before it runs (H2).

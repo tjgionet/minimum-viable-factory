@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-13.
 
+Kit lineage: [SPEC §8 (E12, E13)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
+
 ## Context
 
 The owner has seen IAM roles switched on without logging tied to them, so failures showed up only as a bare "access denied", and fixing them took repeated trial and error. This factory has three places where that can happen:

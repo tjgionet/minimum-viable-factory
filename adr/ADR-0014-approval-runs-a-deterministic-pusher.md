@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-12. Narrows ADR-0013: the `pusher` function opens pull requests only, and does not start factory runs.
 
+Kit lineage: [SPEC §10 (V6)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
+
 ## Context
 
 The kit's rule is that code decides and LLMs propose (V6), and that a model is never the only thing between work and the repository. If the agent pushed the owner's approved draft, the model would still sit in that path.

@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-12.
 
+Kit lineage: [SPEC §6 (V1 to V5)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
+
 ## Context
 
 The kit requires tests to be written from the PRD before implementation, and that the implementation cannot change them (V2). A hollow implementation, such as one that returns a hardcoded value, must fail the gate (V3).

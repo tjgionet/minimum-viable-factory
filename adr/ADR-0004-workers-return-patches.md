@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-12.
 
+Kit lineage: [SPEC §9 (H3), §10 (V6)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
+
 ## Context
 
 The kit says credentials that can merge to main or change gates are held only by the merge gate, never by a worker (H3), and that an LLM is never the only thing between work and the main branch (V6). GitHub's workflow token cannot be limited to one branch, so a worker job that can push can push anywhere.
