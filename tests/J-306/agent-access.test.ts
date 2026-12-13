@@ -1,6 +1,8 @@
 // J-306: The agent access stack exists, and only agent jobs on main can use it (PRD-003, ADR-0012, ADR-0013, ADR-0015, ADR-0019).
 // Tests run against the synthesized CloudFormation template and the preflight script's pure functions. No AWS or GitHub calls.
 // These tests are locked once merged: an implementation pull request may not change them (ADR-0005).
+// Not covered here: the main-branch limit on the factory-agents environment is a GitHub setting (setup:github), and the
+// post-deploy verify run (ADR-0015) is the integration check for this job.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { factoryAgentAccess, type AccessConfig, type Template } from "../../infra/stacks/factory-agent-access.ts";
@@ -8,21 +10,20 @@ import { formatSubject, parseSubjectTemplate, readExpectedSubject, type RepoIds 
 
 const IDS: RepoIds = { owner: "tjgionet", ownerId: "14298783", repo: "minimum-viable-factory", repoId: "1493830813" };
 const SUBJECT = "repo:tjgionet@14298783/minimum-viable-factory@1493830813:environment:factory-agents";
-const REVIEW_SUBJECT = "repo:tjgionet@14298783/minimum-viable-factory@1493830813:environment:factory-review";
 
-const SONNET = "arn:aws:bedrock:us-east-1:111122223333:inference-profile/us.anthropic.claude-sonnet-5-5-20261001-v1:0";
-const HAIKU = "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-haiku-5-5-20261001-v1:0";
+// One role for the factory's agents (ADR-0012). Agents differ by which pinned models their jobs use, not by role.
+const MODELS = [
+  "arn:aws:bedrock:us-east-1:111122223333:inference-profile/us.anthropic.claude-sonnet-5-5-20261001-v1:0",
+  "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-haiku-5-5-20261001-v1:0",
+];
 
-// Two agents, as the owner expects: each has its own environment, subject and pinned models.
 const CONFIG: AccessConfig = {
   region: "us-east-1",
   accountId: "111122223333",
   alertEmail: "owner@example.com",
   monthlyBudgetUsd: 50,
-  agents: [
-    { name: "Build", subject: SUBJECT, modelIds: [SONNET] },
-    { name: "Review", subject: REVIEW_SUBJECT, modelIds: [HAIKU] },
-  ],
+  subject: SUBJECT,
+  modelIds: MODELS,
 };
 
 const template: Template = factoryAgentAccess(CONFIG);
@@ -33,16 +34,16 @@ function ofType(type: string): Array<[string, any]> {
 
 const asList = (v: unknown): string[] => (Array.isArray(v) ? v : [v]) as string[];
 
-// Roles that GitHub's OIDC identity may assume, one per agent.
-function agentRoles(): Array<[string, any]> {
-  return ofType("AWS::IAM::Role").filter(([, r]) => JSON.stringify(r.Properties.AssumeRolePolicyDocument).includes("sts:AssumeRoleWithWebIdentity"));
+// The role GitHub's OIDC identity may assume: exactly one (ADR-0012).
+function agentRole(): any {
+  const roles = ofType("AWS::IAM::Role").filter(([, r]) => JSON.stringify(r.Properties.AssumeRolePolicyDocument).includes("sts:AssumeRoleWithWebIdentity"));
+  assert.equal(roles.length, 1, "exactly one role is assumable from GitHub");
+  return roles[0]![1];
 }
 
-// Every permission statement attached to a role, trust statement excluded.
-function permissionsOf(role: any): any[] {
-  const p = role.Properties;
-  const docs = (p.Policies ?? []).map((x: any) => x.PolicyDocument);
-  return docs.flatMap((d: any) => asList(d.Statement));
+// Every permission statement attached to the role, trust statement excluded.
+function permissionStatements(role: any): any[] {
+  return (role.Properties.Policies ?? []).flatMap((x: any) => asList(x.PolicyDocument.Statement));
 }
 
 test("the stack creates the GitHub OIDC provider and trusts GitHub's token issuer", () => {
@@ -53,39 +54,28 @@ test("the stack creates the GitHub OIDC provider and trusts GitHub's token issue
   assert.ok(asList(p.Properties.ClientIdList).includes("sts.amazonaws.com"));
 });
 
-test("there is one role per agent, and each trusts exactly its own subject with no wildcard", () => {
-  const roles = agentRoles();
-  assert.equal(roles.length, CONFIG.agents.length);
-  const trusted = roles.map(([, r]) => {
-    const st = asList(r.Properties.AssumeRolePolicyDocument.Statement);
-    assert.equal(st.length, 1);
-    assert.deepEqual(st[0].Condition, {
-      StringEquals: {
-        "token.actions.githubusercontent.com:sub": st[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"],
-        "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-      },
-    });
-    assert.doesNotMatch(JSON.stringify(r.Properties.AssumeRolePolicyDocument), /StringLike|\*/);
-    return st[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"];
+test("the role trusts exactly the factory-agents subject, with no wildcard", () => {
+  const role = agentRole();
+  const statements = asList(role.Properties.AssumeRolePolicyDocument.Statement);
+  assert.equal(statements.length, 1);
+  assert.deepEqual(statements[0].Condition, {
+    StringEquals: {
+      "token.actions.githubusercontent.com:sub": SUBJECT,
+      "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+    },
   });
-  assert.deepEqual(trusted.sort(), [SUBJECT, REVIEW_SUBJECT].sort());
+  assert.doesNotMatch(JSON.stringify(role.Properties.AssumeRolePolicyDocument), /StringLike|\*/);
 });
 
-test("each role allows only the two Bedrock invoke actions, on its own pinned models and no others", () => {
-  const roles = agentRoles();
-  for (const [, role] of roles) {
-    const stmts = permissionsOf(role).filter((s) => s.Effect === "Allow");
-    assert.deepEqual(stmts.flatMap((s) => asList(s.Action)).sort(), ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]);
-  }
-  const resourcesByRole = roles.map(([, role]) => permissionsOf(role).flatMap((s) => asList(s.Resource)).sort());
-  const expected = CONFIG.agents.map((a) => [...a.modelIds].sort());
-  assert.deepEqual(resourcesByRole.sort(), expected.sort());
-  for (const r of resourcesByRole.flat()) assert.ok(!r.includes("*"), "no wildcard resource");
+test("the role allows only the two Bedrock invoke actions, on the pinned models and nothing else", () => {
+  const allows = permissionStatements(agentRole()).filter((s) => s.Effect === "Allow");
+  assert.deepEqual(allows.flatMap((s) => asList(s.Action)).sort(), ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]);
+  assert.deepEqual(allows.flatMap((s) => asList(s.Resource)).sort(), [...MODELS].sort());
 });
 
 test("no statement allows everything, and the stack has no long-lived access keys or IAM users", () => {
   for (const [, r] of Object.entries(template.Resources)) {
-    for (const s of [...permissionsOf(r), ...asList(r.Properties?.AssumeRolePolicyDocument?.Statement ?? [])]) {
+    for (const s of permissionStatements(r)) {
       if (s.Effect !== "Allow") continue;
       assert.ok(!asList(s.Action).some((a) => a === "*" || a.endsWith(":*")), `wildcard action in ${JSON.stringify(s)}`);
     }
@@ -96,7 +86,7 @@ test("no statement allows everything, and the stack has no long-lived access key
 
 test("one Bedrock budget at the owner's monthly amount, emailed to the owner", () => {
   const budgets = ofType("AWS::Budgets::Budget");
-  assert.equal(budgets.length, 1, "one shared budget for the MVP");
+  assert.equal(budgets.length, 1);
   const b = budgets[0]![1].Properties;
   assert.equal(b.Budget.BudgetType, "COST");
   assert.equal(b.Budget.TimeUnit, "MONTHLY");
@@ -154,17 +144,15 @@ test("invalid config is refused before anything is generated", () => {
   assert.throws(bad({ region: "Virginia" }), /region/);
   assert.throws(bad({ monthlyBudgetUsd: 0 }), /monthlyBudgetUsd/);
   assert.throws(bad({ monthlyBudgetUsd: Number.NaN }), /monthlyBudgetUsd/);
-  assert.throws(bad({ agents: [] }), /agents/);
-  assert.throws(bad({ agents: [CONFIG.agents[0]!, { ...CONFIG.agents[1]!, name: "Build" }] }), /duplicate|name/i);
-  assert.throws(bad({ agents: [{ name: "Build", subject: "repo:tjgionet/*:environment:*", modelIds: [SONNET] }] }), /subject/);
-  assert.throws(bad({ agents: [{ name: "Build", subject: SUBJECT, modelIds: [] }] }), /modelIds/);
-  assert.throws(bad({ agents: [{ name: "Build", subject: SUBJECT, modelIds: ["arn:aws:bedrock:*"] }] }), /modelIds|wildcard/);
+  assert.throws(bad({ subject: "repo:tjgionet/*:environment:*" }), /subject/);
+  assert.throws(bad({ subject: "" }), /subject/);
+  assert.throws(bad({ modelIds: [] }), /modelIds/);
+  assert.throws(bad({ modelIds: ["arn:aws:bedrock:*"] }), /modelIds|wildcard/);
 });
 
 // Preflight (ADR-0015 rule 6). Parsing and formatting are separate, and an answer it does not recognise is refused.
-test("the subject is formatted in GitHub's immutable-ID form for the given environment", () => {
+test("the subject is formatted in GitHub's immutable-ID form for the factory-agents environment", () => {
   assert.equal(formatSubject(IDS, "factory-agents"), SUBJECT);
-  assert.equal(formatSubject(IDS, "factory-review"), REVIEW_SUBJECT);
 });
 
 test("preflight writes the expected subject from a readable answer", () => {
@@ -181,10 +169,7 @@ test("preflight refuses an answer in a format it does not recognise, so it never
   assert.throws(() => parseSubjectTemplate(JSON.stringify({ use_default: false, include_claim_keys: ["*"] })), /cannot tell|unknown format/i);
 });
 
-test("preflight's subject for each agent is the subject the stack trusts, so the two cannot drift apart", () => {
-  const body = JSON.stringify({ use_default: true });
-  for (const agent of CONFIG.agents) {
-    const env = agent.name === "Build" ? "factory-agents" : "factory-review";
-    assert.equal(readExpectedSubject(body, IDS, env), agent.subject);
-  }
+test("preflight's subject is the subject the stack trusts, so the two cannot drift apart", () => {
+  const fromPreflight = readExpectedSubject(JSON.stringify({ use_default: true }), IDS, "factory-agents");
+  assert.equal(fromPreflight, CONFIG.subject);
 });
