@@ -1,6 +1,6 @@
 # ADR-0018: When parallel workers are built, they run in waves on GitHub Actions, a recorded deviation from the kit's event-driven loop
 
-Status: Accepted by the owner, 2026-12-13, as the plan for parallel workers. Version 1 still runs one worker at a time (ADR-0001). This ADR takes effect when parallel workers (E6) are built.
+Status: Moved out of the ADRs on 2026-12-13: an implementation choice. The kit's per-result loop is recorded in PRD-000. The text is kept as history.
 
 ## Context
 

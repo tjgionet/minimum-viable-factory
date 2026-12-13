@@ -1,6 +1,6 @@
 # ADR-0001: The minimum is the kit's Quick Assessment
 
-Status: Accepted by the owner, 2026-12-12.
+Status: Moved out of the ADRs on 2026-12-13 to PRD-001: the minimum is a scope decision. The text is kept as history.
 
 ## Context
 

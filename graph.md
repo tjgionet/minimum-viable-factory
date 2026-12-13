@@ -69,7 +69,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 
 | ADR | Decision | Status |
 |---|---|---|
-| [ADR-0001](adr/ADR-0001-minimum-is-the-quick-assessment.md) | The minimum is the kit's Quick Assessment; deferrals recorded | Accepted |
+| [ADR-0001](adr/ADR-0001-minimum-is-the-quick-assessment.md) | The minimum is the kit's Quick Assessment; deferrals recorded | Moved to PRD-001 |
 | [ADR-0002](adr/ADR-0002-github-actions-owner-only.md) | GitHub Actions in this repository, started only by its owner | Accepted |
 | [ADR-0003](adr/ADR-0003-graph-as-files.md) | Graph as append-only files on a state branch; proof is code | Superseded by ADR-0011 |
 | [ADR-0004](adr/ADR-0004-workers-return-patches.md) | Workers return patches; only the gate writes | Accepted |
@@ -83,11 +83,12 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret; budgets unchanged | Accepted |
 | [ADR-0013](adr/ADR-0013-owner-console-on-aws.md) | Owner console: GitHub Pages and a serverless AWS backend | Accepted |
 | [ADR-0014](adr/ADR-0014-approval-runs-a-deterministic-pusher.md) | Approval runs a deterministic pusher, never an agent; Run is GitHub's own page | Accepted |
-| [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Accepted |
+| [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Accepted; erratum from ADR-0020 |
 | [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements attach to every job; three in v1, including source-and-identity access | Accepted |
-| [ADR-0017](adr/ADR-0017-graph-store-moves-to-aws.md) | Graph behind one storage interface; files in v1, an AWS data store after | Accepted |
-| [ADR-0018](adr/ADR-0018-parallel-workers-in-waves.md) | When parallel workers are built, they run in waves on Actions; per-wave re-ranking is a recorded deviation | Accepted (plan, after version 1) |
-| [ADR-0019](adr/ADR-0019-infrastructure-as-plain-typescript.md) | Infrastructure as CloudFormation from plain TypeScript; setup and deploy by owner-run scripts | Accepted |
+| [ADR-0017](adr/ADR-0017-graph-store-moves-to-aws.md) | Graph behind one storage interface; files in v1, an AWS data store after | Moved out of the ADRs (implementation) |
+| [ADR-0018](adr/ADR-0018-parallel-workers-in-waves.md) | When parallel workers are built, they run in waves on Actions; per-wave re-ranking is a recorded deviation | Moved out of the ADRs (implementation) |
+| [ADR-0019](adr/ADR-0019-infrastructure-as-plain-typescript.md) | Infrastructure as CloudFormation from plain TypeScript; setup and deploy by owner-run scripts | Moved out of the ADRs (tooling) |
+| [ADR-0020](adr/ADR-0020-subject-logged-on-success.md) | CloudTrail records the GitHub subject only on a successful role assumption | Retired: erratum on ADR-0015 |
 
 Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006. ADR-0014 narrows ADR-0013: `pusher` opens pull requests only. ADR-0016 `supersedes` ADR-0010. ADR-0017 `supersedes` ADR-0011. ADR-0019 changes the tooling named in ADR-0013 and ADR-0015, and nothing else in them.
 
