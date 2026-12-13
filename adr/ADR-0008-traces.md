@@ -8,8 +8,8 @@ The kit requires that a person can see, and repeat, what each agent was given an
 
 ## Decision
 
-1. The harness that launches each agent records, before the call: the intent, the brief, the agent version (model, Claude Code version, prompt hash, allowlist hash), and the commit. After it: the full Claude Code event stream, every tool call with hashes of its input and output, timing, tokens, and cost.
-2. Traces are written to `state/traces/<intent-id>.jsonl` by the gate job, which receives them as an artifact from the agent's job. The agent's job cannot edit a trace after the call.
+1. The harness that launches each agent records, before and after each call, what the agent was given, what it did, which agent version ran, and the commit.
+2. The gate job writes traces from an artifact the agent's job produces. The agent's job cannot edit a trace after the call.
 3. Every finding links to the trace of the intent that produced it.
 
 ## Consequences

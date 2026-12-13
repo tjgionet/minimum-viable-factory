@@ -27,6 +27,22 @@ Nothing is done because an agent says so (V1). A job is done only when the proof
 
 When you finish, write back what you learned that a later job could use, as short facts tied to the files they concern (E4).
 
+## What an ADR is
+
+An ADR is one of the minimum set of technical constraints that fix a basis in the solution space: a region in which every design that delivers the outcomes and requirements in the PRDs is still allowed. Each ADR removes only a choice the outcomes need removed. It records the constraint, the reason the outcomes need it, and nothing about how it is implemented.
+
+Everything inside that region is free. The factory optimizes within it for cost, build time, and management and operating cost, and those choices are not ADRs. If an equally viable strategy would deliver the same outcomes, there is no ADR.
+
+How something works is read from the code, the only record that stays true. Prose about mechanics goes stale and contradicts the code, so it is not written down anywhere else.
+
+Each fact lives in one place:
+- **Decisions, constraints, and their reasons:** ADRs.
+- **Requirements:** the PRD and `enterprise/`.
+- **Setup steps:** `SETUP.md`.
+- **Mechanics:** the code, and its own comments where needed.
+
+Do not restate a fact in a second place. Link to it.
+
 ## Changes to decisions
 
 Decisions are never edited in place. A change is a new ADR that supersedes the old one, with a `supersedes` edge in `graph.md` (E8). Only a person accepts an ADR.

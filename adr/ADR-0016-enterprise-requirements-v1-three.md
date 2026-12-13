@@ -6,25 +6,18 @@ This restates ADR-0010 with one change: a third requirement, set by the owner, t
 
 ## Context
 
-Security and other enterprise-wide requirements must reach every job as checks that must pass, without each product's requirements restating them (E14). The owner's teams have this gap today: shared security requirements are not merged into feature requirements.
+Security and other enterprise-wide requirements must reach every job as checks that must pass, without each product restating them (E14). Shared security requirements are not merged into feature requirements today.
 
 ## Decision
 
-1. Enterprise requirements live in `enterprise/`, one folder per requirement: a short statement, an owner, a scope, and its own locked tests. Version 1 supports one scope: every job.
-2. Code attaches every requirement to every job (`inherits`). The product owner agent cannot remove one; `enterprise/` is a protected path.
-3. The proof query includes them: a job is not proven while any inherited requirement lacks a passing enforcing test, unless a waiver for that job and requirement is recorded with an owner, a reason, and an expiry date.
-4. Version 1 ships with three requirements, so the mechanism is exercised from the start:
-    1. **ER-001 No secrets committed:** a secret scanner over the diff.
+1. Enterprise requirements live in `enterprise/`, one folder per requirement, each with a statement, an owner, a scope, and its own locked tests. Version 1 has one scope: every job.
+2. Code attaches every requirement to every job. The product owner agent cannot remove one.
+3. A job is not proven while any inherited requirement lacks a passing enforcing test, unless a waiver for that job and requirement is recorded with an owner, a reason, and an expiry date (PRD-006, J-602).
+4. Version 1 ships three requirements, so the mechanism is exercised from the start:
+    1. **ER-001 No secrets committed.**
     2. **ER-002 Dependencies verified:** ADR-0009.
-    3. **ER-003 Reachable only from the intended source, by the intended identity:** any infrastructure a job defines, and any access to an AI model, can be reached only from the source it is meant for and used only by the identity it is meant for. Section 5 says how code checks it.
-5. **How ER-003 is checked.** Version 1 checks infrastructure defined as AWS CloudFormation, including AWS CDK's synthesized templates. A check runs over every template a job produces and fails the job if any of these is true:
-    1. An IAM role's trust policy admits any principal (`"*"`), or federates through OIDC without an exact `StringEquals` condition on both the audience and the subject.
-    2. A resource policy, such as on a bucket, queue, topic, function, or secret, admits any principal without a condition that ties it to a specific source: a source ARN, source account, principal ARN, or VPC endpoint.
-    3. An IAM statement grants a Bedrock invoke action, or any other AI model access, on `"*"` instead of named model or inference profile ARNs.
-    4. A network rule allows inbound traffic from anywhere (`0.0.0.0/0` or `::/0`).
-    5. An endpoint reachable from the internet without AWS authentication, such as a Lambda function URL with no IAM auth, is not listed in the job's `public-entrypoints.json`. Each entry names the endpoint, the only origins allowed to call it from a browser, and the identity check its code performs. The template must restrict browser origins to that list, and the entry's identity check must have a passing test of its own.
-
-    Infrastructure defined any other way, such as another IaC tool or a cloud other than AWS, fails ER-003 until a check for that form is added by a new ADR. It fails closed.
+    3. **ER-003 Reachable only from the intended source, by the intended identity:** infrastructure a job defines, and access to any AI model, can be reached only from the source and identity it is meant for.
+5. ER-003 checks infrastructure defined as CloudFormation templates, the form the factory uses (ADR-0019). It fails closed on infrastructure in any other form until a new ADR adds a check for it. Its checks are part of the requirement's statement and tests (PRD-006, J-603), not this record.
 
 ## Consequences
 

@@ -9,10 +9,10 @@ Models sometimes name packages that do not exist, and attackers register those n
 ## Decision
 
 1. A worker that needs a dependency writes a dependency request in its patch: name, exact version, and why. It does not edit the lockfile.
-2. The gate checks, in code: the package exists in its registry under exactly that name, is not a near-miss of a popular name, its requested version is older than 30 days, has a license on the allowlist, and has no known critical vulnerability. Then it pins the exact version in `package.json` and `package-lock.json` itself.
-3. Packages are installed with lifecycle scripts disabled (`npm ci --ignore-scripts`). A package that needs an install script to work is refused unless the owner allows it by name in the policy file, which is a protected path. Install scripts are the usual way a malicious npm package runs code.
-4. Every check is recorded in `state/`, and an unverified dependency blocks the merge.
-5. Version 1 supports one ecosystem: TypeScript on Node.js, with packages from npm. Others are added by a new ADR.
+2. The gate verifies the request in code: the package exists under exactly that name, is not a near-miss of a popular name, is old enough, is licensed for use, and has no known critical vulnerability. Thresholds live in the policy file. If the request passes, the gate pins the exact version itself.
+3. Packages are installed with lifecycle scripts disabled. A package that needs an install script is refused unless the owner allows it by name in the protected policy file. Install scripts are the usual way a malicious npm package runs code.
+4. Every check is recorded, and an unverified dependency blocks the merge.
+5. Version 1 supports one ecosystem: TypeScript on Node.js, with packages from npm. Others need a new ADR.
 
 ## Consequences
 

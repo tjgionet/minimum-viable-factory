@@ -8,13 +8,9 @@ The kit says credentials that can merge to main or change gates are held only by
 
 ## Decision
 
-1. A worker runs in a job with read-only repository access and the model credential. It checks out the job's branch, does its work, and uploads a patch as an artifact. It holds no token that can write.
-2. The gate runs in a separate job with write access and no model credential, and runs no model. It:
-    1. refuses the patch if it touches any path the worker's role may not change (`AGENTS.md` table), or is a rename, deletion of a protected file, mode change, symlink, or binary;
-    2. refuses it if it changes a dependency manifest or lockfile without passing the dependency check (ADR-0009);
-    3. applies it to the job's branch, runs every required check, and records evidence in `state/`;
-    4. runs the proof query and merges the branch to `main` only if the job is proven.
-3. The reviewer runs like a worker: read-only, model credential, returns a structured verdict. A challenge blocks proof; an approval proves nothing by itself.
+1. A worker runs with read-only repository access and the model credential. It returns its work as a patch and holds no token that can write.
+2. The gate runs in a separate job with write access and no model credential. It runs no model. It refuses any patch that touches a path the worker's role may not change, or that changes a dependency without passing ADR-0009. Otherwise it applies the patch, runs every required check, records evidence, and merges to `main` only if the job is proven.
+3. The reviewer runs like a worker: read-only, with the model credential, returning a structured verdict. A challenge blocks proof; an approval proves nothing by itself.
 
 ## Consequences
 
