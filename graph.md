@@ -83,7 +83,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret; budgets unchanged | Accepted |
 | [ADR-0013](adr/ADR-0013-owner-console-on-aws.md) | Owner console: GitHub Pages and a serverless AWS backend | Accepted |
 | [ADR-0014](adr/ADR-0014-approval-runs-a-deterministic-pusher.md) | Approval runs a deterministic pusher, never an agent; Run is GitHub's own page | Accepted |
-| [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Proposed |
+| [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Accepted |
 
 Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006. ADR-0014 narrows ADR-0013: `pusher` opens pull requests only.
 

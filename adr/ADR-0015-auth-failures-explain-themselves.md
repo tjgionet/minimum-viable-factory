@@ -1,6 +1,6 @@
 # ADR-0015: Every authentication and provisioning failure is logged with its reason, in CloudWatch, from the first deploy
 
-Status: Proposed. Direction chosen by the owner on 2026-12-13: auth failures must surface in CloudWatch with the reason, and every IAM role must be tied to logging from the start; the details below are proposed.
+Status: Accepted by the owner, 2026-12-13.
 
 ## Context
 
