@@ -29,12 +29,13 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 |---|---|---|---|---|
 | J-303 | Only the owner can start anything | | ADR-0002 | open |
 | J-304 | Credentials scoped to the job that needs them | J-303 | ADR-0002, ADR-0004 | open |
+| J-306 | The agent access stack exists; only agent jobs on main can use it | J-304 | ADR-0012, ADR-0013 | open |
 | J-201 | The proof query decides proven | | ADR-0011 | open |
 | J-202 | Validators record evidence; reports are not evidence | J-201 | ADR-0004, ADR-0005 | open |
 | J-203 | Tests are locked by path | J-202 | ADR-0004, ADR-0005 | open |
 | J-205 | No model is the only thing between work and main | J-304, J-202 | ADR-0004 | open |
 | J-204 | A hollow implementation fails the gate | J-203 | ADR-0005 | open |
-| J-301 | Outside content reaches agents only as marked data | | ADR-0007 | open |
+| J-301 | Outside content reaches agents only as marked data | J-306 | ADR-0007 | open |
 | J-302 | Each role has a tool allowlist | J-301 | ADR-0007 | open |
 | J-401 | Workers write back facts | J-202 | ADR-0011 | open |
 | J-403 | Every agent call leaves a complete trace | J-302 | ADR-0008 | open |
@@ -52,7 +53,8 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-404 | A run can be replayed from its records | J-403 | ADR-0008 | open |
 | J-502 | Outcomes are computed, not estimated | J-201, J-501 | ADR-0012 | open |
 | J-503 | Escalations reach the owner | J-104 | ADR-0002 | open |
-| J-701 | Only the owner can sign in | J-303 | ADR-0013 | open |
+| J-700 | The console stack exists; each function holds only what it needs | J-306 | ADR-0013, ADR-0014 | open |
+| J-701 | Only the owner can sign in | J-700 | ADR-0013 | open |
 | J-702 | The product owner conversation is live and can only draft | J-701, J-102 | ADR-0012, ADR-0013 | open |
 | J-703 | Approval opens a pull request through deterministic code | J-702, J-101 | ADR-0014 | open |
 | J-704 | Run links to GitHub's own Run page | J-701 | ADR-0002, ADR-0014 | open |
@@ -61,7 +63,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-707 | Console spend is capped and every call is traced | J-702 | ADR-0012, ADR-0013 | open |
 | J-106 | A first real outcome is proven end to end | every other job | all | open |
 
-The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (ADR-0001). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.
+The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (ADR-0001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.
 
 ## Decisions
 
