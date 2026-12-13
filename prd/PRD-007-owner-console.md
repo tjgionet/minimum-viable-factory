@@ -1,6 +1,6 @@
 # PRD-007: The owner drives the factory from one page
 
-Outcome: from one page, the owner shapes an outcome in a live conversation with the product owner agent, approves it, starts the factory, watches it work, and is shown what it delivered.
+Outcome: from one page, the owner shapes an outcome in a live conversation with the product owner agent, approves it, starts the factory through GitHub's own Run page, watches it work, and is shown what it delivered.
 Personas: P1 Owner.
 Kit: V6, H1, H3, E7, E12. Decisions: ADR-0012, ADR-0013, ADR-0014.
 
@@ -24,9 +24,9 @@ The console adds no new authority: everything it does, the owner could do in Git
 - `pusher` applies ADR-0014's checks, then opens a pull request that touches only `outcomes/`.
 - Test: a draft changed after approval is refused; a draft that writes outside `outcomes/`, misnames its file, or exceeds the size cap is refused; a valid one opens a pull request with exactly the approved content.
 
-### J-704 Run starts the factory as the owner
-- Pressing Run starts the factory workflow with the owner's user token, so the workflow's owner-only check passes.
-- Test: a run started this way shows the owner as its actor and runs; a dispatch with the app's own token is skipped by the workflow's check.
+### J-704 Run links to GitHub's own Run page
+- The page's Run button opens the factory workflow's Run page in GitHub, where the owner starts it. The console holds no credential that can start a run (ADR-0014).
+- Test: the link points to this repository's factory workflow; no backend function holds a GitHub user token or any token with `actions` permission.
 
 ### J-705 The page shows the factory's status from its records
 - The page shows the frontier, each job's proof state and evidence, open escalations, and cost so far, read from `factory-state` and the Actions API. Nothing on it is the agent's own account of progress.

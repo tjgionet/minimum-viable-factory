@@ -55,7 +55,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-701 | Only the owner can sign in | J-303 | ADR-0013 | open |
 | J-702 | The product owner conversation is live and can only draft | J-701, J-102 | ADR-0012, ADR-0013 | open |
 | J-703 | Approval opens a pull request through deterministic code | J-702, J-101 | ADR-0014 | open |
-| J-704 | Run starts the factory as the owner | J-701 | ADR-0002, ADR-0014 | open |
+| J-704 | Run links to GitHub's own Run page | J-701 | ADR-0002, ADR-0014 | open |
 | J-705 | The page shows the factory's status from its records | J-701, J-403, J-502 | ADR-0013 | open |
 | J-706 | The result is presented when an outcome is proven | J-705 | ADR-0013 | open |
 | J-707 | Console spend is capped and every call is traced | J-702 | ADR-0012, ADR-0013 | open |
@@ -80,9 +80,9 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0011](adr/ADR-0011-factory-in-typescript.md) | The factory is written in TypeScript; graph stays as files | Accepted |
 | [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret; budgets unchanged | Accepted |
 | [ADR-0013](adr/ADR-0013-owner-console-on-aws.md) | Owner console: GitHub Pages and a serverless AWS backend | Accepted |
-| [ADR-0014](adr/ADR-0014-approval-runs-a-deterministic-pusher.md) | Approval runs a deterministic pusher, never an agent | Proposed |
+| [ADR-0014](adr/ADR-0014-approval-runs-a-deterministic-pusher.md) | Approval runs a deterministic pusher, never an agent; Run is GitHub's own page | Accepted |
 
-Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006.
+Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006. ADR-0014 narrows ADR-0013: `pusher` opens pull requests only.
 
 ## Version 1 is done when
 
