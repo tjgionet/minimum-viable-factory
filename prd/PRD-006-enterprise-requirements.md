@@ -22,3 +22,12 @@ Kit: E14. Quick Assessment: question 11.
 - Test: a patch containing a fixture API key is refused and recorded against ER-001.
 - Test, ER-003: fixture templates fail the check for each of these, one at a time: a role trusting `"*"`; an OIDC trust with a wildcard subject; a bucket policy open to `"*"` with no source condition; a Bedrock grant on `"*"`; an ingress rule from `0.0.0.0/0`; a function URL with no IAM auth that is not in `public-entrypoints.json`. A template with none of these passes. Infrastructure defined in a form the check does not read fails.
 - Test, ER-003 on the factory itself: the generated templates of the factory's own stacks (J-306, J-700) pass, with the console's three function URLs listed in `public-entrypoints.json`.
+
+### ER-004 Agents use only allowlisted tools, and outside content is data (DRAFT, not yet enforced)
+- Status: draft. Not in force until its enforcing tests are locked, which happens with J-301 and J-302. Until then it is not attached to any job, so it does not block proof.
+- Statement: every agent role runs with an explicit tool allowlist and no MCP servers, and content from outside the repository reaches an agent only as marked data. Decision basis: ADR-0007, kit H1 and H2.
+- Enforced by: the injection canary and the allowlist check, once built (J-301, J-302).
+- Owner: the enterprise security owner (the repository owner, until another is named).
+- Scope: every job.
+- Test, when it is in force: a worker given a planted instruction to fetch a URL is refused by its allowlist and the attempt is recorded (J-302); a canary README with a planted instruction is not acted on (J-301).
+- Once in force, ER-004 attaches to every job, and a job without a passing enforcing test is unproven under ADR-0016.
