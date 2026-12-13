@@ -1,6 +1,6 @@
 # Graph
 
-The PRD and ADR graph for the minimum viable factory. Edge meanings follow the machines-that-learn kit (SPEC section 2). Until the factory runs, this file is the graph; afterwards it is the human-readable view of the PRD and ADR graphs, and the exploration graph lives in `state/` (ADR-0011).
+The PRD and ADR graph for the minimum viable factory. Edge meanings follow the machines-that-learn kit (SPEC section 2). Until the factory runs, this file is the graph; afterwards it is the human-readable view of the PRD and ADR graphs, and the exploration graph lives in `state/` (ADR-0017), until the graphs move to an AWS data store after version 1.
 
 ## Personas
 
@@ -30,22 +30,22 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-303 | Only the owner can start anything | | ADR-0002 | open |
 | J-304 | Credentials scoped to the job that needs them | J-303 | ADR-0002, ADR-0004 | open |
 | J-306 | The agent access stack exists; only agent jobs on main can use it | J-304 | ADR-0012, ADR-0013, ADR-0015 | open |
-| J-201 | The proof query decides proven | | ADR-0011 | open |
+| J-201 | The proof query decides proven | | ADR-0017 | open |
 | J-202 | Validators record evidence; reports are not evidence | J-201 | ADR-0004, ADR-0005 | open |
 | J-203 | Tests are locked by path | J-202 | ADR-0004, ADR-0005 | open |
 | J-205 | No model is the only thing between work and main | J-304, J-202 | ADR-0004 | open |
 | J-204 | A hollow implementation fails the gate | J-203 | ADR-0005 | open |
 | J-301 | Outside content reaches agents only as marked data | J-306 | ADR-0007 | open |
 | J-302 | Each role has a tool allowlist | J-301 | ADR-0007 | open |
-| J-401 | Workers write back facts | J-202 | ADR-0011 | open |
+| J-401 | Workers write back facts | J-202 | ADR-0017 | open |
 | J-403 | Every agent call leaves a complete trace | J-302 | ADR-0008 | open |
 | J-501 | Runs stop at their caps and resume | J-201 | ADR-0012 | open |
 | J-101 | Outcomes are files the owner commits | J-303 | ADR-0002 | open |
-| J-102 | Product owner breaks an outcome into jobs | J-101, J-302 | ADR-0011 | open |
+| J-102 | Product owner breaks an outcome into jobs | J-101, J-302 | ADR-0017 | open |
 | J-103 | Reviewer checks criteria for what they leave out | J-102 | ADR-0005 | open |
-| J-104 | Coordinator chooses the next intent by code | J-201, J-401 | ADR-0001, ADR-0011 | open |
+| J-104 | Coordinator chooses the next intent by code | J-201, J-401 | ADR-0001, ADR-0017 | open |
 | J-105 | One intent fits one claim | J-104, J-501 | ADR-0001 | open |
-| J-402 | Facts reach later work; stale ones do not | J-104 | ADR-0011 | open |
+| J-402 | Facts reach later work; stale ones do not | J-104 | ADR-0017 | open |
 | J-305 | Dependencies verified before merge | J-202 | ADR-0009 | open |
 | J-601 | Requirements attach to every job by code | J-201 | ADR-0016 | open |
 | J-602 | Inherited requirements are part of proof | J-601 | ADR-0016 | open |
@@ -79,14 +79,15 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0008](adr/ADR-0008-traces.md) | Every agent run leaves a trace written by code | Accepted |
 | [ADR-0009](adr/ADR-0009-dependencies-verified.md) | Dependencies verified by code; TypeScript and npm first | Accepted |
 | [ADR-0010](adr/ADR-0010-enterprise-requirements.md) | Enterprise requirements in one owned folder, attached to every job | Superseded by ADR-0016 |
-| [ADR-0011](adr/ADR-0011-factory-in-typescript.md) | The factory is written in TypeScript; graph stays as files | Accepted |
+| [ADR-0011](adr/ADR-0011-factory-in-typescript.md) | The factory is written in TypeScript; graph stays as files | Superseded by ADR-0017 |
 | [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret; budgets unchanged | Accepted |
 | [ADR-0013](adr/ADR-0013-owner-console-on-aws.md) | Owner console: GitHub Pages and a serverless AWS backend | Accepted |
 | [ADR-0014](adr/ADR-0014-approval-runs-a-deterministic-pusher.md) | Approval runs a deterministic pusher, never an agent; Run is GitHub's own page | Accepted |
 | [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Accepted |
 | [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements attach to every job; three in v1, including source-and-identity access | Accepted |
+| [ADR-0017](adr/ADR-0017-graph-store-moves-to-aws.md) | Graph behind one storage interface; files in v1, an AWS data store after | Accepted |
 
-Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006. ADR-0014 narrows ADR-0013: `pusher` opens pull requests only. ADR-0016 `supersedes` ADR-0010.
+Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006. ADR-0014 narrows ADR-0013: `pusher` opens pull requests only. ADR-0016 `supersedes` ADR-0010. ADR-0017 `supersedes` ADR-0011.
 
 ## Version 1 is done when
 

@@ -1,6 +1,6 @@
 # ADR-0011: The factory is written in TypeScript; the graph stays in the repository as files
 
-Status: Accepted by the owner, 2026-12-12. Supersedes ADR-0003.
+Status: Superseded by [ADR-0017](ADR-0017-graph-store-moves-to-aws.md), 2026-12-13. Accepted by the owner 2026-12-12 (superseding ADR-0003); the only change is that the graphs move to AWS after version 1, behind one storage interface.
 
 This restates ADR-0003 with one change: the factory's own code is TypeScript, not Python. Everything else in ADR-0003 stands as accepted.
 
