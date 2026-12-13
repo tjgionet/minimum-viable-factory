@@ -1,6 +1,6 @@
 # ADR-0017: The graph sits behind one storage interface, starts in the repository, and moves to an AWS data store after version 1
 
-Status: Accepted by the owner, 2026-12-13. Supersedes ADR-0011.
+Status: Moved out of the ADRs on 2026-12-13: where the graph is stored does not change the outcomes. The text is kept as history.
 
 This restates ADR-0011 with one change, set by the owner: the graphs are not to stay in GitHub for good. The PRD graph, the ADR graph, and the factory's other graphs move to an appropriate AWS document store or database after version 1. Version 1 keeps ADR-0011's files, behind one interface, so the move replaces storage and nothing else. Everything else in ADR-0011 stands as accepted.
 

@@ -1,6 +1,6 @@
 # ADR-0020: CloudTrail records the GitHub subject only on a successful role assumption
 
-Status: Proposed. Awaiting the owner's acceptance. Supersedes the subject claim in ADR-0015 (Context and Decision 2, the sentence about failed role assumptions). Nothing else in ADR-0015 changes.
+Status: Retired on 2026-12-13. Its correction is recorded as an erratum on ADR-0015. The text is kept as history.
 
 ## Context
 
