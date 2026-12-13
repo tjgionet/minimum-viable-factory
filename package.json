@@ -7,6 +7,9 @@
   "scripts": {
     "test": "node --test \"tests/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "check:workflows": "node src/consistency/cli.ts .github/workflows"
+    "check:workflows": "node src/consistency/cli.ts .github/workflows",
+    "infra:preflight": "node infra/setup/preflight-cli.ts",
+    "infra:deploy": "node infra/deploy-cli.ts",
+    "infra:verify": "node infra/verify-cli.ts"
   }
 }
