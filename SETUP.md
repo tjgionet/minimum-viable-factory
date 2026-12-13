@@ -95,20 +95,20 @@ It reads the exact identity GitHub sends AWS for this repository and writes it i
 **3.2 SCRIPT**
 
 ```sh
-npm run infra:deploy -- FactoryAgentAccess --email you@example.com --monthly-budget-usd 50 --apply
+npm run infra:deploy -- FactoryAgentAccess --email you@example.com --monthly-budget-usd 50 --region us-east-1 --model-id <pinned-model-arn> --apply
 ```
 
-Use your email address and the monthly Bedrock spend that should trigger an alert.
+Use your email address and the monthly Bedrock spend that should trigger an alert. Pass one `--model-id` for each pinned Bedrock model or inference-profile ARN the agents may call. The script has no default; the owner supplies them. If you pass an inference profile, also pass the foundation-model ARN for each Region it routes to, or calls will be refused.
 
 **3.3 YOU: Confirm two emails from AWS.** One is for the budget alert and one for the auth-failure alarm. Click **Confirm subscription** in each. Until you do, the alarms have nobody to tell.
 
 **3.4 SCRIPT**
 
 ```sh
-npm run infra:verify -- FactoryAgentAccess --apply
+npm run infra:verify -- FactoryAgentAccess --region us-east-1
 ```
 
-**AUTOMATIC:** it checks every resource, both email subscriptions, and model access. It makes one test call through the role, and prints the exact cause of anything that fails. Then it sets the repository variables the agents need: the role ARN, the region, and the pinned model IDs. These are not secrets; none of them grants access on its own.
+**AUTOMATIC:** for now it checks that the stack completed, and prints the failing resources and reasons if not. Checking the email subscriptions, model access and a test call through the role, and setting the repository variables, are not yet in the script. It makes one test call through the role, and prints the exact cause of anything that fails. Then it sets the repository variables the agents need: the role ARN, the region, and the pinned model IDs. These are not secrets; none of them grants access on its own.
 
 **Done when:** it ends with `All checks passed.`
 
