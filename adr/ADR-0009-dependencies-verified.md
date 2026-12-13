@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-12, with TypeScript and npm as the first ecosystem.
 
+Kit lineage: [SPEC §9 (H4)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
+
 ## Context
 
 Models sometimes name packages that do not exist, and attackers register those names (H4).

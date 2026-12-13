@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-13.
 
+Kit lineage: [SPEC, Enterprise requirements (E14)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
+
 ## Context
 
 Security and other enterprise-wide requirements must reach every job as checks that must pass, without each product restating them (E14). Shared security requirements are not merged into feature requirements today.
