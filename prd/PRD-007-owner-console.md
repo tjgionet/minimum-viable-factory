@@ -30,7 +30,7 @@ The console adds no new authority: everything it does, the owner could do in Git
 
 ### J-703 Approval opens a pull request through deterministic code
 - The page shows the exact outcome file as a diff. Approving sends the draft ID and the hash of what was shown to `pusher`.
-- `pusher` applies ADR-0014's checks, then opens a pull request that touches only `outcomes/`.
+- `pusher` applies its checks (in code, per ADR-0014), then opens a pull request that touches only `outcomes/`.
 - Test: a draft changed after approval is refused; a draft that writes outside `outcomes/`, misnames its file, or exceeds the size cap is refused; a valid one opens a pull request with exactly the approved content.
 
 ### J-704 Run links to GitHub's own Run page
