@@ -31,3 +31,12 @@ Kit: E14. Quick Assessment: question 11.
 - Scope: every job.
 - Test, when it is in force: a worker given a planted instruction to fetch a URL is refused by its allowlist and the attempt is recorded (J-302); a canary README with a planted instruction is not acted on (J-301).
 - Once in force, ER-004 attaches to every job, and a job without a passing enforcing test is unproven under ADR-0016.
+
+### ER-005 Every agent run is traced by code (DRAFT, not yet enforced)
+- Status: draft. Not in force until the trace tests for J-403 are locked. Until then it is not attached to any job, so it does not block proof.
+- Statement: every agent call leaves a complete trace written by code, and no agent can change its own trace after the call. Decision basis: ADR-0008, kit E12.
+- Enforced by: the trace completeness check, computed every run (kit SPEC section 11), once J-403 is built.
+- Owner: the repository owner, until another is named.
+- Scope: every job.
+- Test, when it is in force: a finished intent without a complete trace is a finding; a trace edited after the call is refused.
+- Once in force, ER-005 attaches to every job, and a job without a passing enforcing test is unproven under ADR-0016.
