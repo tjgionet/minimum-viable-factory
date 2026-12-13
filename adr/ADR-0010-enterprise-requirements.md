@@ -1,6 +1,6 @@
 # ADR-0010: Enterprise requirements live in one owned folder and attach to every job
 
-Status: Accepted by the owner, 2026-12-12.
+Status: Superseded by [ADR-0016](ADR-0016-enterprise-requirements-v1-three.md), 2026-12-13. Accepted by the owner 2026-12-12; the only change is a third requirement.
 
 ## Context
 

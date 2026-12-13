@@ -47,9 +47,9 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-105 | One intent fits one claim | J-104, J-501 | ADR-0001 | open |
 | J-402 | Facts reach later work; stale ones do not | J-104 | ADR-0011 | open |
 | J-305 | Dependencies verified before merge | J-202 | ADR-0009 | open |
-| J-601 | Requirements attach to every job by code | J-201 | ADR-0010 | open |
-| J-602 | Inherited requirements are part of proof | J-601 | ADR-0010 | open |
-| J-603 | Two requirements ship with version 1 | J-602, J-305 | ADR-0009, ADR-0010 | open |
+| J-601 | Requirements attach to every job by code | J-201 | ADR-0016 | open |
+| J-602 | Inherited requirements are part of proof | J-601 | ADR-0016 | open |
+| J-603 | Three requirements ship with version 1 | J-602, J-305 | ADR-0009, ADR-0016 | open |
 | J-404 | A run can be replayed from its records | J-403 | ADR-0008 | open |
 | J-502 | Outcomes are computed, not estimated | J-201, J-501 | ADR-0012 | open |
 | J-503 | Escalations reach the owner | J-104 | ADR-0002, ADR-0015 | open |
@@ -78,14 +78,15 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0007](adr/ADR-0007-untrusted-input-and-tool-allowlist.md) | Outside content is data; tool allowlist per role | Accepted |
 | [ADR-0008](adr/ADR-0008-traces.md) | Every agent run leaves a trace written by code | Accepted |
 | [ADR-0009](adr/ADR-0009-dependencies-verified.md) | Dependencies verified by code; TypeScript and npm first | Accepted |
-| [ADR-0010](adr/ADR-0010-enterprise-requirements.md) | Enterprise requirements in one owned folder, attached to every job | Accepted |
+| [ADR-0010](adr/ADR-0010-enterprise-requirements.md) | Enterprise requirements in one owned folder, attached to every job | Superseded by ADR-0016 |
 | [ADR-0011](adr/ADR-0011-factory-in-typescript.md) | The factory is written in TypeScript; graph stays as files | Accepted |
 | [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret; budgets unchanged | Accepted |
 | [ADR-0013](adr/ADR-0013-owner-console-on-aws.md) | Owner console: GitHub Pages and a serverless AWS backend | Accepted |
 | [ADR-0014](adr/ADR-0014-approval-runs-a-deterministic-pusher.md) | Approval runs a deterministic pusher, never an agent; Run is GitHub's own page | Accepted |
 | [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Accepted |
+| [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements attach to every job; three in v1, including source-and-identity access | Accepted |
 
-Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006. ADR-0014 narrows ADR-0013: `pusher` opens pull requests only.
+Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006. ADR-0014 narrows ADR-0013: `pusher` opens pull requests only. ADR-0016 `supersedes` ADR-0010.
 
 ## Version 1 is done when
 

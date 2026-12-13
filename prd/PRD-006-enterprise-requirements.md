@@ -14,7 +14,11 @@ Kit: E14. Quick Assessment: question 11.
 - The proof query (J-201) treats an inherited requirement without a passing enforcing test as unproven, unless a waiver for that job and requirement is recorded with an owner, a reason, and an expiry.
 - Test: a job passing its own tests but failing an inherited requirement is unproven; with a current waiver it is proven; once the waiver expires it is unproven again.
 
-### J-603 Two requirements ship with version 1
-- No secrets committed: a secret scanner runs over every patch.
-- Dependencies verified: ADR-0009, enforced as a requirement.
-- Test: a patch containing a fixture API key is refused and recorded against the requirement.
+### J-603 Three requirements ship with version 1
+- ER-001 No secrets committed: a secret scanner runs over every patch.
+- ER-002 Dependencies verified: ADR-0009, enforced as a requirement.
+- ER-003 Reachable only from the intended source, by the intended identity: the template check in ADR-0016, run over every CloudFormation template a job produces.
+- Each lives in `enterprise/` with its owner, statement, and locked tests.
+- Test: a patch containing a fixture API key is refused and recorded against ER-001.
+- Test, ER-003: fixture templates fail the check for each of these, one at a time: a role trusting `"*"`; an OIDC trust with a wildcard subject; a bucket policy open to `"*"` with no source condition; a Bedrock grant on `"*"`; an ingress rule from `0.0.0.0/0`; a function URL with no IAM auth that is not in `public-entrypoints.json`. A template with none of these passes. Infrastructure defined in a form the check does not read fails.
+- Test, ER-003 on the factory itself: the synthesized templates of the factory's own stacks (J-306, J-700) pass, with the console's three function URLs listed in `public-entrypoints.json`.
