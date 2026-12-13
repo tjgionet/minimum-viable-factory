@@ -29,7 +29,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 |---|---|---|---|---|
 | J-303 | Only the owner can start anything | | ADR-0002 | open |
 | J-304 | Credentials scoped to the job that needs them | J-303 | ADR-0002, ADR-0004 | open |
-| J-306 | The agent access stack exists; only agent jobs on main can use it | J-304 | ADR-0012, ADR-0013 | open |
+| J-306 | The agent access stack exists; only agent jobs on main can use it | J-304 | ADR-0012, ADR-0013, ADR-0015 | open |
 | J-201 | The proof query decides proven | | ADR-0011 | open |
 | J-202 | Validators record evidence; reports are not evidence | J-201 | ADR-0004, ADR-0005 | open |
 | J-203 | Tests are locked by path | J-202 | ADR-0004, ADR-0005 | open |
@@ -52,9 +52,9 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-603 | Two requirements ship with version 1 | J-602, J-305 | ADR-0009, ADR-0010 | open |
 | J-404 | A run can be replayed from its records | J-403 | ADR-0008 | open |
 | J-502 | Outcomes are computed, not estimated | J-201, J-501 | ADR-0012 | open |
-| J-503 | Escalations reach the owner | J-104 | ADR-0002 | open |
-| J-700 | The console stack exists; each function holds only what it needs | J-306 | ADR-0013, ADR-0014 | open |
-| J-701 | Only the owner can sign in | J-700 | ADR-0013 | open |
+| J-503 | Escalations reach the owner | J-104 | ADR-0002, ADR-0015 | open |
+| J-700 | The console stack exists; each function holds only what it needs | J-306 | ADR-0013, ADR-0014, ADR-0015 | open |
+| J-701 | Only the owner can sign in | J-700 | ADR-0013, ADR-0015 | open |
 | J-702 | The product owner conversation is live and can only draft | J-701, J-102 | ADR-0012, ADR-0013 | open |
 | J-703 | Approval opens a pull request through deterministic code | J-702, J-101 | ADR-0014 | open |
 | J-704 | Run links to GitHub's own Run page | J-701 | ADR-0002, ADR-0014 | open |
@@ -83,6 +83,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret; budgets unchanged | Accepted |
 | [ADR-0013](adr/ADR-0013-owner-console-on-aws.md) | Owner console: GitHub Pages and a serverless AWS backend | Accepted |
 | [ADR-0014](adr/ADR-0014-approval-runs-a-deterministic-pusher.md) | Approval runs a deterministic pusher, never an agent; Run is GitHub's own page | Accepted |
+| [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Proposed |
 
 Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006. ADR-0014 narrows ADR-0013: `pusher` opens pull requests only.
 
