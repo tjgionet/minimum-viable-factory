@@ -251,8 +251,10 @@ export function factoryAgentAccess(c: AccessConfig): Template {
       Name: "factory-auth-failures",
       LogGroupNames: [{ Ref: "TrailLogGroup" }],
       QueryString: [
+        // CloudTrail records the subject only on a successful AssumeRoleWithWebIdentity (responseElements.subjectFromWebIdentityToken).
+        // A refused login does not carry it, so a failure is explained by errorMessage and the preflight's expected subject.
         "fields @timestamp, eventName, errorCode, errorMessage,",
-        "  requestParameters.roleArn, requestParameters.modelId, requestParameters.subject",
+        "  requestParameters.roleArn, requestParameters.modelId, responseElements.subjectFromWebIdentityToken",
         '| filter eventName in ["AssumeRoleWithWebIdentity", "InvokeModel", "InvokeModelWithResponseStream"] and ispresent(errorCode)',
         "| sort @timestamp desc",
         "| limit 100",

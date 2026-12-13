@@ -21,6 +21,14 @@ const region = flags.one("region") ?? process.env["AWS_REGION"] ?? process.env["
 if (!region) throw new Error("no region: pass --region or set AWS_REGION");
 const apply = flags.has("apply");
 
+// An inference profile is invoked as itself and as the foundation models in each Region it routes to (Bedrock prerequisites).
+// The template allows only what it is given, so a profile without its foundation models would fail with AccessDenied.
+const profiles = modelIds.filter((m) => m.includes(":inference-profile/"));
+const foundation = modelIds.filter((m) => m.includes(":foundation-model/"));
+if (profiles.length > 0 && foundation.length === 0) {
+  console.log("Warning: an inference profile was given without any foundation-model ARN. Calls will be refused unless you also pass --model-id for each foundation model in each Region the profile routes to.");
+}
+
 const subjectFile = new URL("subject.json", OUT_DIR);
 let subject: string;
 try {

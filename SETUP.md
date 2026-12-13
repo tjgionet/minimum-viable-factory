@@ -98,7 +98,7 @@ It reads the exact identity GitHub sends AWS for this repository and writes it i
 npm run infra:deploy -- FactoryAgentAccess --email you@example.com --monthly-budget-usd 50 --region us-east-1 --model-id <pinned-model-arn> --apply
 ```
 
-Use your email address and the monthly Bedrock spend that should trigger an alert. Pass one `--model-id` for each pinned Bedrock model or inference-profile ARN the agents may call. The script has no default; the owner supplies them.
+Use your email address and the monthly Bedrock spend that should trigger an alert. Pass one `--model-id` for each pinned Bedrock model or inference-profile ARN the agents may call. The script has no default; the owner supplies them. If you pass an inference profile, also pass the foundation-model ARN for each Region it routes to, or calls will be refused.
 
 **3.3 YOU: Confirm two emails from AWS.** One is for the budget alert and one for the auth-failure alarm. Click **Confirm subscription** in each. Until you do, the alarms have nobody to tell.
 
