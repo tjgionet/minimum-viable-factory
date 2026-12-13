@@ -86,6 +86,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Accepted |
 | [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements attach to every job; three in v1, including source-and-identity access | Accepted |
 | [ADR-0017](adr/ADR-0017-graph-store-moves-to-aws.md) | Graph behind one storage interface; files in v1, an AWS data store after | Accepted |
+| [ADR-0018](adr/ADR-0018-parallel-workers-in-waves.md) | When parallel workers are built, they run in waves on Actions; per-wave re-ranking is a recorded deviation | Accepted (plan, after version 1) |
 
 Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006. ADR-0014 narrows ADR-0013: `pusher` opens pull requests only. ADR-0016 `supersedes` ADR-0010. ADR-0017 `supersedes` ADR-0011.
 
