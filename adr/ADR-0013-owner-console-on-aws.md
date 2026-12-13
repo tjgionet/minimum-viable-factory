@@ -1,6 +1,6 @@
 # ADR-0013: The owner drives the factory from a console on GitHub Pages with a serverless AWS backend
 
-Status: Proposed. Direction chosen by the owner on 2026-12-12 (a page to refine outcomes with the product owner, watch the factory, and see results; a snappy conversation; serverless on AWS; Bedrock); the details below are proposed.
+Status: Accepted by the owner, 2026-12-12.
 
 ## Context
 

@@ -79,7 +79,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0010](adr/ADR-0010-enterprise-requirements.md) | Enterprise requirements in one owned folder, attached to every job | Accepted |
 | [ADR-0011](adr/ADR-0011-factory-in-typescript.md) | The factory is written in TypeScript; graph stays as files | Accepted |
 | [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret; budgets unchanged | Accepted |
-| [ADR-0013](adr/ADR-0013-owner-console-on-aws.md) | Owner console: GitHub Pages and a serverless AWS backend | Proposed |
+| [ADR-0013](adr/ADR-0013-owner-console-on-aws.md) | Owner console: GitHub Pages and a serverless AWS backend | Accepted |
 | [ADR-0014](adr/ADR-0014-approval-runs-a-deterministic-pusher.md) | Approval runs a deterministic pusher, never an agent | Proposed |
 
 Edges: ADR-0011 `supersedes` ADR-0003. ADR-0012 `supersedes` ADR-0006.
