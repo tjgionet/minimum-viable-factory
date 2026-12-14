@@ -142,7 +142,7 @@ export function factoryAgentAccess(c: AccessConfig): Template {
               {
                 Effect: "Allow",
                 Action: ["logs:CreateLogStream", "logs:PutLogEvents"],
-                Resource: { "Fn::Sub": "${TrailLogGroup.Arn}:*" },
+                Resource: { "Fn::GetAtt": ["TrailLogGroup", "Arn"] },
               },
             ],
           },
@@ -195,7 +195,7 @@ export function factoryAgentAccess(c: AccessConfig): Template {
       IsMultiRegionTrail: false,
       IncludeGlobalServiceEvents: true,
       S3BucketName: { Ref: "TrailBucket" },
-      CloudWatchLogsLogGroupArn: { "Fn::Sub": "${TrailLogGroup.Arn}:*" },
+      CloudWatchLogsLogGroupArn: { "Fn::GetAtt": ["TrailLogGroup", "Arn"] },
       CloudWatchLogsRoleArn: { "Fn::GetAtt": ["TrailDeliveryRole", "Arn"] },
     },
   };
