@@ -1,0 +1,8 @@
+{
+  "id": "ER-003",
+  "title": "Reachable only from the intended source, by the intended identity",
+  "owner": "tjgionet",
+  "scope": "every-job",
+  "status": "in-force",
+  "statement": "Infrastructure a job defines, and access to any AI model, can be reached only from the source and identity it is meant for. Every CloudFormation template a job produces passes the template check: no role trusts anyone, no OIDC trust has a wildcard subject, no bucket policy is open to anyone without a source condition, no Bedrock grant covers every resource, no ingress is open to the internet, and no function URL without IAM auth exists unless it is listed in public-entrypoints.json. Infrastructure in any form the check does not read fails."
+}

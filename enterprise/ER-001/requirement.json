@@ -1,0 +1,8 @@
+{
+  "id": "ER-001",
+  "title": "No secrets committed",
+  "owner": "tjgionet",
+  "scope": "every-job",
+  "status": "in-force",
+  "statement": "No patch adds a secret: an access key, token, or private key. A secret scanner runs over every patch before the gate applies it; a patch that adds one is refused and recorded against this requirement, without the secret itself."
+}
