@@ -52,7 +52,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-603 | Three requirements ship with version 1 | J-602, J-305 | ADR-0009, ADR-0016 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49292411882/job/151662978566), [\#47](https://github.com/tjgionet/minimum-viable-factory/pull/47), [\#48](https://github.com/tjgionet/minimum-viable-factory/pull/48)) |
 | J-404 | A run can be replayed from its records | J-403 | ADR-0008 | open |
 | J-502 | Outcomes are computed, not estimated | J-201, J-501 | ADR-0012 | open |
-| J-503 | Escalations reach the owner | J-104 | ADR-0002, ADR-0015 | open |
+| J-503 | Escalations reach the owner | J-104 | ADR-0002, ADR-0015 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49296085960/job/151675751863), [\#61](https://github.com/tjgionet/minimum-viable-factory/pull/61), [\#62](https://github.com/tjgionet/minimum-viable-factory/pull/62)) |
 | J-700 | The console stack exists; each function holds only what it needs | J-306 | ADR-0013, ADR-0014, ADR-0015 | open |
 | J-701 | Only the owner can sign in | J-700 | ADR-0013, ADR-0015 | open |
 | J-702 | The product owner conversation is live and can only draft | J-701, J-102 | ADR-0012, ADR-0013 | open |
