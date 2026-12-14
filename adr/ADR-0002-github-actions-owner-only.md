@@ -6,7 +6,7 @@ Kit lineage: [SPEC §9 (H3)](https://github.com/tjgionet/machines-that-learn/blo
 
 ## Context
 
-The kit requires that the coordinator's interface is not reachable from the public internet and that access is scoped (H3). The repository is public, and its owner wants nothing a stranger does, such as opening an issue or pull request, commenting, or forking, to start agentic work.
+The kit requires that the coordinator's interface is not reachable from the public internet, and that access requires authentication (H3). The coordinator runs in GitHub Actions, which has no public interface of its own. The repository is public, and its owner wants nothing a stranger does, such as opening an issue or pull request, commenting, or forking, to start agentic work.
 
 ## Decision
 
