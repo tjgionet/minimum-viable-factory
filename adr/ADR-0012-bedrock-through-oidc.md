@@ -15,7 +15,7 @@ The owner chose AWS for the factory's minimum version, with Bedrock for model ac
 1. **No long-lived secret.** Agent jobs get AWS credentials through GitHub's OpenID Connect (OIDC), and the credentials expire within the hour. Nothing model-related is stored in the repository's secrets.
 2. **A role that can do one thing.** The role agent jobs assume can invoke the pinned models and inference profiles and nothing else in the account.
 3. **Only this repository's agent jobs can assume it.** The trust policy admits one exact subject: this repository, running in the `factory-agents` environment, which is limited to `main`. A fork, another branch, or another repository cannot assume it.
-4. **`id-token: write` is not write access.** Agent jobs hold the permission that requests the OIDC token, and no job holding it may also hold write access to contents, pull requests, issues, or actions (ADR-0004). The consistency check enforces this.
+4. **Write access is split by job.** An agent job that requests the OIDC token may write to branches (ADR-0004), and nothing else: no merge right, no write to `main`, no write to Actions, rulesets, or settings. The consistency check enforces this.
 5. **Pinned.** Claude Code is pinned to an exact version and each role's model is a pinned identifier, never an alias that can move (V7).
 6. **Budgets.** Each run is capped by repository variables. At a cap the run stops, records why, and resumes next time. Cost per proven job is computed from Bedrock's reported usage.
 7. **An account-level backstop.** An AWS Budgets alert on Bedrock spend emails the owner. The per-run caps are the control; the alert catches anything they miss.
