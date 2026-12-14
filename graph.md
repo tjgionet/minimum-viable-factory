@@ -43,7 +43,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-101 | Outcomes are files the owner commits | J-303 | ADR-0002 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49290195389/job/151655331367), [\#41](https://github.com/tjgionet/minimum-viable-factory/pull/41), [\#42](https://github.com/tjgionet/minimum-viable-factory/pull/42)) |
 | J-102 | Product owner breaks an outcome into jobs | J-101, J-302 | — | open |
 | J-103 | Reviewer checks criteria for what they leave out | J-102 | ADR-0005 | open |
-| J-104 | Coordinator chooses the next intent by code | J-201, J-401 | PRD-001 | open |
+| J-104 | Coordinator chooses the next intent by code | J-201, J-401 | PRD-001 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49294911237/job/151671607208), [\#56](https://github.com/tjgionet/minimum-viable-factory/pull/56), [\#57](https://github.com/tjgionet/minimum-viable-factory/pull/57)) |
 | J-105 | One intent fits one claim | J-104, J-501 | PRD-001 | open |
 | J-402 | Facts reach later work; stale ones do not | J-104 | — | open |
 | J-305 | Dependencies verified before merge | J-202 | ADR-0009 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49291128441/job/151658540096), [\#44](https://github.com/tjgionet/minimum-viable-factory/pull/44), [\#45](https://github.com/tjgionet/minimum-viable-factory/pull/45)) |
