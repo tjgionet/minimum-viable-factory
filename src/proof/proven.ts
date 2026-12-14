@@ -1,0 +1,64 @@
+// The proof query (kit SPEC section 7; a port of proven_job_ids in the kit's schema.sql). Code decides what is
+// proven; a job's status field is a cache of this answer and is never read here (PRD-002, J-201).
+import type { CheckType, GraphStore } from "../store/graph-store.ts";
+
+/**
+ * The ids of the jobs proven under the given required check types, at the given time (which decides whether a
+ * waiver is still active). A job is proven when:
+ * - for every required check type, at least one proving test's latest run of that type passes and none fails;
+ * - no open finding challenges it;
+ * - every enterprise requirement it inherits that is not superseded, unless waived, has an enforcing test that
+ *   proves the job, whose latest run passes, and no such test whose latest run fails.
+ * Two runs of one check at the same time count as a failure if either failed.
+ */
+export async function provenJobIds(store: GraphStore, requiredChecks: readonly CheckType[], now: Date): Promise<string[]> {
+  if (requiredChecks.length === 0) throw new Error("no required check types: every job would be proven with no evidence");
+
+  const latest = new Map<string, Map<CheckType, boolean>>();
+  async function latestOf(testNode: string): Promise<Map<CheckType, boolean>> {
+    let byType = latest.get(testNode);
+    if (byType) return byType;
+    const newest = new Map<CheckType, { at: number; passed: boolean }>();
+    for (const ev of await store.listEvidence(testNode)) {
+      const at = ev.runAt.getTime();
+      const seen = newest.get(ev.checkType);
+      if (!seen || at > seen.at) newest.set(ev.checkType, { at, passed: ev.passed });
+      else if (at === seen.at && !ev.passed) seen.passed = false;
+    }
+    byType = new Map([...newest].map(([type, run]) => [type, run.passed]));
+    latest.set(testNode, byType);
+    return byType;
+  }
+
+  const proven: string[] = [];
+  for (const job of await store.listNodes({ graph: "prd", kind: "job" })) {
+    if (await isProven(job.id)) proven.push(job.id);
+  }
+  return proven;
+
+  async function isProven(jobId: string): Promise<boolean> {
+    for (const challenge of await store.listEdges({ kind: "challenges", dst: jobId })) {
+      if ((await store.getNode(challenge.src))?.status === "open") return false;
+    }
+
+    const provingTests = (await store.listEdges({ kind: "proves", dst: jobId })).map((e) => e.src);
+    const runs = await Promise.all(provingTests.map(async (t) => ({ test: t, latest: await latestOf(t) })));
+
+    for (const check of requiredChecks) {
+      const results = runs.map((r) => r.latest.get(check)).filter((p) => p !== undefined);
+      if (!results.includes(true) || results.includes(false)) return false;
+    }
+
+    const waivers = await store.listWaivers(jobId);
+    for (const inherit of await store.listEdges({ kind: "inherits", src: jobId })) {
+      const requirement = await store.getNode(inherit.dst);
+      if (!requirement || requirement.status === "superseded") continue;
+      if (waivers.some((w) => w.requirementId === requirement.id && w.expiresAt.getTime() > now.getTime())) continue;
+
+      const enforcing = new Set((await store.listEdges({ kind: "enforces", dst: requirement.id })).map((e) => e.src));
+      const results = runs.filter((r) => enforcing.has(r.test)).flatMap((r) => [...r.latest.values()]);
+      if (!results.includes(true) || results.includes(false)) return false;
+    }
+    return true;
+  }
+}
