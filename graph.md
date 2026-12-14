@@ -33,7 +33,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-201 | The proof query decides proven | | — | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49264852134/job/151567808606), [#18](https://github.com/tjgionet/minimum-viable-factory/pull/18), [#19](https://github.com/tjgionet/minimum-viable-factory/pull/19)) |
 | J-202 | Validators record evidence; reports are not evidence | J-201 | ADR-0004, ADR-0005 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49274764043/job/151601923013), [#22](https://github.com/tjgionet/minimum-viable-factory/pull/22), [#23](https://github.com/tjgionet/minimum-viable-factory/pull/23)) |
 | J-203 | Tests are locked by path | J-202 | ADR-0004, ADR-0005 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49279505425/job/151618338344), [\#25](https://github.com/tjgionet/minimum-viable-factory/pull/25), [\#26](https://github.com/tjgionet/minimum-viable-factory/pull/26)) |
-| J-205 | No model is the only thing between work and main | J-304, J-202 | ADR-0004 | open |
+| J-205 | No model is the only thing between work and main | J-304, J-202 | ADR-0004 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49287293547/job/151645244087), [\#28](https://github.com/tjgionet/minimum-viable-factory/pull/28), [\#29](https://github.com/tjgionet/minimum-viable-factory/pull/29)) |
 | J-204 | A hollow implementation fails the gate | J-203 | ADR-0005 | open |
 | J-301 | Outside content reaches agents only as marked data | J-306 | ADR-0007 | open |
 | J-302 | Each role has a tool allowlist | J-301 | ADR-0007 | open |
