@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryGraphStore } from "./memory.ts";
 import type {
-  DependencyChange, EdgeQuery, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
+  DependencyChange, EdgeQuery, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
 } from "./graph-store.ts";
 
 /** The state directory of a repository checkout. */
@@ -21,12 +21,13 @@ type Op =
   | { op: "evidence"; evidence: Evidence }
   | { op: "waiver"; waiver: RequirementWaiver }
   | { op: "dependency"; change: DependencyChange }
-  | { op: "anchor"; nodeId: string; assetRef: string };
+  | { op: "anchor"; nodeId: string; assetRef: string }
+  | { op: "run"; run: RunRecord };
 
 // Replay order: nodes (and their status changes) first, so every other record can refer to them.
-const FILES = ["nodes.jsonl", "edges.jsonl", "anchors.jsonl", "evidence.jsonl", "waivers.jsonl", "dependency-changes.jsonl"] as const;
+const FILES = ["nodes.jsonl", "edges.jsonl", "anchors.jsonl", "evidence.jsonl", "waivers.jsonl", "dependency-changes.jsonl", "runs.jsonl"] as const;
 type File = (typeof FILES)[number];
-const DATE_FIELDS = new Set(["runAt", "expiresAt", "recordedAt"]);
+const DATE_FIELDS = new Set(["runAt", "expiresAt", "recordedAt", "startedAt", "endedAt", "deadline"]);
 
 export class FileGraphStore implements GraphStore {
   readonly #dir: string;
@@ -64,6 +65,7 @@ export class FileGraphStore implements GraphStore {
       case "waiver": return this.#mem.addWaiver(op.waiver);
       case "dependency": return this.#mem.recordDependencyChange(op.change);
       case "anchor": return this.#mem.addAnchor(op.nodeId, op.assetRef);
+      case "run": return this.#mem.recordRun(op.run);
       default: throw new Error(`unknown record ${JSON.stringify(op)}`);
     }
   }
@@ -80,6 +82,7 @@ export class FileGraphStore implements GraphStore {
   recordEvidence(evidence: Evidence) { return this.#write("evidence.jsonl", { op: "evidence", evidence }); }
   addWaiver(waiver: RequirementWaiver) { return this.#write("waivers.jsonl", { op: "waiver", waiver }); }
   recordDependencyChange(change: DependencyChange) { return this.#write("dependency-changes.jsonl", { op: "dependency", change }); }
+  recordRun(run: RunRecord) { return this.#write("runs.jsonl", { op: "run", run }); }
   async addAnchor(nodeId: string, assetRef: string) {
     if ((await this.#mem.listAnchors(nodeId)).includes(assetRef)) return;
     return this.#write("anchors.jsonl", { op: "anchor", nodeId, assetRef });
@@ -92,4 +95,5 @@ export class FileGraphStore implements GraphStore {
   listWaivers(jobId: string) { return this.#mem.listWaivers(jobId); }
   listDependencyChanges() { return this.#mem.listDependencyChanges(); }
   listAnchors(nodeId: string) { return this.#mem.listAnchors(nodeId); }
+  listRuns() { return this.#mem.listRuns(); }
 }
