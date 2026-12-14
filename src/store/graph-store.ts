@@ -120,6 +120,18 @@ export interface EscalationRecord {
   changedOutcome?: boolean;
 }
 
+/** A worker's claim on one intent (kit claims table). Live while unreleased and before its lease ends. */
+export interface ClaimRecord {
+  id: string;
+  intentId: string;
+  workerId: string;
+  claimedAt: Date;
+  leaseUntil: Date;
+  releasedAt?: Date;
+  /** The worker's own report, kept to check against proof (WO4). */
+  reportedSuccess?: boolean;
+}
+
 export interface EdgeQuery {
   kind?: EdgeKind;
   src?: string;
@@ -134,6 +146,8 @@ export interface GraphStore {
   addWaiver(waiver: RequirementWaiver): Promise<void>;
   recordDependencyChange(change: DependencyChange): Promise<void>;
   recordRun(run: RunRecord): Promise<void>;
+  recordClaim(claim: ClaimRecord): Promise<void>;
+  releaseClaim(id: string, release: { releasedAt: Date; reportedSuccess: boolean }): Promise<void>;
   recordEscalation(escalation: EscalationRecord): Promise<void>;
   resolveEscalation(id: string, resolution: { resolvedAt: Date; changedOutcome: boolean }): Promise<void>;
   /** Ties a node to a file, module, service, or route it concerns (kit anchors). */
@@ -147,5 +161,6 @@ export interface GraphStore {
   listDependencyChanges(): Promise<DependencyChange[]>;
   listAnchors(nodeId: string): Promise<string[]>;
   listRuns(): Promise<RunRecord[]>;
+  listClaims(): Promise<ClaimRecord[]>;
   listEscalations(): Promise<EscalationRecord[]>;
 }
