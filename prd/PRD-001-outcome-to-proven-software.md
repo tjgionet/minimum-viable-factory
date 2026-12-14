@@ -1,4 +1,42 @@
+# PRD-001: An outcome becomes proven, merged software
 
+Outcome: the owner commits an outcome, and the factory delivers working software for it, every job proven by code, with no human writing the code.
+Personas: P1 Owner.
+Kit: E1, E3, E7. Quick Assessment: the precondition for all eleven.
+
+Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-0009). A target project lives in its own folder or repository named in the outcome file.
+
+## Jobs
+
+### J-101 Outcomes are files the owner commits
+- An outcome is a Markdown file in `outcomes/` with a title, the personas it serves, and what done looks like.
+- The factory reads outcomes only from `outcomes/` on `main`. An outcome in an issue, comment, or pull request from anyone is ignored.
+- Test: a workflow run with an outcome only in an issue creates no jobs; the same text committed to `outcomes/` creates them.
+
+### J-102 The product owner breaks an outcome into jobs with acceptance criteria
+- For a new outcome, the product owner agent proposes jobs, each with acceptance criteria, `requires` edges, and the files or modules it will touch (its anchors). It writes them as a patch to `graph.md` and `prd/`.
+- Code checks the proposal before the gate applies it: every job has at least one criterion, every `requires` target exists, there are no cycles, and IDs are new.
+- The owner approves the pull request that adds them. No job is dispatched before that.
+- Test: a proposal with a cycle, a missing criterion, or a reused ID is refused with the reason.
+
+### J-103 The reviewer checks criteria for what they leave out
+- Before tests are written, the reviewer reads each new job's criteria against its outcome and personas and records any missing behavior, edge case, or failure path as a challenge (E1).
+- A job with an open challenge is not dispatched for testing until the product owner resolves it or the owner dismisses it with a reason.
+- Test: a job whose criteria omit an obvious failure path from a fixture outcome gets a challenge; with the path added, it does not.
+
+### J-104 The coordinator chooses the next intent by code
+- After every result, code computes the frontier: unproven jobs whose `requires` are all proven and merged, with no open challenge, and not over their attempt limit.
+- It ranks them by `requires` depth, then priority, and dispatches the top one as one intent (one at a time in version 1).
+- The worker's brief is assembled by code: the intent, its criteria, its anchors, the ADRs that constrain it, the owner's hints for it, and the facts recorded on its anchors that are not stale. It has a size cap.
+- Test: on a fixture graph, the frontier and the chosen intent match known answers; a stale fact is not in the brief.
+
+### J-105 One intent fits one claim
+- A worker that cannot finish within its claim records what it learned as facts, releases the claim, and the coordinator asks the product owner to split the job.
+- Test: a fixture intent that exceeds the turn cap ends with facts written and a split request, not a partial merge.
+
+### J-106 A first real outcome is proven end to end
+- The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs, and proves every job and merges it, with no code written by a person.
+- Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
 
 ## Minimum definition
 
