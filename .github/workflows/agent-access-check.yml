@@ -1,0 +1,56 @@
+# J-306 (PRD-003, ADR-0012, ADR-0015): an agent job on main, in the factory-agents environment, reaches the pinned
+# model through the agents' role and gets a reply. Started only by the owner, by hand. Its passing run is the
+# evidence for that criterion.
+# No third-party action: the job asks GitHub for its OIDC token itself, and the runner's AWS CLI exchanges it for
+# the role's credentials, which expire within the hour. Nothing is stored.
+name: Agent access check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  model-reply:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: factory-agents
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      MODEL_ID: ${{ vars.FACTORY_MODEL_ID }}
+      AWS_ROLE_SESSION_NAME: agent-access-check-${{ github.run_id }}
+      AWS_WEB_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/oidc-token
+    steps:
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          for v in AWS_ROLE_ARN AWS_REGION MODEL_ID; do
+            [ -n "${!v}" ] || { echo "::error::repository variable for $v is not set (SETUP.md 3.4)"; exit 1; }
+          done
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          umask 077
+          printf '%s' "$token" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+      - name: Assume the agents' role
+        run: aws sts get-caller-identity --query Arn --output text
+
+      - name: Get a reply from the pinned model
+        run: |
+          set -euo pipefail
+          reply=$(aws bedrock-runtime converse --model-id "$MODEL_ID" \
+            --messages '[{"role":"user","content":[{"text":"Reply with the single word: ready"}]}]' \
+            --inference-config maxTokens=16 \
+            --query 'output.message.content[0].text' --output text)
+          echo "Model $MODEL_ID replied: $reply"
+          [ -n "$reply" ] && [ "$reply" != "None" ] || { echo "::error::empty reply from $MODEL_ID"; exit 1; }
+
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
