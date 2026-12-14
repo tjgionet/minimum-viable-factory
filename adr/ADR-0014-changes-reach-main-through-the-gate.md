@@ -1,0 +1,21 @@
+# ADR-0014: Outcomes need the owner's approval; everything else reaches main through the gate
+
+Status: Accepted by the owner, 2026-12-14. Narrows ADR-0013: the `pusher` function opens pull requests only, and does not start factory runs.
+
+Kit lineage: [SPEC §1 (Human role), §10 (V6)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
+
+## Context
+
+The kit's rule is that code decides and LLMs propose (V6). The kit gives the human the role of owning architecture decisions and verifying criteria no code can check (SPEC §1). An outcome is what the whole factory delivers against, so the owner decides it. Everything derived from an approved outcome, including PRD proposals, jobs, tests, and code, is checked by the gate alone.
+
+## Decision
+
+1. **Outcomes are approved by the owner.** An outcome file reaches the repository only after the owner approves its exact content in the console. Approval sends the draft ID and a hash of the content the owner saw.
+2. **Everything else needs no approval.** PRD proposals from the product owner chat, jobs, tests, and code reach `main` when the gate passes them (ADR-0004). A person is not asked to approve them.
+3. **Deterministic code (the `pusher` function) opens the pull request.** It runs no model and holds no merge right. It refuses content whose hash no longer matches what the owner approved, or a file outside the paths the request may change.
+4. **The Run button opens GitHub's own Run page.** The console holds no credential that can start a run (ADR-0013).
+
+## Consequences
+
+- The owner's control is what they approve as an outcome, and what they ask for. Everything after that is decided by the gate's checks, which are tested (ADR-0005).
+- Acceptance criteria that the product owner agent writes are not reviewed by a person before merge. This departs from the kit's human role, which verifies criteria no code can check (SPEC §1). The owner accepted that departure on 2026-12-14, with outcomes still reviewed by them.

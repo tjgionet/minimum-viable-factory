@@ -40,7 +40,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-401 | Workers write back facts | J-202 | — | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49293233065/job/151665818741), [\#50](https://github.com/tjgionet/minimum-viable-factory/pull/50), [\#51](https://github.com/tjgionet/minimum-viable-factory/pull/51)) |
 | J-403 | Every agent call leaves a complete trace | J-302 | ADR-0008 | open |
 | J-501 | Runs stop at their caps and resume | J-201 | ADR-0012 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49294027540/job/151668560048), [\#53](https://github.com/tjgionet/minimum-viable-factory/pull/53), [\#54](https://github.com/tjgionet/minimum-viable-factory/pull/54)) |
-| J-101 | Outcomes are files the owner commits | J-303 | ADR-0002 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49290195389/job/151655331367), [\#41](https://github.com/tjgionet/minimum-viable-factory/pull/41), [\#42](https://github.com/tjgionet/minimum-viable-factory/pull/42)) |
+| J-101 | Outcomes are files in `outcomes/`, approved by the owner, merged through the gate | J-303 | ADR-0002 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49290195389/job/151655331367), [\#41](https://github.com/tjgionet/minimum-viable-factory/pull/41), [\#42](https://github.com/tjgionet/minimum-viable-factory/pull/42)) |
 | J-102 | Product owner breaks an outcome into jobs | J-101, J-302 | — | open |
 | J-103 | Reviewer checks criteria for what they leave out | J-102 | ADR-0005 | open |
 | J-104 | Coordinator chooses the next intent by code | J-201, J-401 | PRD-001 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49294911237/job/151671607208), [\#56](https://github.com/tjgionet/minimum-viable-factory/pull/56), [\#57](https://github.com/tjgionet/minimum-viable-factory/pull/57)) |
@@ -56,7 +56,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-700 | The console stack exists; each function holds only what it needs | J-306 | ADR-0013, ADR-0014, ADR-0015 | open |
 | J-701 | Only the owner can sign in | J-700 | ADR-0013, ADR-0015 | open |
 | J-702 | The product owner conversation is live and can only draft | J-701, J-102 | ADR-0012, ADR-0013 | open |
-| J-703 | Approval opens a pull request through deterministic code | J-702, J-101 | ADR-0014 | open |
+| J-703 | Approving an outcome opens a pull request; the gate merges it | J-702, J-101 | ADR-0014 | open |
 | J-704 | Run links to GitHub's own Run page | J-701 | ADR-0002, ADR-0014 | open |
 | J-705 | The page shows the factory's status from its records | J-701, J-403, J-502 | ADR-0013 | open |
 | J-706 | The result is presented when an outcome is proven | J-705 | ADR-0013 | open |
@@ -70,15 +70,15 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | ADR | Decision | Status |
 |---|---|---|
 | [ADR-0002](adr/ADR-0002-github-actions-owner-only.md) | GitHub Actions in this repository, started only by its owner | Accepted |
-| [ADR-0004](adr/ADR-0004-workers-return-patches.md) | Workers return patches; only the gate writes | Accepted |
+| [ADR-0004](adr/ADR-0004-agents-push-branches-gate-merges.md) | Agents push branches; only the gate merges to main | Accepted |
 | [ADR-0005](adr/ADR-0005-locked-tests-and-required-checks.md) | Tests locked by path; required checks for version 1 | Accepted |
 | [ADR-0007](adr/ADR-0007-untrusted-input-and-tool-allowlist.md) | Outside content is data; tool allowlist per role | Accepted |
 | [ADR-0008](adr/ADR-0008-traces.md) | Every agent run leaves a trace written by code | Accepted |
 | [ADR-0009](adr/ADR-0009-dependencies-verified.md) | Dependencies verified by code; TypeScript and npm first | Accepted |
 | [ADR-0011](adr/ADR-0011-factory-in-typescript.md) | The factory is written in TypeScript | Accepted |
 | [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret | Accepted |
-| [ADR-0013](adr/ADR-0013-owner-console-on-aws.md) | Owner console: GitHub Pages and a serverless AWS backend | Accepted |
-| [ADR-0014](adr/ADR-0014-approval-runs-a-deterministic-pusher.md) | Approval runs a deterministic pusher, never an agent; Run is GitHub's own page | Accepted |
+| [ADR-0013](adr/ADR-0013-product-owner-interface.md) | The product owner interface is the only internet-facing part | Accepted |
+| [ADR-0014](adr/ADR-0014-changes-reach-main-through-the-gate.md) | Outcomes need the owner's approval; everything else reaches main through the gate | Accepted |
 | [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Accepted |
 | [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements attach to every job; three in v1, including source-and-identity access | Accepted |
 
