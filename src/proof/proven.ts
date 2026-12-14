@@ -1,6 +1,6 @@
 // The proof query (kit SPEC section 7; a port of proven_job_ids in the kit's schema.sql). Code decides what is
 // proven; a job's status field is a cache of this answer and is never read here (PRD-002, J-201).
-import type { CheckType, GraphStore } from "../store/graph-store.ts";
+import type { CheckType, GraphStore, RequirementWaiver } from "../store/graph-store.ts";
 
 /**
  * The ids of the jobs proven under the given required check types, at the given time (which decides whether a
@@ -53,7 +53,7 @@ export async function provenJobIds(store: GraphStore, requiredChecks: readonly C
     for (const inherit of await store.listEdges({ kind: "inherits", src: jobId })) {
       const requirement = await store.getNode(inherit.dst);
       if (!requirement || requirement.status === "superseded") continue;
-      if (waivers.some((w) => w.requirementId === requirement.id && w.expiresAt.getTime() > now.getTime())) continue;
+      if (waivers.some((w) => countsAsWaiver(w, requirement.payload?.["owner"], now) && w.requirementId === requirement.id)) continue;
 
       const enforcing = new Set((await store.listEdges({ kind: "enforces", dst: requirement.id })).map((e) => e.src));
       const results = runs.filter((r) => enforcing.has(r.test)).flatMap((r) => [...r.latest.values()]);
@@ -61,4 +61,15 @@ export async function provenJobIds(store: GraphStore, requiredChecks: readonly C
     }
     return true;
   }
+}
+
+/**
+ * A waiver counts until it expires, only with a reason, and only if the requirement's owner approved it
+ * (ADR-0016 rule 3, J-602). Requirements loaded from enterprise/ always record an owner; a requirement node with
+ * no recorded owner takes the waiver's approver as given, as the kit's samples do.
+ */
+function countsAsWaiver(w: RequirementWaiver, owner: unknown, now: Date): boolean {
+  if (w.expiresAt.getTime() <= now.getTime()) return false;
+  if (w.reason.trim() === "") return false;
+  return typeof owner !== "string" || w.approvedBy === owner;
 }
