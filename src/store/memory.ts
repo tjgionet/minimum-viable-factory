@@ -1,6 +1,6 @@
 // An in-memory GraphStore: the reference store for the contract suite, and for tests of code built on the store.
 import type {
-  ClaimRecord, DependencyChange, EdgeQuery, EscalationRecord, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
+  ClaimRecord, DependencyChange, EdgeQuery, EscalationRecord, OutcomesRecord, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
 } from "./graph-store.ts";
 
 export class MemoryGraphStore implements GraphStore {
@@ -13,6 +13,7 @@ export class MemoryGraphStore implements GraphStore {
   readonly #runs: RunRecord[] = [];
   readonly #escalations: EscalationRecord[] = [];
   readonly #claims: ClaimRecord[] = [];
+  readonly #outcomes: OutcomesRecord[] = [];
 
   async addNode(node: NewNode): Promise<void> {
     if (this.#nodes.has(node.id)) throw new Error(`node ${node.id} already exists`);
@@ -92,6 +93,14 @@ export class MemoryGraphStore implements GraphStore {
 
   async listClaims(): Promise<ClaimRecord[]> {
     return this.#claims.map((c) => structuredClone(c));
+  }
+
+  async recordOutcomes(outcomes: OutcomesRecord): Promise<void> {
+    this.#outcomes.push(structuredClone(outcomes));
+  }
+
+  async listOutcomes(): Promise<OutcomesRecord[]> {
+    return this.#outcomes.map((o) => structuredClone(o));
   }
 
   async listRuns(): Promise<RunRecord[]> {

@@ -132,6 +132,21 @@ export interface ClaimRecord {
   reportedSuccess?: boolean;
 }
 
+/** One computed workflow outcome (kit SPEC section 14). A null value means it has no value in the period. */
+export interface OutcomeValue {
+  outcome: string;
+  measure: string;
+  value: number | null;
+}
+
+/** The workflow outcomes a run computed over a period (PRD-005, J-502). */
+export interface OutcomesRecord {
+  computedAt: Date;
+  periodStart: Date;
+  periodEnd: Date;
+  values: OutcomeValue[];
+}
+
 export interface EdgeQuery {
   kind?: EdgeKind;
   src?: string;
@@ -146,6 +161,7 @@ export interface GraphStore {
   addWaiver(waiver: RequirementWaiver): Promise<void>;
   recordDependencyChange(change: DependencyChange): Promise<void>;
   recordRun(run: RunRecord): Promise<void>;
+  recordOutcomes(outcomes: OutcomesRecord): Promise<void>;
   recordClaim(claim: ClaimRecord): Promise<void>;
   releaseClaim(id: string, release: { releasedAt: Date; reportedSuccess: boolean }): Promise<void>;
   recordEscalation(escalation: EscalationRecord): Promise<void>;
@@ -161,6 +177,7 @@ export interface GraphStore {
   listDependencyChanges(): Promise<DependencyChange[]>;
   listAnchors(nodeId: string): Promise<string[]>;
   listRuns(): Promise<RunRecord[]>;
+  listOutcomes(): Promise<OutcomesRecord[]>;
   listClaims(): Promise<ClaimRecord[]>;
   listEscalations(): Promise<EscalationRecord[]>;
 }
