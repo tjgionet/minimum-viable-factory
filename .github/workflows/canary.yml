@@ -1,0 +1,33 @@
+# The stub canary (PRD-002, J-204; ADR-0005 rule 4): on every push to main that changes the gate or its checks,
+# and on request, a hollow implementation must be refused by the real gate and a real one proven. A failed run is
+# reported to the owner by GitHub. Read-only, no secrets, no model, no AWS.
+name: Canary
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/gate/**"
+      - "src/proof/**"
+      - "src/store/**"
+      - "src/consistency/**"
+      - "src/canary/**"
+      - "package.json"
+      - ".github/workflows/canary.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: The gate refuses a hollow implementation
+        run: npm run canary
