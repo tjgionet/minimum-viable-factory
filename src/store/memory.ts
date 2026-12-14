@@ -1,6 +1,6 @@
 // An in-memory GraphStore: the reference store for the contract suite, and for tests of code built on the store.
 import type {
-  DependencyChange, EdgeQuery, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
+  DependencyChange, EdgeQuery, EscalationRecord, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
 } from "./graph-store.ts";
 
 export class MemoryGraphStore implements GraphStore {
@@ -11,6 +11,7 @@ export class MemoryGraphStore implements GraphStore {
   readonly #dependencyChanges: DependencyChange[] = [];
   readonly #anchors = new Map<string, Set<string>>();
   readonly #runs: RunRecord[] = [];
+  readonly #escalations: EscalationRecord[] = [];
 
   async addNode(node: NewNode): Promise<void> {
     if (this.#nodes.has(node.id)) throw new Error(`node ${node.id} already exists`);
@@ -54,6 +55,23 @@ export class MemoryGraphStore implements GraphStore {
   async recordRun(run: RunRecord): Promise<void> {
     if (this.#runs.some((r) => r.runId === run.runId)) throw new Error(`run ${run.runId} already recorded`);
     this.#runs.push(structuredClone(run));
+  }
+
+  async recordEscalation(escalation: EscalationRecord): Promise<void> {
+    if (this.#escalations.some((e) => e.id === escalation.id)) throw new Error(`escalation ${escalation.id} already recorded`);
+    this.#escalations.push(structuredClone(escalation));
+  }
+
+  async resolveEscalation(id: string, resolution: { resolvedAt: Date; changedOutcome: boolean }): Promise<void> {
+    const e = this.#escalations.find((x) => x.id === id);
+    if (!e) throw new Error(`no escalation ${id}`);
+    if (e.resolvedAt) throw new Error(`escalation ${id} is already resolved`);
+    e.resolvedAt = new Date(resolution.resolvedAt);
+    e.changedOutcome = resolution.changedOutcome;
+  }
+
+  async listEscalations(): Promise<EscalationRecord[]> {
+    return this.#escalations.map((e) => structuredClone(e));
   }
 
   async listRuns(): Promise<RunRecord[]> {

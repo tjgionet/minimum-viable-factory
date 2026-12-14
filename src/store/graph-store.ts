@@ -103,6 +103,23 @@ export interface RunRecord {
   error?: string;
 }
 
+/** An escalation to a person (kit escalations table; SPEC section 8, E13). */
+export interface EscalationRecord {
+  id: string;
+  trigger: string;
+  jobId?: string;
+  intentId?: string;
+  summary: string;
+  evidence: string[];
+  decision: string;
+  openedAt: Date;
+  /** The issue that lists open escalations, once it exists. */
+  issueNumber?: number;
+  resolvedAt?: Date;
+  /** Did the person change what would have happened? */
+  changedOutcome?: boolean;
+}
+
 export interface EdgeQuery {
   kind?: EdgeKind;
   src?: string;
@@ -117,6 +134,8 @@ export interface GraphStore {
   addWaiver(waiver: RequirementWaiver): Promise<void>;
   recordDependencyChange(change: DependencyChange): Promise<void>;
   recordRun(run: RunRecord): Promise<void>;
+  recordEscalation(escalation: EscalationRecord): Promise<void>;
+  resolveEscalation(id: string, resolution: { resolvedAt: Date; changedOutcome: boolean }): Promise<void>;
   /** Ties a node to a file, module, service, or route it concerns (kit anchors). */
   addAnchor(nodeId: string, assetRef: string): Promise<void>;
 
@@ -128,4 +147,5 @@ export interface GraphStore {
   listDependencyChanges(): Promise<DependencyChange[]>;
   listAnchors(nodeId: string): Promise<string[]>;
   listRuns(): Promise<RunRecord[]>;
+  listEscalations(): Promise<EscalationRecord[]>;
 }
