@@ -28,9 +28,9 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | Job | Title | Requires | Constrained by | Status |
 |---|---|---|---|---|
 | J-303 | Only the owner can start anything | | ADR-0002 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49122147113/job/151105654053), [#2](https://github.com/tjgionet/minimum-viable-factory/pull/2), [#3](https://github.com/tjgionet/minimum-viable-factory/pull/3)) |
-| J-304 | Credentials scoped to the job that needs them | J-303 | ADR-0002, ADR-0004 | open |
+| J-304 | Credentials scoped to the job that needs them | J-303 | ADR-0002, ADR-0004 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49122410560/job/151106480378), [#4](https://github.com/tjgionet/minimum-viable-factory/pull/4), [#5](https://github.com/tjgionet/minimum-viable-factory/pull/5)) |
 | J-306 | The agent access stack exists; only agent jobs on main can use it | J-304 | ADR-0012, ADR-0013, ADR-0015 | open |
-| J-201 | The proof query decides proven | | — | open |
+| J-201 | The proof query decides proven | | — | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49264852134/job/151567808606), [#18](https://github.com/tjgionet/minimum-viable-factory/pull/18), [#19](https://github.com/tjgionet/minimum-viable-factory/pull/19)) |
 | J-202 | Validators record evidence; reports are not evidence | J-201 | ADR-0004, ADR-0005 | open |
 | J-203 | Tests are locked by path | J-202 | ADR-0004, ADR-0005 | open |
 | J-205 | No model is the only thing between work and main | J-304, J-202 | ADR-0004 | open |
