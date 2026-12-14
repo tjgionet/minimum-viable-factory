@@ -49,7 +49,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-305 | Dependencies verified before merge | J-202 | ADR-0009 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49291128441/job/151658540096), [\#44](https://github.com/tjgionet/minimum-viable-factory/pull/44), [\#45](https://github.com/tjgionet/minimum-viable-factory/pull/45)) |
 | J-601 | Requirements attach to every job by code | J-201 | ADR-0016 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49288869592/job/151650724376), [\#34](https://github.com/tjgionet/minimum-viable-factory/pull/34), [\#35](https://github.com/tjgionet/minimum-viable-factory/pull/35)) |
 | J-602 | Inherited requirements are part of proof | J-601 | ADR-0016 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49289363062/job/151652417057), [\#37](https://github.com/tjgionet/minimum-viable-factory/pull/37), [\#38](https://github.com/tjgionet/minimum-viable-factory/pull/38)) |
-| J-603 | Three requirements ship with version 1 | J-602, J-305 | ADR-0009, ADR-0016 | open |
+| J-603 | Three requirements ship with version 1 | J-602, J-305 | ADR-0009, ADR-0016 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49292411882/job/151662978566), [\#47](https://github.com/tjgionet/minimum-viable-factory/pull/47), [\#48](https://github.com/tjgionet/minimum-viable-factory/pull/48)) |
 | J-404 | A run can be replayed from its records | J-403 | ADR-0008 | open |
 | J-502 | Outcomes are computed, not estimated | J-201, J-501 | ADR-0012 | open |
 | J-503 | Escalations reach the owner | J-104 | ADR-0002, ADR-0015 | open |
