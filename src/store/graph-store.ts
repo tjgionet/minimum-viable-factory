@@ -88,6 +88,8 @@ export interface GraphStore {
   recordEvidence(evidence: Evidence): Promise<void>;
   addWaiver(waiver: RequirementWaiver): Promise<void>;
   recordDependencyChange(change: DependencyChange): Promise<void>;
+  /** Ties a node to a file, module, service, or route it concerns (kit anchors). */
+  addAnchor(nodeId: string, assetRef: string): Promise<void>;
 
   getNode(id: string): Promise<GraphNode | undefined>;
   listNodes(query: { graph?: GraphName; kind?: string }): Promise<GraphNode[]>;
@@ -95,4 +97,5 @@ export interface GraphStore {
   listEvidence(testNode: string): Promise<Evidence[]>;
   listWaivers(jobId: string): Promise<RequirementWaiver[]>;
   listDependencyChanges(): Promise<DependencyChange[]>;
+  listAnchors(nodeId: string): Promise<string[]>;
 }

@@ -9,6 +9,7 @@ export class MemoryGraphStore implements GraphStore {
   readonly #evidence: Evidence[] = [];
   readonly #waivers: RequirementWaiver[] = [];
   readonly #dependencyChanges: DependencyChange[] = [];
+  readonly #anchors = new Map<string, Set<string>>();
 
   async addNode(node: NewNode): Promise<void> {
     if (this.#nodes.has(node.id)) throw new Error(`node ${node.id} already exists`);
@@ -39,6 +40,18 @@ export class MemoryGraphStore implements GraphStore {
   async recordDependencyChange(change: DependencyChange): Promise<void> {
     if (!this.#nodes.has(change.jobId)) throw new Error(`no node ${change.jobId}`);
     this.#dependencyChanges.push(structuredClone(change));
+  }
+
+  async addAnchor(nodeId: string, assetRef: string): Promise<void> {
+    if (!this.#nodes.has(nodeId)) throw new Error(`no node ${nodeId}`);
+    if (assetRef.trim() === "") throw new Error(`empty anchor for ${nodeId}`);
+    let set = this.#anchors.get(nodeId);
+    if (!set) this.#anchors.set(nodeId, (set = new Set()));
+    set.add(assetRef);
+  }
+
+  async listAnchors(nodeId: string): Promise<string[]> {
+    return [...(this.#anchors.get(nodeId) ?? [])];
   }
 
   async getNode(id: string): Promise<GraphNode | undefined> {
