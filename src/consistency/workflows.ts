@@ -5,6 +5,7 @@
 // J-304 (ADR-0004, ADR-0012): credentials are scoped to the job that needs them. A job that can reach a
 // secret or AWS holds no write access, AWS access through OIDC is only for agent jobs, and everything a
 // workflow pulls in is pinned.
+// J-205 (ADR-0004): a job that can reach a model never writes, including through the token's invisible default.
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { REPOSITORY } from "../config.ts";
@@ -152,6 +153,13 @@ function writesRepository(perms: Permissions | undefined): boolean {
   return false;
 }
 
+/** True unless the permissions are declared and grant no write. The token's default is invisible to code. */
+function mayWrite(perms: Permissions | undefined): boolean {
+  if (perms === undefined || perms === "unknown") return true;
+  if (typeof perms === "string") return perms !== "read-all";
+  return writesRepository(perms);
+}
+
 function credentialProblems(file: string, jobs: Job[], top: Permissions | undefined, topSecrets: boolean): Problem[] {
   const out: Problem[] = [];
   if (idTokenWrite(top)) {
@@ -162,6 +170,12 @@ function credentialProblems(file: string, jobs: Job[], top: Permissions | undefi
     const credential = topSecrets || usesSecrets(j.body) || idTokenWrite(effective) || effective === "write-all";
     if (credential && writesRepository(effective)) {
       out.push({ file, rule: "secret-and-write", message: `job ${j.name} can reach a secret or AWS and can also write; split it into a job that reads and a job that writes (ADR-0004)` });
+    }
+    // J-205 (ADR-0004): a job that can reach a model never writes. It reaches one through a secret, AWS, or the
+    // agents' environment; it may write unless its permissions are declared and grant no write.
+    const reachesModel = topSecrets || usesSecrets(j.body) || idTokenWrite(effective) || j.environment === AGENT_ENVIRONMENT;
+    if (reachesModel && mayWrite(effective)) {
+      out.push({ file, rule: "model-job-can-write", message: `job ${j.name} can reach a model and may write; a model job must declare permissions that grant no write, and leave writing to the gate (ADR-0004)` });
     }
     if (idTokenWrite(j.permissions) && j.environment !== AGENT_ENVIRONMENT) {
       out.push({ file, rule: "id-token-scope", message: `job ${j.name} requests AWS credentials outside the ${AGENT_ENVIRONMENT} environment (ADR-0012)` });
