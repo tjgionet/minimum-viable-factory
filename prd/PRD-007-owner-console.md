@@ -1,6 +1,6 @@
 # PRD-007: The owner drives the factory from one page
 
-Outcome: from one page, the owner shapes an outcome in a live conversation with the product owner agent, submits it, starts the factory through GitHub's own Run page, watches it work, and is shown what it delivered.
+Outcome: from one page, the owner shapes an outcome in a live conversation with the product owner agent, approves it, starts the factory through GitHub's own Run page, watches it work, and is shown what it delivered.
 Personas: P1 Owner.
 Kit: V6, H1, H3, E7, E12. Decisions: ADR-0012, ADR-0013, ADR-0014.
 
@@ -28,10 +28,10 @@ The console adds no new authority: everything it does, the owner could do in Git
 - Each draft keeps the conversation that produced it.
 - Test: the first streamed tokens of a fixture conversation arrive before the reply is complete; the `chat` role is refused when it tries to read the GitHub App's key or write to GitHub.
 
-### J-703 Submission opens a pull request through deterministic code; the gate merges it
-- The page shows the exact outcome or PRD file as a diff. Submitting sends the draft ID and the hash of what was shown to `pusher`.
-- `pusher` applies its checks (in code, per ADR-0014), then opens a pull request that touches only `outcomes/` and `prd/`. The gate merges it when it passes; no approval is asked for.
-- Test: a draft changed after submission is refused; a draft that writes outside those paths, misnames its file, or exceeds the size cap is refused; a valid one opens a pull request with exactly the submitted content, and the gate merges it without a person.
+### J-703 Approval of an outcome opens a pull request through deterministic code; the gate merges it
+- The page shows the exact outcome file as a diff. Approving sends the draft ID and the hash of what was shown to `pusher`. PRD proposals are submitted without approval and do not use this step.
+- `pusher` applies its checks (in code, per ADR-0014), then opens a pull request that touches only `outcomes/` or `prd/`. The gate merges it when it passes.
+- Test: an outcome changed after approval is refused; a draft that writes outside those paths, misnames its file, or exceeds the size cap is refused; a valid one opens a pull request with exactly the approved content, and the gate merges it without a person.
 
 ### J-704 Run links to GitHub's own Run page
 - The page's Run button opens the factory workflow's Run page in GitHub, where the owner starts it. The console holds no credential that can start a run (ADR-0014).

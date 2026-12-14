@@ -14,7 +14,7 @@ The kit requires that the coordinator's interface is not reachable from the publ
 2. A workflow that can use a secret or write to the repository runs only when the owner starts it or on a schedule, and only for this repository and its owner.
 3. No workflow runs on an event a stranger can cause. A pull request may run the tests with a read-only token and no secrets.
 4. A consistency check on every push and pull request enforces rules 2 and 3 and requires actions and container images to be pinned. It is ported from machines-that-learn's check, with the same test cases.
-5. Outcomes are files in `outcomes/`, not issues. They reach the repository through the gate (ADR-0014).
+5. Outcomes are files in `outcomes/`, not issues. The owner approves them, and they reach the repository through the gate (ADR-0014).
 
 ## Consequences
 

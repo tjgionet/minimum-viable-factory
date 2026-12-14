@@ -16,7 +16,7 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 ### J-102 The product owner breaks an outcome into jobs with acceptance criteria
 - For a new outcome, the product owner agent proposes jobs, each with acceptance criteria, `requires` edges, and the files or modules it will touch (its anchors). It writes them as a patch to `graph.md` and `prd/`.
 - Code checks the proposal before the gate applies it: every job has at least one criterion, every `requires` target exists, there are no cycles, and IDs are new.
-- The owner submits the outcome; the gate merges the change that adds its jobs. No job is dispatched before that merge.
+- The owner approves the outcome; the gate merges the change that adds its jobs. No job is dispatched before that merge.
 - Test: a proposal with a cycle, a missing criterion, or a reused ID is refused with the reason.
 
 ### J-103 The reviewer checks criteria for what they leave out
