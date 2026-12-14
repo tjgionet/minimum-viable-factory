@@ -1,0 +1,64 @@
+// An in-memory GraphStore: the reference store for the contract suite, and for tests of code built on the store.
+import type {
+  EdgeQuery, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
+} from "./graph-store.ts";
+
+export class MemoryGraphStore implements GraphStore {
+  readonly #nodes = new Map<string, GraphNode>();
+  readonly #edges: GraphEdge[] = [];
+  readonly #evidence: Evidence[] = [];
+  readonly #waivers: RequirementWaiver[] = [];
+
+  async addNode(node: NewNode): Promise<void> {
+    if (this.#nodes.has(node.id)) throw new Error(`node ${node.id} already exists`);
+    this.#nodes.set(node.id, structuredClone({ ...node, status: node.status ?? "open" }));
+  }
+
+  async setStatus(id: string, status: NodeStatus): Promise<void> {
+    const node = this.#nodes.get(id);
+    if (!node) throw new Error(`no node ${id}`);
+    node.status = status;
+  }
+
+  async addEdge(edge: GraphEdge): Promise<void> {
+    for (const end of [edge.src, edge.dst]) if (!this.#nodes.has(end)) throw new Error(`no node ${end}`);
+    this.#edges.push({ ...edge });
+  }
+
+  async recordEvidence(evidence: Evidence): Promise<void> {
+    if (!this.#nodes.has(evidence.testNode)) throw new Error(`no node ${evidence.testNode}`);
+    this.#evidence.push(structuredClone(evidence));
+  }
+
+  async addWaiver(waiver: RequirementWaiver): Promise<void> {
+    for (const end of [waiver.jobId, waiver.requirementId]) if (!this.#nodes.has(end)) throw new Error(`no node ${end}`);
+    this.#waivers.push(structuredClone(waiver));
+  }
+
+  async getNode(id: string): Promise<GraphNode | undefined> {
+    const node = this.#nodes.get(id);
+    return node && structuredClone(node);
+  }
+
+  async listNodes(query: { graph?: GraphName; kind?: string }): Promise<GraphNode[]> {
+    return [...this.#nodes.values()]
+      .filter((n) => (query.graph === undefined || n.graph === query.graph) && (query.kind === undefined || n.kind === query.kind))
+      .map((n) => structuredClone(n));
+  }
+
+  async listEdges(query: EdgeQuery): Promise<GraphEdge[]> {
+    return this.#edges
+      .filter((e) => (query.kind === undefined || e.kind === query.kind)
+        && (query.src === undefined || e.src === query.src)
+        && (query.dst === undefined || e.dst === query.dst))
+      .map((e) => ({ ...e }));
+  }
+
+  async listEvidence(testNode: string): Promise<Evidence[]> {
+    return this.#evidence.filter((e) => e.testNode === testNode).map((e) => structuredClone(e));
+  }
+
+  async listWaivers(jobId: string): Promise<RequirementWaiver[]> {
+    return this.#waivers.filter((w) => w.jobId === jobId).map((w) => structuredClone(w));
+  }
+}

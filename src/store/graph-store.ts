@@ -1,0 +1,72 @@
+// The graph store interface (kit SPEC section 2, schema.sql). Every read and write of the factory's graph goes
+// through it; only a store's implementation, under src/store/, knows where the graph is kept (PRD-002, J-201).
+// Ids are opaque strings. Evidence and waivers are append-only: a newer record replaces an older one only in what
+// the queries read, never by editing it.
+
+export type GraphName = "prd" | "adr" | "exploration" | "enterprise";
+export type NodeStatus = "open" | "proven" | "failed" | "superseded";
+
+export type EdgeKind =
+  | "spawns" | "proves" | "requires" | "constrains" | "challenges" | "supersedes" | "derived_from"
+  | "yields" | "uses" | "triggers" | "variant_of" | "inherits" | "enforces";
+
+export type CheckType =
+  | "unit" | "integration" | "e2e" | "reproduction" | "mutation" | "static"
+  | "type_check" | "fuzz" | "review" | "coverage" | "stub_scan" | "human";
+
+export interface GraphNode {
+  id: string;
+  graph: GraphName;
+  kind: string;
+  status: NodeStatus;
+  title?: string;
+  payload?: Record<string, unknown>;
+}
+
+/** A node as written: status defaults to "open". */
+export type NewNode = Omit<GraphNode, "status"> & { status?: NodeStatus };
+
+export interface GraphEdge {
+  src: string;
+  dst: string;
+  kind: EdgeKind;
+}
+
+/** One run of one test for one check type. */
+export interface Evidence {
+  testNode: string;
+  checkType: CheckType;
+  runAt: Date;
+  passed: boolean;
+  artifact?: string;
+  summary?: string;
+}
+
+/** One job, one enterprise requirement, approved by the requirement's owner, until it expires. */
+export interface RequirementWaiver {
+  jobId: string;
+  requirementId: string;
+  approvedBy: string;
+  reason: string;
+  expiresAt: Date;
+}
+
+export interface EdgeQuery {
+  kind?: EdgeKind;
+  src?: string;
+  dst?: string;
+}
+
+export interface GraphStore {
+  addNode(node: NewNode): Promise<void>;
+  setStatus(id: string, status: NodeStatus): Promise<void>;
+  addEdge(edge: GraphEdge): Promise<void>;
+  recordEvidence(evidence: Evidence): Promise<void>;
+  addWaiver(waiver: RequirementWaiver): Promise<void>;
+
+  getNode(id: string): Promise<GraphNode | undefined>;
+  listNodes(query: { graph?: GraphName; kind?: string }): Promise<GraphNode[]>;
+  listEdges(query: EdgeQuery): Promise<GraphEdge[]>;
+  listEvidence(testNode: string): Promise<Evidence[]>;
+  listWaivers(jobId: string): Promise<RequirementWaiver[]>;
+}
