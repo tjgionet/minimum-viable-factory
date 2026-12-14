@@ -8,7 +8,7 @@ Model access goes through Amazon Bedrock under short-lived AWS credentials, not 
 
 ## Context
 
-The owner chose AWS for the factory's minimum version, with Bedrock for model access, for both the factory and its console (ADR-0013). The kit asks that credentials are scoped to the task and expire with it (H3), that secrets never sit where agents can read them, that model versions are pinned (V7), and that every run is capped (E7).
+The owner chose AWS for the factory's minimum version, with Bedrock for model access, for both the factory and its console (ADR-0021). The kit asks that credentials are scoped to the task and expire with it (H3), that secrets never sit where agents can read them, that model versions are pinned (V7), and that every run is capped (E7).
 
 ## Decision
 
@@ -24,4 +24,4 @@ The owner chose AWS for the factory's minimum version, with Bedrock for model ac
 
 - Model usage is billed per token through the owner's AWS account, not drawn from a Claude subscription.
 - Cost is visible in two places that should agree: the factory's own per-run figures and the AWS bill.
-- The AWS setup is infrastructure code in `infra/`, a protected path, deployed by the owner (ADR-0013).
+- The AWS setup is infrastructure code in `infra/`, a protected path, deployed by the owner (ADR-0021).

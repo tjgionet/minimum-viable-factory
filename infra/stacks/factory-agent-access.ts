@@ -1,5 +1,5 @@
 // J-306: the agent access stack (PRD-003, ADR-0012, ADR-0015, ADR-0019).
-// Plain TypeScript, no packages: returns a CloudFormation template as a plain object. Deployed by the owner (ADR-0013).
+// Plain TypeScript, no packages: returns a CloudFormation template as a plain object. Deployed by the owner (ADR-0021).
 // Tests: tests/J-306/agent-access.test.ts.
 
 export interface AccessConfig {
