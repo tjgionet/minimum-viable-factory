@@ -11,6 +11,7 @@
     "infra:preflight": "node infra/setup/preflight-cli.ts",
     "infra:deploy": "node infra/deploy-cli.ts",
     "infra:models": "node infra/models-cli.ts",
-    "infra:verify": "node infra/verify-cli.ts"
+    "infra:verify": "node infra/verify-cli.ts",
+    "canary": "node src/canary/cli.ts"
   }
 }
