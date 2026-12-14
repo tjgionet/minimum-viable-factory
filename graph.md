@@ -40,7 +40,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-401 | Workers write back facts | J-202 | — | open |
 | J-403 | Every agent call leaves a complete trace | J-302 | ADR-0008 | open |
 | J-501 | Runs stop at their caps and resume | J-201 | ADR-0012 | open |
-| J-101 | Outcomes are files the owner commits | J-303 | ADR-0002 | open |
+| J-101 | Outcomes are files the owner commits | J-303 | ADR-0002 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49290195389/job/151655331367), [\#41](https://github.com/tjgionet/minimum-viable-factory/pull/41), [\#42](https://github.com/tjgionet/minimum-viable-factory/pull/42)) |
 | J-102 | Product owner breaks an outcome into jobs | J-101, J-302 | — | open |
 | J-103 | Reviewer checks criteria for what they leave out | J-102 | ADR-0005 | open |
 | J-104 | Coordinator chooses the next intent by code | J-201, J-401 | PRD-001 | open |
