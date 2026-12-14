@@ -38,6 +38,10 @@ export interface Evidence {
   checkType: CheckType;
   runAt: Date;
   passed: boolean;
+  /** The commit the check ran on. Every record the gate writes has one. */
+  commit?: string;
+  /** The CI run that produced the record. Every record the gate writes has one. */
+  runLink?: string;
   artifact?: string;
   summary?: string;
 }
