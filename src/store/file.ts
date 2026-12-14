@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryGraphStore } from "./memory.ts";
 import type {
-  ClaimRecord, DependencyChange, EdgeQuery, EscalationRecord, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
+  ClaimRecord, DependencyChange, EdgeQuery, EscalationRecord, OutcomesRecord, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
 } from "./graph-store.ts";
 
 /** The state directory of a repository checkout. */
@@ -23,15 +23,16 @@ type Op =
   | { op: "dependency"; change: DependencyChange }
   | { op: "anchor"; nodeId: string; assetRef: string }
   | { op: "run"; run: RunRecord }
+  | { op: "outcomes"; outcomes: OutcomesRecord }
   | { op: "claim"; claim: ClaimRecord }
   | { op: "release-claim"; id: string; releasedAt: Date; reportedSuccess: boolean }
   | { op: "escalation"; escalation: EscalationRecord }
   | { op: "resolve-escalation"; id: string; resolvedAt: Date; changedOutcome: boolean };
 
 // Replay order: nodes (and their status changes) first, so every other record can refer to them.
-const FILES = ["nodes.jsonl", "edges.jsonl", "anchors.jsonl", "evidence.jsonl", "waivers.jsonl", "dependency-changes.jsonl", "runs.jsonl", "escalations.jsonl", "claims.jsonl"] as const;
+const FILES = ["nodes.jsonl", "edges.jsonl", "anchors.jsonl", "evidence.jsonl", "waivers.jsonl", "dependency-changes.jsonl", "runs.jsonl", "escalations.jsonl", "claims.jsonl", "outcomes.jsonl"] as const;
 type File = (typeof FILES)[number];
-const DATE_FIELDS = new Set(["runAt", "expiresAt", "recordedAt", "startedAt", "endedAt", "deadline", "openedAt", "resolvedAt", "claimedAt", "leaseUntil", "releasedAt"]);
+const DATE_FIELDS = new Set(["runAt", "expiresAt", "recordedAt", "startedAt", "endedAt", "deadline", "openedAt", "resolvedAt", "claimedAt", "leaseUntil", "releasedAt", "computedAt", "periodStart", "periodEnd"]);
 
 export class FileGraphStore implements GraphStore {
   readonly #dir: string;
@@ -70,6 +71,7 @@ export class FileGraphStore implements GraphStore {
       case "dependency": return this.#mem.recordDependencyChange(op.change);
       case "anchor": return this.#mem.addAnchor(op.nodeId, op.assetRef);
       case "run": return this.#mem.recordRun(op.run);
+      case "outcomes": return this.#mem.recordOutcomes(op.outcomes);
       case "claim": return this.#mem.recordClaim(op.claim);
       case "release-claim": return this.#mem.releaseClaim(op.id, { releasedAt: op.releasedAt, reportedSuccess: op.reportedSuccess });
       case "escalation": return this.#mem.recordEscalation(op.escalation);
@@ -91,6 +93,7 @@ export class FileGraphStore implements GraphStore {
   addWaiver(waiver: RequirementWaiver) { return this.#write("waivers.jsonl", { op: "waiver", waiver }); }
   recordDependencyChange(change: DependencyChange) { return this.#write("dependency-changes.jsonl", { op: "dependency", change }); }
   recordRun(run: RunRecord) { return this.#write("runs.jsonl", { op: "run", run }); }
+  recordOutcomes(outcomes: OutcomesRecord) { return this.#write("outcomes.jsonl", { op: "outcomes", outcomes }); }
   recordClaim(claim: ClaimRecord) { return this.#write("claims.jsonl", { op: "claim", claim }); }
   releaseClaim(id: string, r: { releasedAt: Date; reportedSuccess: boolean }) {
     return this.#write("claims.jsonl", { op: "release-claim", id, releasedAt: r.releasedAt, reportedSuccess: r.reportedSuccess });
@@ -114,4 +117,5 @@ export class FileGraphStore implements GraphStore {
   listRuns() { return this.#mem.listRuns(); }
   listEscalations() { return this.#mem.listEscalations(); }
   listClaims() { return this.#mem.listClaims(); }
+  listOutcomes() { return this.#mem.listOutcomes(); }
 }
