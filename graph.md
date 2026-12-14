@@ -39,7 +39,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-302 | Each role has a tool allowlist | J-301 | ADR-0007 | open |
 | J-401 | Workers write back facts | J-202 | — | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49293233065/job/151665818741), [\#50](https://github.com/tjgionet/minimum-viable-factory/pull/50), [\#51](https://github.com/tjgionet/minimum-viable-factory/pull/51)) |
 | J-403 | Every agent call leaves a complete trace | J-302 | ADR-0008 | open |
-| J-501 | Runs stop at their caps and resume | J-201 | ADR-0012 | open |
+| J-501 | Runs stop at their caps and resume | J-201 | ADR-0012 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49294027540/job/151668560048), [\#53](https://github.com/tjgionet/minimum-viable-factory/pull/53), [\#54](https://github.com/tjgionet/minimum-viable-factory/pull/54)) |
 | J-101 | Outcomes are files the owner commits | J-303 | ADR-0002 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49290195389/job/151655331367), [\#41](https://github.com/tjgionet/minimum-viable-factory/pull/41), [\#42](https://github.com/tjgionet/minimum-viable-factory/pull/42)) |
 | J-102 | Product owner breaks an outcome into jobs | J-101, J-302 | — | open |
 | J-103 | Reviewer checks criteria for what they leave out | J-102 | ADR-0005 | open |
