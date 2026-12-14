@@ -46,7 +46,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-104 | Coordinator chooses the next intent by code | J-201, J-401 | PRD-001 | open |
 | J-105 | One intent fits one claim | J-104, J-501 | PRD-001 | open |
 | J-402 | Facts reach later work; stale ones do not | J-104 | — | open |
-| J-305 | Dependencies verified before merge | J-202 | ADR-0009 | open |
+| J-305 | Dependencies verified before merge | J-202 | ADR-0009 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49291128441/job/151658540096), [\#44](https://github.com/tjgionet/minimum-viable-factory/pull/44), [\#45](https://github.com/tjgionet/minimum-viable-factory/pull/45)) |
 | J-601 | Requirements attach to every job by code | J-201 | ADR-0016 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49288869592/job/151650724376), [\#34](https://github.com/tjgionet/minimum-viable-factory/pull/34), [\#35](https://github.com/tjgionet/minimum-viable-factory/pull/35)) |
 | J-602 | Inherited requirements are part of proof | J-601 | ADR-0016 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49289363062/job/151652417057), [\#37](https://github.com/tjgionet/minimum-viable-factory/pull/37), [\#38](https://github.com/tjgionet/minimum-viable-factory/pull/38)) |
 | J-603 | Three requirements ship with version 1 | J-602, J-305 | ADR-0009, ADR-0016 | open |
