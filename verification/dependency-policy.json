@@ -1,0 +1,13 @@
+{
+  "minPackageAgeDays": 30,
+  "minVersionAgeDays": 7,
+  "allowedLicenses": ["MIT", "ISC", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "0BSD", "BlueOak-1.0.0"],
+  "popularPackages": [
+    "react", "react-dom", "lodash", "express", "axios", "chalk", "commander", "debug", "typescript", "zod",
+    "uuid", "dotenv", "yargs", "moment", "dayjs", "date-fns", "glob", "minimist", "semver", "ws",
+    "fs-extra", "rimraf", "mkdirp", "cross-env", "prettier", "eslint", "jest", "vitest", "mocha", "esbuild",
+    "vite", "webpack", "rollup", "tsx", "ts-node", "nodemon", "body-parser", "cors", "jsonwebtoken", "bcrypt",
+    "node-fetch", "undici", "got", "request", "colors", "inquirer", "ora", "execa", "picocolors", "kleur"
+  ],
+  "allowInstallScripts": []
+}

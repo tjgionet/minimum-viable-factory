@@ -1,6 +1,6 @@
 // An in-memory GraphStore: the reference store for the contract suite, and for tests of code built on the store.
 import type {
-  EdgeQuery, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
+  DependencyChange, EdgeQuery, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
 } from "./graph-store.ts";
 
 export class MemoryGraphStore implements GraphStore {
@@ -8,6 +8,7 @@ export class MemoryGraphStore implements GraphStore {
   readonly #edges: GraphEdge[] = [];
   readonly #evidence: Evidence[] = [];
   readonly #waivers: RequirementWaiver[] = [];
+  readonly #dependencyChanges: DependencyChange[] = [];
 
   async addNode(node: NewNode): Promise<void> {
     if (this.#nodes.has(node.id)) throw new Error(`node ${node.id} already exists`);
@@ -35,6 +36,11 @@ export class MemoryGraphStore implements GraphStore {
     this.#waivers.push(structuredClone(waiver));
   }
 
+  async recordDependencyChange(change: DependencyChange): Promise<void> {
+    if (!this.#nodes.has(change.jobId)) throw new Error(`no node ${change.jobId}`);
+    this.#dependencyChanges.push(structuredClone(change));
+  }
+
   async getNode(id: string): Promise<GraphNode | undefined> {
     const node = this.#nodes.get(id);
     return node && structuredClone(node);
@@ -56,6 +62,10 @@ export class MemoryGraphStore implements GraphStore {
 
   async listEvidence(testNode: string): Promise<Evidence[]> {
     return this.#evidence.filter((e) => e.testNode === testNode).map((e) => structuredClone(e));
+  }
+
+  async listDependencyChanges(): Promise<DependencyChange[]> {
+    return this.#dependencyChanges.map((c) => structuredClone(c));
   }
 
   async listWaivers(jobId: string): Promise<RequirementWaiver[]> {

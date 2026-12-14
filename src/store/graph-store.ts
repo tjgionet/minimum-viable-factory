@@ -55,6 +55,26 @@ export interface RequirementWaiver {
   expiresAt: Date;
 }
 
+/** One result of a dependency check (ADR-0009). */
+export interface DependencyCheck {
+  check: string;
+  passed: boolean;
+  detail: string;
+}
+
+/** A dependency a job asked for, and the checks that verified or refused it (kit dependency_changes, H4). */
+export interface DependencyChange {
+  jobId: string;
+  ecosystem: "npm";
+  package: string;
+  version: string;
+  change: "add" | "upgrade";
+  why: string;
+  verified: boolean;
+  checks: DependencyCheck[];
+  recordedAt: Date;
+}
+
 export interface EdgeQuery {
   kind?: EdgeKind;
   src?: string;
@@ -67,10 +87,12 @@ export interface GraphStore {
   addEdge(edge: GraphEdge): Promise<void>;
   recordEvidence(evidence: Evidence): Promise<void>;
   addWaiver(waiver: RequirementWaiver): Promise<void>;
+  recordDependencyChange(change: DependencyChange): Promise<void>;
 
   getNode(id: string): Promise<GraphNode | undefined>;
   listNodes(query: { graph?: GraphName; kind?: string }): Promise<GraphNode[]>;
   listEdges(query: EdgeQuery): Promise<GraphEdge[]>;
   listEvidence(testNode: string): Promise<Evidence[]>;
   listWaivers(jobId: string): Promise<RequirementWaiver[]>;
+  listDependencyChanges(): Promise<DependencyChange[]>;
 }
