@@ -1,6 +1,6 @@
 // An in-memory GraphStore: the reference store for the contract suite, and for tests of code built on the store.
 import type {
-  DependencyChange, EdgeQuery, EscalationRecord, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
+  ClaimRecord, DependencyChange, EdgeQuery, EscalationRecord, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
 } from "./graph-store.ts";
 
 export class MemoryGraphStore implements GraphStore {
@@ -12,6 +12,7 @@ export class MemoryGraphStore implements GraphStore {
   readonly #anchors = new Map<string, Set<string>>();
   readonly #runs: RunRecord[] = [];
   readonly #escalations: EscalationRecord[] = [];
+  readonly #claims: ClaimRecord[] = [];
 
   async addNode(node: NewNode): Promise<void> {
     if (this.#nodes.has(node.id)) throw new Error(`node ${node.id} already exists`);
@@ -72,6 +73,25 @@ export class MemoryGraphStore implements GraphStore {
 
   async listEscalations(): Promise<EscalationRecord[]> {
     return this.#escalations.map((e) => structuredClone(e));
+  }
+
+  async recordClaim(claim: ClaimRecord): Promise<void> {
+    if (this.#claims.some((c) => c.id === claim.id)) throw new Error(`claim ${claim.id} already recorded`);
+    const intent = this.#nodes.get(claim.intentId);
+    if (!intent || intent.kind !== "intent") throw new Error(`no intent ${claim.intentId}`);
+    this.#claims.push(structuredClone(claim));
+  }
+
+  async releaseClaim(id: string, release: { releasedAt: Date; reportedSuccess: boolean }): Promise<void> {
+    const c = this.#claims.find((x) => x.id === id);
+    if (!c) throw new Error(`no claim ${id}`);
+    if (c.releasedAt) throw new Error(`claim ${id} is already released`);
+    c.releasedAt = new Date(release.releasedAt);
+    c.reportedSuccess = release.reportedSuccess;
+  }
+
+  async listClaims(): Promise<ClaimRecord[]> {
+    return this.#claims.map((c) => structuredClone(c));
   }
 
   async listRuns(): Promise<RunRecord[]> {
