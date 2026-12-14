@@ -29,7 +29,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 |---|---|---|---|---|
 | J-303 | Only the owner can start anything | | ADR-0002 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49122147113/job/151105654053), [#2](https://github.com/tjgionet/minimum-viable-factory/pull/2), [#3](https://github.com/tjgionet/minimum-viable-factory/pull/3)) |
 | J-304 | Credentials scoped to the job that needs them | J-303 | ADR-0002, ADR-0004 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49122410560/job/151106480378), [#4](https://github.com/tjgionet/minimum-viable-factory/pull/4), [#5](https://github.com/tjgionet/minimum-viable-factory/pull/5)) |
-| J-306 | The agent access stack exists; only agent jobs on main can use it | J-304 | ADR-0012, ADR-0013, ADR-0015 | open |
+| J-306 | The agent access stack exists; only agent jobs on main can use it | J-304 | ADR-0012, ADR-0021, ADR-0015 | open |
 | J-201 | The proof query decides proven | | — | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49264852134/job/151567808606), [#18](https://github.com/tjgionet/minimum-viable-factory/pull/18), [#19](https://github.com/tjgionet/minimum-viable-factory/pull/19)) |
 | J-202 | Validators record evidence; reports are not evidence | J-201 | ADR-0004, ADR-0005 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49274764043/job/151601923013), [#22](https://github.com/tjgionet/minimum-viable-factory/pull/22), [#23](https://github.com/tjgionet/minimum-viable-factory/pull/23)) |
 | J-203 | Tests are locked by path | J-202 | ADR-0004, ADR-0005 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49279505425/job/151618338344), [\#25](https://github.com/tjgionet/minimum-viable-factory/pull/25), [\#26](https://github.com/tjgionet/minimum-viable-factory/pull/26)) |
@@ -53,14 +53,14 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-404 | A run can be replayed from its records | J-403 | ADR-0008 | open |
 | J-502 | Outcomes are computed, not estimated | J-201, J-501 | ADR-0012 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49297532519/job/151680830384), [\#67](https://github.com/tjgionet/minimum-viable-factory/pull/67), [\#68](https://github.com/tjgionet/minimum-viable-factory/pull/68)) |
 | J-503 | Escalations reach the owner | J-104 | ADR-0002, ADR-0015 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49296085960/job/151675751863), [\#61](https://github.com/tjgionet/minimum-viable-factory/pull/61), [\#62](https://github.com/tjgionet/minimum-viable-factory/pull/62)) |
-| J-700 | The console stack exists; each function holds only what it needs | J-306 | ADR-0013, ADR-0014, ADR-0015 | open |
-| J-701 | Only the owner can sign in | J-700 | ADR-0013, ADR-0015 | open |
-| J-702 | The product owner conversation is live and can only draft | J-701, J-102 | ADR-0012, ADR-0013 | open |
+| J-700 | The console stack exists; each function holds only what it needs | J-306 | ADR-0014, ADR-0015, ADR-0021 | open |
+| J-701 | Only the owner can sign in | J-700 | ADR-0015, ADR-0021 | open |
+| J-702 | The product owner conversation is live and can only draft | J-701, J-102 | ADR-0012, ADR-0021 | open |
 | J-703 | Approving an outcome opens a pull request; the gate merges it | J-702, J-101 | ADR-0014 | open |
 | J-704 | Run links to GitHub's own Run page | J-701 | ADR-0002, ADR-0014 | open |
-| J-705 | The page shows the factory's status from its records | J-701, J-403, J-502 | ADR-0013 | open |
-| J-706 | The result is presented when an outcome is proven | J-705 | ADR-0013 | open |
-| J-707 | Console spend is capped and every call is traced | J-702 | ADR-0012, ADR-0013 | open |
+| J-705 | The page shows the factory's status from its records | J-701, J-403, J-502 | ADR-0021 | open |
+| J-706 | The result is presented when an outcome is proven | J-705 | ADR-0021 | open |
+| J-707 | Console spend is capped and every call is traced | J-702 | ADR-0012, ADR-0021 | open |
 | J-106 | A first real outcome is proven end to end | every other job | all | open |
 
 The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (PRD-001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.
@@ -77,15 +77,15 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0009](adr/ADR-0009-dependencies-verified.md) | Dependencies verified by code; TypeScript and npm first | Accepted |
 | [ADR-0011](adr/ADR-0011-factory-in-typescript.md) | The factory is written in TypeScript | Accepted |
 | [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret | Accepted |
-| [ADR-0013](adr/ADR-0013-product-owner-interface.md) | The product owner interface is the only internet-facing part | Accepted |
+| [ADR-0021](adr/ADR-0021-one-front-door-for-the-product-owner-interface.md) | One front door serves the product owner interface; approvals go through a separate pull-request function | Accepted |
 | [ADR-0014](adr/ADR-0014-changes-reach-main-through-the-gate.md) | Outcomes need the owner's approval; everything else reaches main through the gate | Accepted |
 | [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Accepted |
 | [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements attach to every job; three in v1, including source-and-identity access | Accepted |
 
-Edges: ADR-0014 narrows ADR-0013: `pusher` opens pull requests only.
+Edges: ADR-0014 limits `pusher` to opening pull requests.
 
 ## Version 1 is done when
 
 1. J-106 is proven: one real outcome, built and proven end to end by the factory.
 2. The owner has answered all eleven Quick Assessment questions safely, with evidence, in `assessment/quick-assessment-v1.md`.
-3. PRD-007 is proven: the owner can shape, approve, start, watch, and receive that outcome from the console (ADR-0013).
+3. PRD-007 is proven: the owner can shape, approve, start, watch, and receive that outcome from the console (ADR-0021).

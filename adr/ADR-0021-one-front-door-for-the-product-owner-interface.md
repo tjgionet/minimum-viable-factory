@@ -1,0 +1,35 @@
+# ADR-0021: One front door serves the product owner interface; approvals go through a separate pull-request function
+
+Status: Accepted by the owner, 2026-12-14.
+
+Kit lineage: [SPEC §9 (H3)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
+
+## Context
+
+The owner needs a page where they shape an outcome in a live conversation with the product owner agent, and approve it. The kit requires that the coordinator is not reachable from the internet, and that access to any internet-facing interface requires authentication (H3). Putting the page on GitHub Pages with the functions behind a second address means two public surfaces and cross-origin rules to get right, for one user.
+
+## Decision
+
+1. **One public address.** A single AWS function, the front door, serves the console page and the chat. It is the only part of the factory the internet can reach.
+2. **Only the owner gets in.** Every request is checked for a GitHub sign-in as the owner before anything else runs. Sessions are short-lived (PRD-007 J-701).
+3. **The front door runs the model and holds no GitHub write credential.** The chat's model can draft proposals to the drafts store and nothing else. Its tools are an allowlist (ADR-0007), and outside content reaches it as marked data.
+4. **Approvals go through a separate pull-request function.** The `pusher` function runs no model, has no public address, and is invoked only by the front door's approval handler, on an owner request that carries the hash of the content the owner approved. It refuses content whose hash differs, and any path the request may not change. It is the only part of the factory holding a credential that writes to GitHub.
+5. **The model cannot call `pusher`.** It is not in the chat's tool list. Only the approval handler is.
+6. **No GitHub Pages.** The page is served by the front door.
+7. **Spend is capped** per day and by concurrency, and the AWS budget alert from ADR-0012 covers it.
+8. **Infrastructure is protected.** `infra/` is a protected path (ADR-0005): no agent patch may change it, and only the owner deploys it.
+9. **Traced.** Every model call is logged with the proposal it produced, the pinned model, and the result (ADR-0008).
+
+## Alternatives
+
+- **GitHub Pages plus a separate AWS address.** Two public surfaces, and a cross-origin rule to keep correct. Rejected for one user.
+- **One function for everything, including approvals.** Gives the model-facing code a write path to GitHub, which ADR-0004 rules out. Rejected.
+- **GitHub only, no backend.** Each message would start a workflow run, so replies would take about a minute. Rejected: the owner wants a live conversation.
+- **A managed agent runtime on AWS.** Set aside for version 1 by the owner on 2026-12-12. The factory keeps memory, traces, and tool limits in its own code, so code decides.
+
+## Consequences
+
+- The page is served from a function rather than free static hosting. At one owner's usage the cost is negligible; model tokens are the main cost.
+- The front door is the one internet-facing surface to secure: the sign-in, the page, and the chat.
+- Whether one function URL needs a web firewall in front of it is not decided here. The owner starts without one.
+- ADR-0014's approval rules are unchanged: the owner approves outcomes, and the gate merges everything else.
