@@ -1,0 +1,138 @@
+// A run, within its caps (PRD-005, J-501; ADR-0012 rule 6; kit SPEC section 8, E7).
+// The run dispatches intents from the frontier one at a time (PRD-001: one worker in version 1). Every model call
+// goes through a meter that checks the caps first: a call starts only if no cap is reached. At a cap the run stops,
+// records which cap and the intent it was on, and changes nothing else; the frontier is computed from the graph, so
+// the next run continues from it. Each intent is dispatched at most once per run, so work that makes no progress
+// cannot loop.
+import type { CheckType, GraphStore, RunCaps, RunRecord, RunUsage } from "../store/graph-store.ts";
+import { provenJobIds } from "../proof/proven.ts";
+
+export type { RunCaps } from "../store/graph-store.ts";
+
+export interface ModelRequest {
+  intentId: string;
+  prompt: string;
+}
+
+export interface ModelResponse {
+  output: string;
+  /** Tokens the call used, as the provider reported them. */
+  tokens: number;
+  /** What the call cost, as the provider's usage prices it. */
+  costUsd: number;
+}
+
+export type Model = (request: ModelRequest) => Promise<ModelResponse>;
+export type MeteredCall = (request: ModelRequest) => Promise<ModelResponse>;
+export type Work = (intentId: string, call: MeteredCall, store: GraphStore) => Promise<void>;
+
+export interface RunOptions {
+  store: GraphStore;
+  runId: string;
+  caps: RunCaps;
+  model: Model;
+  work: Work;
+  requiredChecks: readonly CheckType[];
+  now?: () => Date;
+}
+
+export class CapReached extends Error {
+  readonly cap: NonNullable<RunRecord["cap"]>;
+  constructor(cap: NonNullable<RunRecord["cap"]>) {
+    super(`run cap reached: ${cap}`);
+    this.cap = cap;
+  }
+}
+
+const VARIABLES = {
+  calls: "FACTORY_CAP_CALLS",
+  tokens: "FACTORY_CAP_TOKENS",
+  costUsd: "FACTORY_CAP_COST_USD",
+  minutes: "FACTORY_CAP_MINUTES",
+} as const;
+
+/** The run's caps from repository variables. All four must be set to positive numbers: no cap means no run. */
+export function capsFromEnv(env: Record<string, string | undefined>, now: Date): RunCaps {
+  const read = (name: string): number => {
+    const raw = env[name];
+    const value = raw === undefined || raw.trim() === "" ? NaN : Number(raw);
+    if (!Number.isFinite(value) || value <= 0) throw new Error(`${name} must be set to a positive number (ADR-0012 rule 6)`);
+    return value;
+  };
+  return {
+    calls: read(VARIABLES.calls),
+    tokens: read(VARIABLES.tokens),
+    costUsd: read(VARIABLES.costUsd),
+    deadline: new Date(now.getTime() + read(VARIABLES.minutes) * 60_000),
+  };
+}
+
+/** Open intents spawned for jobs not yet proven, in the order they were created (kit `frontier`, by intent). */
+export async function frontierIntents(store: GraphStore, requiredChecks: readonly CheckType[], now: Date): Promise<string[]> {
+  const proven = new Set(await provenJobIds(store, requiredChecks, now));
+  const out: string[] = [];
+  for (const intent of await store.listNodes({ graph: "exploration", kind: "intent" })) {
+    if (intent.status !== "open") continue;
+    const jobs = (await store.listEdges({ kind: "spawns", src: intent.id })).map((e) => e.dst);
+    if (jobs.some((j) => !proven.has(j))) out.push(intent.id);
+  }
+  return out;
+}
+
+export async function runLoop(o: RunOptions): Promise<RunRecord> {
+  const now = o.now ?? (() => new Date());
+  const startedAt = now();
+  const usage: RunUsage = { calls: 0, tokens: 0, costUsd: 0 };
+  let current: string | undefined;
+  let stopped: NonNullable<RunRecord["cap"]> | undefined;
+
+  const capReached = (): NonNullable<RunRecord["cap"]> | undefined => {
+    if (usage.calls >= o.caps.calls) return "calls";
+    if (usage.tokens >= o.caps.tokens) return "tokens";
+    if (usage.costUsd >= o.caps.costUsd) return "cost";
+    if (now().getTime() >= o.caps.deadline.getTime()) return "deadline";
+    return undefined;
+  };
+
+  const call: MeteredCall = async (request) => {
+    const cap = stopped ?? capReached();
+    if (cap) {
+      stopped = cap;
+      throw new CapReached(cap);
+    }
+    usage.calls++;
+    const response = await o.model(request);
+    usage.tokens += response.tokens;
+    usage.costUsd += response.costUsd;
+    return response;
+  };
+
+  const finish = async (endedBy: RunRecord["endedBy"], extra: Partial<RunRecord> = {}): Promise<RunRecord> => {
+    const record: RunRecord = {
+      runId: o.runId, startedAt, endedAt: now(), endedBy, usage: { ...usage }, caps: o.caps,
+      ...(current !== undefined ? { intentId: current } : {}), ...extra,
+    };
+    await o.store.recordRun(record);
+    return record;
+  };
+
+  const dispatched = new Set<string>();
+  for (;;) {
+    const frontier = (await frontierIntents(o.store, o.requiredChecks, now())).filter((i) => !dispatched.has(i));
+    if (frontier.length === 0) {
+      current = undefined;
+      return finish(dispatched.size > 0 && (await frontierIntents(o.store, o.requiredChecks, now())).length > 0 ? "no-progress" : "frontier-empty");
+    }
+    current = frontier[0]!;
+    const cap = capReached();
+    if (cap) return finish("cap", { cap });
+
+    dispatched.add(current);
+    try {
+      await o.work(current, call, o.store);
+    } catch (err) {
+      if (!(err instanceof CapReached)) return finish("error", { error: (err as Error).message });
+    }
+    if (stopped) return finish("cap", { cap: stopped });
+  }
+}

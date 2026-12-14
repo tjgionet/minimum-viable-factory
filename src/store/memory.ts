@@ -1,6 +1,6 @@
 // An in-memory GraphStore: the reference store for the contract suite, and for tests of code built on the store.
 import type {
-  DependencyChange, EdgeQuery, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
+  DependencyChange, EdgeQuery, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
 } from "./graph-store.ts";
 
 export class MemoryGraphStore implements GraphStore {
@@ -10,6 +10,7 @@ export class MemoryGraphStore implements GraphStore {
   readonly #waivers: RequirementWaiver[] = [];
   readonly #dependencyChanges: DependencyChange[] = [];
   readonly #anchors = new Map<string, Set<string>>();
+  readonly #runs: RunRecord[] = [];
 
   async addNode(node: NewNode): Promise<void> {
     if (this.#nodes.has(node.id)) throw new Error(`node ${node.id} already exists`);
@@ -48,6 +49,15 @@ export class MemoryGraphStore implements GraphStore {
     let set = this.#anchors.get(nodeId);
     if (!set) this.#anchors.set(nodeId, (set = new Set()));
     set.add(assetRef);
+  }
+
+  async recordRun(run: RunRecord): Promise<void> {
+    if (this.#runs.some((r) => r.runId === run.runId)) throw new Error(`run ${run.runId} already recorded`);
+    this.#runs.push(structuredClone(run));
+  }
+
+  async listRuns(): Promise<RunRecord[]> {
+    return this.#runs.map((r) => structuredClone(r));
   }
 
   async listAnchors(nodeId: string): Promise<string[]> {

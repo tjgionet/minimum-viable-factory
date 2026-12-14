@@ -75,6 +75,34 @@ export interface DependencyChange {
   recordedAt: Date;
 }
 
+/** A run's caps (ADR-0012 rule 6). */
+export interface RunCaps {
+  calls: number;
+  tokens: number;
+  costUsd: number;
+  deadline: Date;
+}
+
+export interface RunUsage {
+  calls: number;
+  tokens: number;
+  costUsd: number;
+}
+
+/** How a run ended, and why (kit budgets table and run endings, E7). */
+export interface RunRecord {
+  runId: string;
+  startedAt: Date;
+  endedAt: Date;
+  endedBy: "frontier-empty" | "cap" | "no-progress" | "error";
+  cap?: "calls" | "tokens" | "cost" | "deadline";
+  /** The intent the run was on, or about to dispatch, when it stopped. */
+  intentId?: string;
+  usage: RunUsage;
+  caps: RunCaps;
+  error?: string;
+}
+
 export interface EdgeQuery {
   kind?: EdgeKind;
   src?: string;
@@ -88,6 +116,7 @@ export interface GraphStore {
   recordEvidence(evidence: Evidence): Promise<void>;
   addWaiver(waiver: RequirementWaiver): Promise<void>;
   recordDependencyChange(change: DependencyChange): Promise<void>;
+  recordRun(run: RunRecord): Promise<void>;
   /** Ties a node to a file, module, service, or route it concerns (kit anchors). */
   addAnchor(nodeId: string, assetRef: string): Promise<void>;
 
@@ -98,4 +127,5 @@ export interface GraphStore {
   listWaivers(jobId: string): Promise<RequirementWaiver[]>;
   listDependencyChanges(): Promise<DependencyChange[]>;
   listAnchors(nodeId: string): Promise<string[]>;
+  listRuns(): Promise<RunRecord[]>;
 }
