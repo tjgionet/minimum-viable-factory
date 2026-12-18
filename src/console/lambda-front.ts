@@ -1,0 +1,106 @@
+// front's Lambda entry: connects frontApp to the AWS SDK and the streaming API that the Lambda runtime provides
+// (ADR-0011: no packages of our own). The runtime's pieces are passed in, so the bundle's tests can fake them.
+// Tests: tests/J-702/package.test.ts, which load the bundle the stack deploys.
+import { randomUUID } from "node:crypto";
+import { frontApp } from "./front.ts";
+import { bedrockModel } from "./chat.ts";
+import { githubApi } from "./github-app.ts";
+import { STATE_TTL_SECONDS } from "./session.ts";
+
+export interface Runtime {
+  awslambda: any;
+  require(name: string): any;
+  env: Record<string, string | undefined>;
+  fetch: (url: string, init?: any) => Promise<Response>;
+  log(line: string): void;
+}
+
+const STATE_PREFIX = "signin-state#";
+
+function need(env: Runtime["env"], name: string): string {
+  const v = env[name];
+  if (v === undefined || v === "") throw new Error(`front is missing ${name}`);
+  return v;
+}
+
+export function makeHandler(rt: Runtime) {
+  const env = rt.env;
+  const table = need(env, "DRAFTS_TABLE");
+  const config = {
+    ownerId: Number(need(env, "OWNER_ID")),
+    clientId: need(env, "GITHUB_CLIENT_ID"),
+    repository: need(env, "REPOSITORY"),
+    modelId: need(env, "MODEL_ID"),
+  };
+  const sm = rt.require("@aws-sdk/client-secrets-manager");
+  const ddb = rt.require("@aws-sdk/client-dynamodb");
+  const br = rt.require("@aws-sdk/client-bedrock-runtime");
+  const secretsClient = new sm.SecretsManagerClient({});
+  const db = new ddb.DynamoDBClient({});
+  const bedrock = new br.BedrockRuntimeClient({});
+
+  // The secrets are read once per container and kept in memory, never logged.
+  let secrets: Promise<{ signingKey: string; clientSecret: string }> | undefined;
+  const read = async (arn: string) => {
+    const out = await secretsClient.send(new sm.GetSecretValueCommand({ SecretId: arn }));
+    if (typeof out.SecretString !== "string" || out.SecretString === "") throw new Error("a console secret is empty");
+    return out.SecretString as string;
+  };
+  const loadSecrets = () =>
+    (secrets ??= Promise.all([read(need(env, "SIGNING_KEY_ARN")), read(need(env, "CLIENT_SECRET_ARN"))])
+      .then(([signingKey, clientSecret]) => ({ signingKey, clientSecret }))
+      .catch((e) => { secrets = undefined; throw e; }));
+
+  // Drafts are one item each: the ID, and the draft as JSON.
+  const drafts = {
+    async get(id: string) {
+      const out = await db.send(new ddb.GetItemCommand({ TableName: table, Key: { id: { S: id } }, ConsistentRead: true }));
+      const doc = out.Item?.doc?.S;
+      return typeof doc === "string" ? JSON.parse(doc) : undefined;
+    },
+    async put(draft: { id: string }) {
+      await db.send(new ddb.PutItemCommand({ TableName: table, Item: { id: { S: draft.id }, doc: { S: JSON.stringify(draft) } } }));
+    },
+  };
+
+  // A sign-in state is used once: the first conditional write succeeds, any later one fails.
+  const states = {
+    async consume(state: string) {
+      try {
+        await db.send(new ddb.PutItemCommand({
+          TableName: table,
+          Item: { id: { S: STATE_PREFIX + state }, expires: { N: String(Math.floor(Date.now() / 1000) + STATE_TTL_SECONDS) } },
+          ConditionExpression: "attribute_not_exists(id)",
+        }));
+        return true;
+      } catch (e) {
+        if ((e as { name?: unknown } | null)?.name === "ConditionalCheckFailedException") return false;
+        throw e;
+      }
+    },
+  };
+
+  const handle = frontApp({
+    config,
+    secrets: loadSecrets,
+    drafts,
+    states,
+    model: bedrockModel((input) => bedrock.send(new br.ConverseStreamCommand(input))),
+    github: (clientSecret) => githubApi({ fetch: rt.fetch, clientId: config.clientId, clientSecret }),
+    now: () => new Date(),
+    newId: () => randomUUID(),
+    log: rt.log,
+  });
+
+  return rt.awslambda.streamifyResponse(async (event: unknown, responseStream: any) => {
+    await handle(event, (head) => {
+      const prelude: Record<string, unknown> = { statusCode: head.statusCode, headers: head.headers };
+      if (head.cookies !== undefined) prelude.cookies = head.cookies;
+      const stream = rt.awslambda.HttpResponseStream.from(responseStream, prelude);
+      return {
+        write: (chunk: string) => void stream.write(chunk),
+        end: () => void stream.end(),
+      };
+    });
+  });
+}

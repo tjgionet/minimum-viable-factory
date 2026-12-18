@@ -6,7 +6,8 @@
 //   front  — the one public address: page, sign-in and chat. Calls the pinned model, reads and writes drafts, reads
 //            the GitHub App's client secret and the session signing key, and may invoke pusher.
 //   pusher — no URL, no model. Reads the approved draft, the GitHub App's private key and the signing key.
-// Until J-701 adds sign-in, both handlers refuse every request with reason code no_session (ADR-0015).
+// With `front` configured, front runs the console (src/console/lambda-front.ts, bundled by infra/bundle.ts); without
+// it, front refuses every request with reason code no_session (ADR-0015). pusher refuses everything until J-703.
 
 export interface ConsoleConfig {
   region: string;
@@ -15,6 +16,17 @@ export interface ConsoleConfig {
   modelIds: string[];
   /** Reserved concurrency for front, which also caps its spend (ADR-0021 rule 7). */
   frontReservedConcurrency: number;
+  /** front's console code and what it needs to know. Without it, front refuses every request. */
+  front?: {
+    /** The owner's numeric GitHub user ID: the only user who gets a session (J-701). */
+    ownerId: number;
+    /** The GitHub App's client ID (not secret). */
+    clientId: string;
+    /** owner/name of the repository whose factory workflow the Run button opens (J-704). */
+    repository: string;
+    /** The model the chat calls: one of modelIds (ADR-0017). */
+    chatModelId: string;
+  };
 }
 
 export interface Resource {
@@ -31,6 +43,10 @@ export interface Template {
   Resources: Record<string, Resource>;
   Outputs?: Record<string, { Description: string; Value: unknown }>;
 }
+
+import { fileURLToPath } from "node:url";
+import { bundle } from "../bundle.ts";
+import { runPageUrl } from "../../src/console/run-link.ts";
 
 const LOG_RETENTION_DAYS = 90;
 const RUNTIME = "nodejs24.x";
@@ -57,6 +73,24 @@ function validate(c: ConsoleConfig): void {
   if (!Number.isInteger(c.frontReservedConcurrency) || c.frontReservedConcurrency < 1) {
     throw new Error(`frontReservedConcurrency must be a positive integer, got ${c.frontReservedConcurrency}`);
   }
+  if (c.front !== undefined) {
+    const f = c.front;
+    if (!Number.isSafeInteger(f.ownerId) || f.ownerId < 1) throw new Error(`front.ownerId must be a GitHub user ID, got ${f.ownerId}`);
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(f.clientId)) throw new Error(`front.clientId must be a GitHub App client ID, got "${f.clientId}"`);
+    runPageUrl(f.repository); // throws unless owner/name
+    if (!c.modelIds.includes(f.chatModelId)) throw new Error(`front.chatModelId must be one of modelIds, got "${f.chatModelId}"`);
+  }
+}
+
+// front's console code: src/console/lambda-front.ts and what it imports, as one CommonJS file. The Lambda runtime
+// provides awslambda (response streaming) and the AWS SDK.
+function frontCode(): string {
+  const entry = fileURLToPath(new URL("../../src/console/lambda-front.ts", import.meta.url));
+  return bundle(entry, [
+    "exports.handler = __entry().makeHandler({",
+    "  awslambda, require, env: process.env, fetch: globalThis.fetch, log: (line) => console.log(line),",
+    "});",
+  ].join("\n"));
 }
 
 const arn = (id: string) => ({ "Fn::GetAtt": [id, "Arn"] });
@@ -115,6 +149,8 @@ export function factoryConsole(c: ConsoleConfig): Template {
     Properties: {
       BillingMode: "PAY_PER_REQUEST",
       AttributeDefinitions: [{ AttributeName: "id", AttributeType: "S" }],
+      // Sign-in states (J-701) are kept here until they expire, so each works once.
+      TimeToLiveSpecification: { AttributeName: "expires", Enabled: true },
       KeySchema: [{ AttributeName: "id", KeyType: "HASH" }],
       PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true },
       SSESpecification: { SSEEnabled: true },
@@ -177,7 +213,7 @@ export function factoryConsole(c: ConsoleConfig): Template {
       Description: "The console's one public address: page, sign-in and chat.",
       Runtime: RUNTIME,
       Handler: "index.handler",
-      Code: { ZipFile: refusingHandler("front") },
+      Code: { ZipFile: c.front === undefined ? refusingHandler("front") : frontCode() },
       Role: arn("FrontRole"),
       Timeout: 60,
       MemorySize: 512,
@@ -189,6 +225,14 @@ export function factoryConsole(c: ConsoleConfig): Template {
           PUSHER_FUNCTION: { Ref: "PusherFunction" },
           CLIENT_SECRET_ARN: { Ref: "GitHubAppClientSecret" },
           SIGNING_KEY_ARN: { Ref: "SessionSigningKey" },
+          ...(c.front === undefined
+            ? {}
+            : {
+                OWNER_ID: String(c.front.ownerId),
+                GITHUB_CLIENT_ID: c.front.clientId,
+                REPOSITORY: c.front.repository,
+                MODEL_ID: c.front.chatModelId,
+              }),
         },
       },
     },
