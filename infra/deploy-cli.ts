@@ -1,20 +1,22 @@
 // npm run infra:deploy -- FactoryAgentAccess --email you@example.com --monthly-budget-usd 50 --model-id <arn> [--region us-east-1] [--apply]
-// (ADR-0019, SETUP.md 3.2). Generates the template from infra/out/subject.json and deploys it with the AWS CLI.
+// npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--region us-east-1] [--apply]
+// (ADR-0019, ADR-0021, SETUP.md 3.2). Generates the template and deploys it with the AWS CLI.
+// FactoryAgentAccess reads its subject from infra/out/subject.json.
 // Dry run unless --apply is given. Uses the owner's own AWS sign-in; no secret is read or printed.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { factoryAgentAccess } from "./stacks/factory-agent-access.ts";
+import { factoryAgentAccess, type Template } from "./stacks/factory-agent-access.ts";
+import { factoryConsole } from "./stacks/factory-console.ts";
 import { OUT_DIR, parseFlags, run } from "./setup/cli.ts";
 
 const flags = parseFlags(process.argv.slice(2));
 const stackName = flags.positional[0];
-if (stackName !== "FactoryAgentAccess") {
-  throw new Error("usage: npm run infra:deploy -- FactoryAgentAccess --email <address> --monthly-budget-usd <n> --model-id <arn> [--region <r>] [--apply]");
-}
+const USAGE = [
+  "usage: npm run infra:deploy -- FactoryAgentAccess --email <address> --monthly-budget-usd <n> --model-id <arn> [--region <r>] [--apply]",
+  "       npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--region <r>] [--apply]",
+].join("\n");
+if (stackName !== "FactoryAgentAccess" && stackName !== "FactoryConsole") throw new Error(USAGE);
 
-const email = flags.one("email");
-if (!email) throw new Error("--email is required: the address the budget and failure alerts go to");
-const budget = Number(flags.one("monthly-budget-usd"));
 const modelIds = flags.all("model-id");
 if (modelIds.length === 0) throw new Error("--model-id is required, once per pinned Bedrock model or inference-profile ARN");
 const region = flags.one("region") ?? process.env["AWS_REGION"] ?? process.env["AWS_DEFAULT_REGION"];
@@ -29,16 +31,30 @@ if (profiles.length > 0 && foundation.length === 0) {
   console.log("Warning: an inference profile was given without any foundation-model ARN. Calls will be refused unless you also pass --model-id for each foundation model in each Region the profile routes to.");
 }
 
-const subjectFile = new URL("subject.json", OUT_DIR);
-let subject: string;
-try {
-  subject = (JSON.parse(readFileSync(subjectFile, "utf8")) as { subject: string }).subject;
-} catch {
-  throw new Error("infra/out/subject.json is missing. Run npm run infra:preflight -- --apply first.");
-}
-
 const accountId = run("aws", ["sts", "get-caller-identity", "--query", "Account", "--output", "text"]);
-const template = factoryAgentAccess({ region, accountId, alertEmail: email, monthlyBudgetUsd: budget, subject, modelIds });
+let template: Template;
+
+if (stackName === "FactoryAgentAccess") {
+  const email = flags.one("email");
+  if (!email) throw new Error("--email is required: the address the budget and failure alerts go to");
+  const budget = Number(flags.one("monthly-budget-usd"));
+  const subjectFile = new URL("subject.json", OUT_DIR);
+  let subject: string;
+  try {
+    subject = (JSON.parse(readFileSync(subjectFile, "utf8")) as { subject: string }).subject;
+  } catch {
+    throw new Error("infra/out/subject.json is missing. Run npm run infra:preflight -- --apply first.");
+  }
+  template = factoryAgentAccess({ region, accountId, alertEmail: email, monthlyBudgetUsd: budget, subject, modelIds });
+} else {
+  const concurrency = Number(flags.one("front-reserved-concurrency"));
+  template = factoryConsole({ region, accountId, modelIds, frontReservedConcurrency: concurrency });
+  // Lambda keeps at least 10 concurrent executions unreserved, so reserving any needs an account limit above 10.
+  const unreserved = Number(run("aws", ["lambda", "get-account-settings", "--region", region, "--query", "AccountLimit.UnreservedConcurrentExecutions", "--output", "text"]));
+  if (unreserved - concurrency < 10) {
+    console.log(`Warning: this account has ${unreserved} unreserved Lambda concurrent executions. Reserving ${concurrency} for front would leave fewer than 10, which Lambda refuses. Ask for a higher "Concurrent executions" quota (Service Quotas, AWS Lambda) first.`);
+  }
+}
 
 mkdirSync(OUT_DIR, { recursive: true });
 const templateFile = new URL(`${stackName}.template.json`, OUT_DIR);
@@ -63,7 +79,9 @@ if (!apply) {
 
 const result = spawnSync("aws", args, { stdio: "inherit" });
 if (result.status !== 0) {
-  console.log("Deploy failed. Run npm run infra:verify -- FactoryAgentAccess for the cause.");
+  console.log(`Deploy failed. Run npm run infra:verify -- ${stackName} for the cause.`);
   process.exit(result.status ?? 1);
 }
-console.log("Deployed. Confirm the two email subscriptions from AWS, then run npm run infra:verify -- FactoryAgentAccess.");
+console.log(stackName === "FactoryAgentAccess"
+  ? "Deployed. Confirm the two email subscriptions from AWS, then run npm run infra:verify -- FactoryAgentAccess."
+  : "Deployed. Run npm run setup:github-app to put in the GitHub App's secrets, then npm run infra:verify -- FactoryConsole.");
