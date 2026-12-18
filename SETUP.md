@@ -144,9 +144,19 @@ npm run setup:github-app -- --apply
 
 It opens your browser on a pre-filled GitHub App, installable only on your account. The app has two permissions, read and write on contents and on pull requests (GitHub adds read-only metadata); it has no actions or workflows permission, so nothing in the console can start a run. Its webhook is off and its sign-in callback points at the console. **YOU:** click **Create GitHub App**.
 
-**AUTOMATIC:** the script receives the app's private key and client secret, and writes them straight into AWS Secrets Manager. They never touch your disk or screen. It then gives the console the app's client ID.
+Run it after 4.1, because the app's sign-in callback is the console's address. Without `--apply` it only shows what it would create.
+
+**AUTOMATIC:** the script receives the app's private key and client secret, and writes them straight into AWS Secrets Manager. They never touch your disk or screen. It prints the app's client ID, which is not secret, and the deploy command for 4.3b.
 
 **4.3 YOU: Install the app.** The script opens the app's install page. Choose **Only select repositories**, select `minimum-viable-factory`, and click **Install**.
+
+**4.3b SCRIPT: give front the console code**
+
+Deploy again with the four values the script printed: your GitHub user ID, the app's client ID, the repository, and the inference profile the chat calls (one of your `--model-id` values). Until then, front refuses every request.
+
+```sh
+npm run infra:deploy -- FactoryConsole <the 4.1 flags> --owner-id <id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn> --apply
+```
 
 **4.4 SCRIPT**
 
