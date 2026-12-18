@@ -38,5 +38,12 @@ console.log("Stack checks passed.");
 if (stackName === "FactoryAgentAccess") {
   console.log("Still to check by hand (SETUP.md 3.3-3.4): the two email subscriptions, and the test call through the role.");
 } else {
+  const tested = run("aws", [
+    "cloudformation", "describe-stacks", "--stack-name", stackName, "--region", region,
+    "--query", "Stacks[0].Tags[?Key==`factory:tested-template`].Value | [0]", "--output", "text",
+  ]);
+  if (tested !== "full") {
+    console.log(`Note: the deployed stack is short of its tested template (${tested}). J-700 stays unproven until it is deployed again without --skip-reserved-concurrency.`);
+  }
   console.log("Still to check by hand: a request to the console URL with no session gets 401, and front's log shows reason no_session.");
 }
