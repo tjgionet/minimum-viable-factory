@@ -133,6 +133,15 @@ test("a saved Logs Insights query shows each failure's error code, role, model a
   }
 });
 
+test("on a refused role assumption the query still shows the role and the subject GitHub sent", () => {
+  // Seen in the deliberate failure of 2026-12-18: a refused AssumeRoleWithWebIdentity has no requestParameters.
+  // CloudTrail puts the role in resources[0].ARN and the token's subject in userIdentity.userName.
+  const q = JSON.stringify(ofType("AWS::Logs::QueryDefinition")[0]![1].Properties.QueryString);
+  for (const field of ["resources.0.ARN", "userIdentity.userName"]) {
+    assert.ok(q.includes(field), `query shows ${field}`);
+  }
+});
+
 test("the template is deterministic and plain JSON", () => {
   assert.equal(JSON.stringify(factoryAgentAccess(CONFIG)), JSON.stringify(template));
   assert.deepEqual(JSON.parse(JSON.stringify(template)), template);
