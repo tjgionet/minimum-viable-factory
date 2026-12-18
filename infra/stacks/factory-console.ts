@@ -199,7 +199,8 @@ export function factoryConsole(c: ConsoleConfig): Template {
   // requests from the URL's own origin, where the page is served.
   r.FrontUrl = {
     Type: "AWS::Lambda::Url",
-    Properties: { AuthType: "NONE", TargetFunctionArn: arn("FrontFunction") },
+    // Replies stream to the browser as the model writes them (J-702).
+    Properties: { AuthType: "NONE", TargetFunctionArn: arn("FrontFunction"), InvokeMode: "RESPONSE_STREAM" },
   };
   r.FrontUrlPermission = {
     Type: "AWS::Lambda::Permission",
