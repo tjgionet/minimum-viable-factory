@@ -134,7 +134,7 @@ These steps describe the console from J-700 onward. The scripts and stack named 
 npm run infra:deploy -- FactoryConsole --apply
 ```
 
-**AUTOMATIC:** it creates the three functions, the drafts table, and three secrets in AWS Secrets Manager. AWS generates the session signing key itself, so no person ever sees it.
+**AUTOMATIC:** it creates the two functions (`front`, the console's one public address, and `pusher`, which opens pull requests and has no address), the drafts table, and three secrets in AWS Secrets Manager. AWS generates the session signing key itself, so no person ever sees it.
 
 **4.2 SCRIPT, then YOU: create the GitHub App**
 
@@ -142,7 +142,7 @@ npm run infra:deploy -- FactoryConsole --apply
 npm run setup:github-app -- --apply
 ```
 
-It opens your browser on a pre-filled GitHub App, installable only on your account. The app has two permissions, read and write on contents and on pull requests; its webhook is off and its sign-in callback points at the console. **YOU:** click **Create GitHub App**.
+It opens your browser on a pre-filled GitHub App, installable only on your account. The app has two permissions, read and write on contents and on pull requests (GitHub adds read-only metadata); it has no actions or workflows permission, so nothing in the console can start a run. Its webhook is off and its sign-in callback points at the console. **YOU:** click **Create GitHub App**.
 
 **AUTOMATIC:** the script receives the app's private key and client secret, and writes them straight into AWS Secrets Manager. They never touch your disk or screen. It then gives the console the app's client ID.
 
@@ -166,12 +166,12 @@ npm run infra:verify -- FactoryConsole --apply
 | Agents' AWS access | Issued per job by AWS through GitHub OIDC, expires within the hour | Agent jobs on `main` in `factory-agents` | Never stored |
 | Agents' role ARN, region, model IDs | GitHub repository variables | Anyone who can see the repository | No |
 | GitHub App client ID, your GitHub user ID | Console stack parameters | — | No |
-| GitHub App private key | AWS Secrets Manager `mvf/github-app-private-key` | Only the `pusher` function | Yes |
-| GitHub App client secret | AWS Secrets Manager `mvf/github-app-client-secret` | Only the `session` function | Yes |
-| Session signing key | AWS Secrets Manager `mvf/session-signing-key` | Only the `session` function | Yes; no person ever sees it |
-| Bedrock access for the console | The `chat` function's IAM role | Only `chat` | Never stored |
+| GitHub App private key | AWS Secrets Manager `factory-console/github-app-private-key` | Only the `pusher` function | Yes |
+| GitHub App client secret | AWS Secrets Manager `factory-console/github-app-client-secret` | Only the `front` function, to complete sign-in | Yes |
+| Session signing key | AWS Secrets Manager `factory-console/session-signing-key` | The `front` and `pusher` functions, to check sessions | Yes; no person ever sees it |
+| Bedrock access for the console | The `front` function's IAM role | Only `front` | Never stored |
 
-Nothing secret is in GitHub. Everything secret is in AWS, and each secret is readable by one function.
+Nothing secret is in GitHub. Everything secret is in AWS. Each GitHub App secret is readable by one function; the signing key is read by both, because both check sessions.
 
 ---
 
@@ -180,7 +180,7 @@ Nothing secret is in GitHub. Everything secret is in AWS, and each secret is rea
 | To | Run or do |
 |---|---|
 | Replace the GitHub App's private key and client secret | `npm run setup:github-app -- --rotate --apply`, then delete the old key on the app's page |
-| Sign everyone out of the console | `aws secretsmanager rotate-secret --secret-id mvf/session-signing-key` |
+| Sign everyone out of the console | `aws secretsmanager rotate-secret --secret-id factory-console/session-signing-key` |
 | Cut the console off from GitHub at once | Uninstall the GitHub App from the repository |
 | Cut the agents off from Bedrock at once | Delete the `factory-agents` environment, or `npm run infra:destroy -- FactoryAgentAccess --apply` |
 
