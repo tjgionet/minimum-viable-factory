@@ -64,6 +64,8 @@ const refuse = (log: Log, fn: Fn, reason: Reason) => log(JSON.stringify({ fn, ou
 export interface GitHubApi {
   exchangeCode(code: string): Promise<string>;
   getUser(accessToken: string): Promise<{ id: number; login: string }>;
+  /** Revokes a user token. Sign-in needs the token only to learn who signed in, so front keeps none (J-704). */
+  revokeToken?(accessToken: string): Promise<void>;
 }
 
 export function startSignIn(key: string, now: Date): { state: string; cookie: string } {
@@ -90,6 +92,17 @@ function stateValid(key: string, state: unknown, cookie: unknown, now: Date): bo
   }
 }
 
+// The user token is needed only to learn who signed in; it is revoked at once, so front holds no GitHub user token.
+// A failed revocation does not change the sign-in's result; it is logged with no token in the line.
+async function revoke(github: GitHubApi, accessToken: string | undefined, log: Log): Promise<void> {
+  if (accessToken === undefined || github.revokeToken === undefined) return;
+  try {
+    await github.revokeToken(accessToken);
+  } catch {
+    log(JSON.stringify({ fn: "front", outcome: "warning", reason: "revoke_failed" }));
+  }
+}
+
 export async function completeSignIn(o: {
   code: string; state?: string; stateCookie?: string; states: { consume(state: string): Promise<boolean> };
   ownerId: number; signingKey: string; now: Date; github: GitHubApi; log: Log;
@@ -100,12 +113,16 @@ export async function completeSignIn(o: {
     return { ok: false, reason: REASONS.badState };
   }
   let user: { id: number; login: string };
+  let accessToken: string | undefined;
   try {
-    user = await o.github.getUser(await o.github.exchangeCode(o.code));
+    accessToken = await o.github.exchangeCode(o.code);
+    user = await o.github.getUser(accessToken);
   } catch {
+    await revoke(o.github, accessToken, o.log);
     refuse(o.log, "front", REASONS.signInFailed);
     return { ok: false, reason: REASONS.signInFailed };
   }
+  await revoke(o.github, accessToken, o.log);
   if (typeof user.id !== "number" || user.id !== o.ownerId) {
     refuse(o.log, "front", REASONS.notOwner);
     return { ok: false, reason: REASONS.notOwner };
