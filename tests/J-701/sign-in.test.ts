@@ -13,7 +13,13 @@
 //   issueSession(key, userId, now) -> token            signs { sub, iat, exp } with HMAC-SHA256
 //   verifySession(key, token, now) -> { ok: true, userId } | { ok: false, reason }
 //   sessionCookie(token) -> Set-Cookie header value
-//   completeSignIn({ code, ownerId, signingKey, now, github, log }) -> Promise<{ ok: true, token, cookie } | { ok: false, reason }>
+//   STATE_COOKIE_NAME, STATE_TTL_SECONDS
+//   startSignIn(key, now) -> { state, cookie }          the OAuth state for GitHub's redirect, and the cookie that binds it
+//                                                        to this browser (RFC 6749 section 10.12)
+//   completeSignIn({ code, state, stateCookie, states, ownerId, signingKey, now, github, log })
+//     -> Promise<{ ok: true, token, cookie } | { ok: false, reason }>
+//     state is the redirect's state parameter, stateCookie the state cookie's value, and states.consume(state)
+//     resolves true the first time a state is used and false after, so each state works once.
 //   guard(fn, event, { signingKey, ownerId, now, log }) -> { ok: true, userId } | { ok: false, response }
 // guard reads front's session from a function URL event's cookies, and pusher's from the event's `session` field,
 // which front's approval handler passes on.
@@ -29,6 +35,9 @@ import {
   sessionCookie,
   completeSignIn,
   guard,
+  startSignIn,
+  STATE_COOKIE_NAME,
+  STATE_TTL_SECONDS,
 } from "../../src/console/session.ts";
 
 const KEY = "k".repeat(16) + "0123456789abcdefghijklmnopqrstuv"; // 48 characters, like the generated signing key
@@ -93,12 +102,34 @@ const EVENTS = { front: frontEvent, pusher: pusherEvent } as const;
 const b64url = (s: string) => Buffer.from(s).toString("base64url");
 const fromB64url = (s: string) => Buffer.from(s, "base64url").toString("utf8");
 
+// A fixture of the store that makes each state usable once.
+function stateStore() {
+  const used = new Set<string>();
+  return {
+    used,
+    async consume(state: string): Promise<boolean> {
+      if (used.has(state)) return false;
+      used.add(state);
+      return true;
+    },
+  };
+}
+
+const cookieValue = (setCookie: string) => setCookie.split(";")[0]!.slice(setCookie.indexOf("=") + 1);
+
+// A sign-in this browser started: the state GitHub hands back equals the one in its state cookie.
+function startedHere(now = T0) {
+  const { state, cookie } = startSignIn(KEY, now);
+  return { state, stateCookie: cookieValue(cookie), states: stateStore() };
+}
+
 test("the reason codes are defined in code, one per kind of refusal", () => {
   assert.equal(REASONS.noSession, "no_session");
   assert.equal(REASONS.expiredSession, "expired_session");
   assert.equal(REASONS.badSignature, "bad_signature");
   assert.equal(REASONS.notOwner, "not_owner");
   assert.equal(REASONS.signInFailed, "sign_in_failed");
+  assert.equal(REASONS.badState, "bad_state");
   assert.equal(new Set(Object.values(REASONS)).size, Object.values(REASONS).length, "codes are distinct");
 });
 
@@ -173,7 +204,7 @@ test("the session cookie cannot be read by scripts, travels only over HTTPS, and
 test("the owner signing in through the GitHub App gets a session for their numeric ID", async () => {
   const github = fakeGitHub({ id: OWNER_ID, login: OWNER_LOGIN });
   const { lines, log } = capture();
-  const result = await completeSignIn({ code: CODE, ownerId: OWNER_ID, signingKey: KEY, now: T0, github, log });
+  const result = await completeSignIn({ ...startedHere(), code: CODE, ownerId: OWNER_ID, signingKey: KEY, now: T0, github, log });
   assert.equal(result.ok, true);
   if (!result.ok) return;
   assert.deepEqual(verifySession(KEY, result.token, later(1)), { ok: true, userId: OWNER_ID });
@@ -186,7 +217,7 @@ test("the owner signing in through the GitHub App gets a session for their numer
 test("another GitHub user signing in gets no session", async () => {
   const { lines, log } = capture();
   const result = await completeSignIn({
-    code: CODE, ownerId: OWNER_ID, signingKey: KEY, now: T0, github: fakeGitHub({ id: 583231, login: "octocat" }), log,
+    ...startedHere(), code: CODE, ownerId: OWNER_ID, signingKey: KEY, now: T0, github: fakeGitHub({ id: 583231, login: "octocat" }), log,
   });
   assert.deepEqual(result, { ok: false, reason: "not_owner" });
   oneRefusal(lines, "front", "not_owner");
@@ -197,7 +228,7 @@ test("a user who has the owner's login but another numeric ID gets no session", 
   // A renamed or recycled login must not get in: only the numeric ID counts.
   const { lines, log } = capture();
   const result = await completeSignIn({
-    code: CODE, ownerId: OWNER_ID, signingKey: KEY, now: T0, github: fakeGitHub({ id: OWNER_ID + 1, login: OWNER_LOGIN }), log,
+    ...startedHere(), code: CODE, ownerId: OWNER_ID, signingKey: KEY, now: T0, github: fakeGitHub({ id: OWNER_ID + 1, login: OWNER_LOGIN }), log,
   });
   assert.deepEqual(result, { ok: false, reason: "not_owner" });
   oneRefusal(lines, "front", "not_owner");
@@ -206,7 +237,7 @@ test("a user who has the owner's login but another numeric ID gets no session", 
 test("an ID that only looks like the owner's, as a string, gets no session", async () => {
   const { log } = capture();
   const result = await completeSignIn({
-    code: CODE, ownerId: OWNER_ID, signingKey: KEY, now: T0, github: fakeGitHub({ id: String(OWNER_ID) as unknown as number, login: OWNER_LOGIN }), log,
+    ...startedHere(), code: CODE, ownerId: OWNER_ID, signingKey: KEY, now: T0, github: fakeGitHub({ id: String(OWNER_ID) as unknown as number, login: OWNER_LOGIN }), log,
   });
   assert.deepEqual(result, { ok: false, reason: "not_owner" });
 });
@@ -214,11 +245,98 @@ test("an ID that only looks like the owner's, as a string, gets no session", asy
 test("a sign-in that GitHub refuses gets no session, and the line carries no code or token", async () => {
   const { lines, log } = capture();
   const result = await completeSignIn({
-    code: CODE, ownerId: OWNER_ID, signingKey: KEY, now: T0, github: fakeGitHub(new Error(`bad_verification_code ${CODE}`)), log,
+    ...startedHere(), code: CODE, ownerId: OWNER_ID, signingKey: KEY, now: T0, github: fakeGitHub(new Error(`bad_verification_code ${CODE}`)), log,
   });
   assert.deepEqual(result, { ok: false, reason: "sign_in_failed" });
   oneRefusal(lines, "front", "sign_in_failed");
   noSecretsIn(lines[0]!);
+});
+
+// The OAuth state ties GitHub's redirect to the browser that started the sign-in, so nobody can make the owner's
+// browser finish a sign-in someone else started (login CSRF, RFC 6749 section 10.12).
+async function refusedForState(args: Record<string, unknown>, ...secrets: string[]) {
+  const github = fakeGitHub({ id: OWNER_ID, login: OWNER_LOGIN });
+  const { lines, log } = capture();
+  const result = await completeSignIn({ code: CODE, ownerId: OWNER_ID, signingKey: KEY, now: T0, github, log, ...args } as any);
+  assert.deepEqual(result, { ok: false, reason: "bad_state" });
+  assert.deepEqual(github.calls, [], "GitHub is not called: the code is never exchanged");
+  oneRefusal(lines, "front", "bad_state");
+  noSecretsIn(lines[0]!, ...secrets);
+}
+
+test("the state cookie cannot be read by scripts, travels only over HTTPS, and lasts minutes", () => {
+  const { state, cookie } = startSignIn(KEY, T0);
+  const [first, ...attrs] = cookie.split(";").map((s) => s.trim());
+  assert.equal(first, `${STATE_COOKIE_NAME}=${state}`);
+  assert.notEqual(STATE_COOKIE_NAME, COOKIE_NAME);
+  const lower = attrs.map((a) => a.toLowerCase());
+  assert.ok(lower.includes("httponly"));
+  assert.ok(lower.includes("secure"));
+  // GitHub's redirect back is a top-level navigation from another site: Lax sends the cookie on it, Strict would not.
+  assert.ok(lower.includes("samesite=lax"));
+  assert.ok(lower.includes("path=/"));
+  assert.ok(STATE_TTL_SECONDS > 0 && STATE_TTL_SECONDS <= 600, "a sign-in must finish within ten minutes");
+  assert.ok(lower.includes(`max-age=${STATE_TTL_SECONDS}`));
+  assert.ok(!lower.some((a) => a.startsWith("domain=")));
+});
+
+test("each sign-in gets a new, unguessable state", () => {
+  const states = new Set(Array.from({ length: 20 }, () => startSignIn(KEY, T0).state));
+  assert.equal(states.size, 20);
+  for (const st of states) assert.ok(st.length >= 32, "at least 32 characters");
+});
+
+test("a sign-in with no state, or no state cookie, is refused before GitHub is called", async () => {
+  const here = startedHere();
+  await refusedForState({ ...here, state: undefined });
+  await refusedForState({ ...here, state: "" });
+  await refusedForState({ ...startedHere(), stateCookie: undefined });
+});
+
+test("a state that does not match this browser's state cookie is refused (someone else's sign-in)", async () => {
+  // The attacker starts a sign-in, so their state is genuine, but the owner's browser holds its own cookie.
+  const attacker = startSignIn(KEY, T0);
+  const owner = startedHere();
+  await refusedForState({ ...owner, state: attacker.state }, attacker.state, owner.state);
+  // A parameter of another length is refused, not thrown on.
+  await refusedForState({ ...startedHere(), state: `${owner.state}x` }, owner.state);
+  await refusedForState({ ...startedHere(), state: owner.state.slice(0, 10) }, owner.state);
+});
+
+test("a state the stack did not sign is refused, even when cookie and parameter agree", async () => {
+  const forged = startSignIn(OTHER_KEY, T0);
+  await refusedForState({ state: forged.state, stateCookie: cookieValue(forged.cookie), states: stateStore() }, forged.state);
+  const [head] = startSignIn(KEY, T0).state.split(".");
+  const madeUp = `${head}.${b64url("not a signature")}`;
+  await refusedForState({ state: madeUp, stateCookie: madeUp, states: stateStore() }, madeUp);
+});
+
+test("an expired state is refused", async () => {
+  const old = startedHere(later(-(STATE_TTL_SECONDS + 1)));
+  await refusedForState(old, old.state);
+});
+
+test("a state works once: the same redirect replayed is refused", async () => {
+  const here = startedHere();
+  const first = await completeSignIn({
+    ...here, code: CODE, ownerId: OWNER_ID, signingKey: KEY, now: T0, github: fakeGitHub({ id: OWNER_ID, login: OWNER_LOGIN }), log: () => {},
+  });
+  assert.equal(first.ok, true);
+  await refusedForState(here, here.state);
+});
+
+test("the state is checked and used up before the code is exchanged", async () => {
+  const order: string[] = [];
+  const here = startedHere();
+  const github = fakeGitHub({ id: OWNER_ID, login: OWNER_LOGIN });
+  const states = { async consume(st: string) { order.push("consume"); return here.states.consume(st); } };
+  const wrapped = {
+    async exchangeCode(c: string) { order.push("exchange"); return github.exchangeCode(c); },
+    getUser: github.getUser,
+  };
+  const result = await completeSignIn({ ...here, states, code: CODE, ownerId: OWNER_ID, signingKey: KEY, now: T0, github: wrapped, log: () => {} });
+  assert.equal(result.ok, true);
+  assert.deepEqual(order, ["consume", "exchange"]);
 });
 
 for (const fn of ["front", "pusher"] as const) {
