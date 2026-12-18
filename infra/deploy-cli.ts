@@ -1,5 +1,5 @@
 // npm run infra:deploy -- FactoryAgentAccess --email you@example.com --monthly-budget-usd 50 --model-id <arn> [--region us-east-1] [--apply]
-// npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--region us-east-1] [--apply]
+// npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency] [--region us-east-1] [--apply]
 // (ADR-0019, ADR-0021, SETUP.md 3.2). Generates the template and deploys it with the AWS CLI.
 // FactoryAgentAccess reads its subject from infra/out/subject.json.
 // Dry run unless --apply is given. Uses the owner's own AWS sign-in; no secret is read or printed.
@@ -13,7 +13,7 @@ const flags = parseFlags(process.argv.slice(2));
 const stackName = flags.positional[0];
 const USAGE = [
   "usage: npm run infra:deploy -- FactoryAgentAccess --email <address> --monthly-budget-usd <n> --model-id <arn> [--region <r>] [--apply]",
-  "       npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--region <r>] [--apply]",
+  "       npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency] [--region <r>] [--apply]",
 ].join("\n");
 if (stackName !== "FactoryAgentAccess" && stackName !== "FactoryConsole") throw new Error(USAGE);
 
@@ -33,6 +33,9 @@ if (profiles.length > 0 && foundation.length === 0) {
 
 const accountId = run("aws", ["sts", "get-caller-identity", "--query", "Account", "--output", "text"]);
 let template: Template;
+// FactoryConsole is tagged with whether it is the template J-700's tests check (full) or short of it, and why.
+const TESTED_TAG = "factory:tested-template";
+const stackTags: string[] = [];
 
 if (stackName === "FactoryAgentAccess") {
   const email = flags.one("email");
@@ -50,9 +53,22 @@ if (stackName === "FactoryAgentAccess") {
   const concurrency = Number(flags.one("front-reserved-concurrency"));
   template = factoryConsole({ region, accountId, modelIds, frontReservedConcurrency: concurrency });
   // Lambda keeps at least 10 concurrent executions unreserved, so reserving any needs an account limit above 10.
+  // A new account starts at 10. --skip-reserved-concurrency deploys without the reservation until the quota rises:
+  // the account limit then caps front instead. The stack is tagged as short of its tested template, and
+  // infra:verify says so, because J-700's tests require the reservation.
   const unreserved = Number(run("aws", ["lambda", "get-account-settings", "--region", region, "--query", "AccountLimit.UnreservedConcurrentExecutions", "--output", "text"]));
-  if (unreserved - concurrency < 10) {
-    console.log(`Warning: this account has ${unreserved} unreserved Lambda concurrent executions. Reserving ${concurrency} for front would leave fewer than 10, which Lambda refuses. Ask for a higher "Concurrent executions" quota (Service Quotas, AWS Lambda) first.`);
+  if (flags.has("skip-reserved-concurrency")) {
+    delete template.Resources["FrontFunction"]!.Properties["ReservedConcurrentExecutions"];
+    stackTags.push(`${TESTED_TAG}=short:reserved-concurrency`);
+    console.log("Warning: deploying without front's reserved concurrency (--skip-reserved-concurrency). This is not the template J-700's tests check, so J-700 stays unproven until you deploy again without the flag.");
+    console.log(`Until then the account's limit of ${unreserved} unreserved concurrent executions caps front.`);
+  } else {
+    stackTags.push(`${TESTED_TAG}=full`);
+    if (unreserved - concurrency < 10) {
+      const msg = `This account has ${unreserved} unreserved Lambda concurrent executions. Reserving ${concurrency} for front would leave fewer than 10, which Lambda refuses. Ask for a higher "Concurrent executions" quota (Service Quotas, AWS Lambda), or deploy with --skip-reserved-concurrency until it rises.`;
+      if (apply) throw new Error(msg);
+      console.log(`Warning: ${msg}`);
+    }
   }
 }
 
@@ -67,6 +83,7 @@ const args = [
   "--capabilities", "CAPABILITY_NAMED_IAM",
   "--region", region,
   "--no-fail-on-empty-changeset",
+  ...(stackTags.length > 0 ? ["--tags", ...stackTags] : []),
 ];
 console.log(`Account ${accountId}, region ${region}, ${Object.keys(template.Resources).length} resources in ${stackName}.`);
 console.log(`Template written to infra/out/${stackName}.template.json.`);
