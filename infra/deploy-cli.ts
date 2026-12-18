@@ -1,5 +1,7 @@
 // npm run infra:deploy -- FactoryAgentAccess --email you@example.com --monthly-budget-usd 50 --model-id <arn> [--region us-east-1] [--apply]
-// npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency] [--region us-east-1] [--apply]
+// npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency]
+//   [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn>] [--region us-east-1] [--apply]
+// Without the four front flags, front refuses every request (as J-700 deployed it); with them, it runs the console.
 // (ADR-0019, ADR-0021, SETUP.md 3.2). Generates the template and deploys it with the AWS CLI.
 // FactoryAgentAccess reads its subject from infra/out/subject.json.
 // Dry run unless --apply is given. Uses the owner's own AWS sign-in; no secret is read or printed.
@@ -13,7 +15,8 @@ const flags = parseFlags(process.argv.slice(2));
 const stackName = flags.positional[0];
 const USAGE = [
   "usage: npm run infra:deploy -- FactoryAgentAccess --email <address> --monthly-budget-usd <n> --model-id <arn> [--region <r>] [--apply]",
-  "       npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency] [--region <r>] [--apply]",
+  "       npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency]",
+  "         [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn>] [--region <r>] [--apply]",
 ].join("\n");
 if (stackName !== "FactoryAgentAccess" && stackName !== "FactoryConsole") throw new Error(USAGE);
 
@@ -51,7 +54,24 @@ if (stackName === "FactoryAgentAccess") {
   template = factoryAgentAccess({ region, accountId, alertEmail: email, monthlyBudgetUsd: budget, subject, modelIds });
 } else {
   const concurrency = Number(flags.one("front-reserved-concurrency"));
-  template = factoryConsole({ region, accountId, modelIds, frontReservedConcurrency: concurrency });
+  // front runs the console only when all four of its flags are given; the stack checks their values.
+  const FRONT_FLAGS = ["owner-id", "github-client-id", "repository", "chat-model-id"] as const;
+  const given = FRONT_FLAGS.filter((f) => flags.one(f) !== undefined);
+  if (given.length !== 0 && given.length !== FRONT_FLAGS.length) {
+    throw new Error(`give all of --${FRONT_FLAGS.join(", --")} or none; missing --${FRONT_FLAGS.filter((f) => !given.includes(f)).join(", --")}`);
+  }
+  template = factoryConsole({
+    region, accountId, modelIds, frontReservedConcurrency: concurrency,
+    ...(given.length === 0 ? {} : {
+      front: {
+        ownerId: Number(flags.one("owner-id")),
+        clientId: flags.one("github-client-id")!,
+        repository: flags.one("repository")!,
+        chatModelId: flags.one("chat-model-id")!,
+      },
+    }),
+  });
+  if (given.length === 0) console.log("front will refuse every request: the four front flags were not given.");
   // Lambda keeps at least 10 concurrent executions unreserved, so reserving any needs an account limit above 10.
   // A new account starts at 10. --skip-reserved-concurrency deploys without the reservation until the quota rises:
   // the account limit then caps front instead. The stack is tagged as short of its tested template, and
@@ -74,7 +94,13 @@ if (stackName === "FactoryAgentAccess") {
 
 mkdirSync(OUT_DIR, { recursive: true });
 const templateFile = new URL(`${stackName}.template.json`, OUT_DIR);
-writeFileSync(templateFile, JSON.stringify(template, null, 2) + "\n");
+const templateText = JSON.stringify(template, null, 2) + "\n";
+// The CLI sends a template inline only up to 51,200 bytes; a larger one needs an S3 bucket, which this stack has not got.
+const INLINE_TEMPLATE_LIMIT = 51_200;
+if (Buffer.byteLength(templateText) > INLINE_TEMPLATE_LIMIT) {
+  throw new Error(`${stackName}'s template is ${Buffer.byteLength(templateText)} bytes, over CloudFormation's inline limit of ${INLINE_TEMPLATE_LIMIT}. Deploying it needs an S3 bucket for the template.`);
+}
+writeFileSync(templateFile, templateText);
 
 const args = [
   "cloudformation", "deploy",

@@ -1,0 +1,174 @@
+// front: the console's one public address (PRD-007, ADR-0021). It serves the page, the GitHub sign-in and the
+// chat. Everything but sign-in needs the owner's session (J-701); the chat streams (J-702); the Run button is a
+// link to GitHub's Run page (J-704). Every outside service is passed in, so this file makes no call of its own.
+// Tests: tests/J-702/front.test.ts.
+import { randomBytes } from "node:crypto";
+import { STATE_COOKIE_NAME, completeSignIn, guard, startSignIn, type GitHubApi } from "./session.ts";
+import { chat, type DraftStore, type Model } from "./chat.ts";
+import { runButton } from "./run-link.ts";
+
+/** The largest chat request body front accepts. */
+export const MAX_MESSAGE_BYTES = 16 * 1024;
+
+type Log = (line: string) => void;
+export interface Writer { write(chunk: string): void | Promise<void>; end(): void | Promise<void> }
+export interface Head { statusCode: number; headers: Record<string, string>; cookies?: string[] }
+export type Open = (head: Head) => Writer;
+
+export interface FrontDeps {
+  config: { ownerId: number; clientId: string; repository: string; modelId: string };
+  secrets(): Promise<{ signingKey: string; clientSecret: string }>;
+  drafts: DraftStore;
+  states: { consume(state: string): Promise<boolean> };
+  model: Model;
+  github(clientSecret: string): GitHubApi;
+  now(): Date;
+  newId(): string;
+  log: Log;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const NO_STORE = { "cache-control": "no-store" };
+
+async function send(open: Open, statusCode: number, body: string, headers: Record<string, string> = {}, cookies?: string[]) {
+  const head: Head = { statusCode, headers: { "content-type": "text/plain; charset=utf-8", ...NO_STORE, ...headers } };
+  if (cookies !== undefined) head.cookies = cookies;
+  const w = open(head);
+  if (body !== "") await w.write(body);
+  await w.end();
+}
+
+const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function signInPage(): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Factory console</title></head>` +
+    `<body><h1>Factory console</h1><p><a href="/signin">Sign in with GitHub</a></p></body></html>`;
+}
+
+// The page: the Run button and the chat. Its one script streams the reply from POST /chat into the page.
+function consolePage(repository: string, nonce: string): string {
+  const script = `
+const form = document.getElementById("chat"), log = document.getElementById("log"), box = document.getElementById("text");
+let draftId = null;
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = box.value.trim(); if (!text) return;
+  box.value = ""; form.querySelector("button").disabled = true;
+  const you = document.createElement("p"); you.className = "you"; you.textContent = text; log.append(you);
+  const them = document.createElement("p"); them.className = "agent"; log.append(them);
+  try {
+    const res = await fetch("/chat", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(draftId ? { draftId, text } : { text }) });
+    if (res.headers.get("x-draft-id")) draftId = res.headers.get("x-draft-id");
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    for (;;) { const { done, value } = await reader.read(); if (done) break; them.textContent += dec.decode(value, { stream: true }); }
+    if (!res.ok && !them.textContent) them.textContent = "Refused (" + res.status + ").";
+  } catch { them.textContent += " [connection lost]"; }
+  form.querySelector("button").disabled = false;
+});`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Factory console</title>` +
+    `<meta name="viewport" content="width=device-width, initial-scale=1"></head><body>` +
+    `<h1>Factory console</h1><p>${runButton(repository)}</p>` +
+    `<section id="log" aria-live="polite"></section>` +
+    `<form id="chat"><textarea id="text" rows="4" cols="60" aria-label="Message to the product owner"></textarea>` +
+    `<button type="submit">Send</button></form>` +
+    `<script nonce="${escape(nonce)}">${script}</script></body></html>`;
+}
+
+function body(event: any): string {
+  const raw = typeof event?.body === "string" ? event.body : "";
+  return event?.isBase64Encoded ? Buffer.from(raw, "base64").toString("utf8") : raw;
+}
+
+function cookie(event: any, name: string): string | undefined {
+  for (const c of Array.isArray(event?.cookies) ? event.cookies : []) {
+    const i = String(c).indexOf("=");
+    if (i > 0 && String(c).slice(0, i).trim() === name) return String(c).slice(i + 1).trim();
+  }
+  return undefined;
+}
+
+function header(event: any, name: string): string {
+  for (const [k, v] of Object.entries(event?.headers ?? {})) if (k.toLowerCase() === name) return String(v);
+  return "";
+}
+
+/** front's handler: one call of open, then the body, then end. */
+export function frontApp(d: FrontDeps) {
+  return async function handle(event: any, open: Open): Promise<void> {
+    const method = String(event?.requestContext?.http?.method ?? "").toUpperCase();
+    const path = String(event?.rawPath ?? "");
+    const { signingKey, clientSecret } = await d.secrets();
+    const now = d.now();
+
+    if (path === "/signin" && method === "GET") {
+      const { state, cookie: stateCookie } = startSignIn(signingKey, now);
+      const to = new URL("https://github.com/login/oauth/authorize");
+      to.search = new URLSearchParams({ client_id: d.config.clientId, state }).toString();
+      return send(open, 302, "", { location: to.toString() }, [stateCookie]);
+    }
+
+    if (path === "/callback" && method === "GET") {
+      const q = event?.queryStringParameters ?? Object.fromEntries(new URLSearchParams(String(event?.rawQueryString ?? "")));
+      const o: Parameters<typeof completeSignIn>[0] = {
+        code: typeof q.code === "string" ? q.code : "",
+        states: d.states, ownerId: d.config.ownerId, signingKey, now, github: d.github(clientSecret), log: d.log,
+      };
+      if (typeof q.state === "string") o.state = q.state;
+      const sc = cookie(event, STATE_COOKIE_NAME);
+      if (sc !== undefined) o.stateCookie = sc;
+      const r = await completeSignIn(o);
+      const clear = `${STATE_COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
+      if (!r.ok) return send(open, 401, "Sign-in refused.", {}, [clear]);
+      return send(open, 302, "", { location: "/" }, [r.cookie, clear]);
+    }
+
+    const g = guard("front", event, { signingKey, ownerId: d.config.ownerId, now, log: d.log });
+    if (!g.ok) return send(open, 401, signInPage(), { "content-type": "text/html; charset=utf-8" });
+
+    if (path === "/") {
+      if (method !== "GET") return send(open, 405, "Method not allowed.", { allow: "GET" });
+      const nonce = randomBytes(18).toString("base64");
+      return send(open, 200, consolePage(d.config.repository, nonce), {
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy":
+          `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; style-src 'self'; ` +
+          `form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+      });
+    }
+
+    if (path === "/chat") {
+      if (method !== "POST") return send(open, 405, "Method not allowed.", { allow: "POST" });
+      // A JSON body cannot come from a cross-site form, and the session cookie is SameSite=Strict besides.
+      if (!/^application\/json\s*(;|$)/i.test(header(event, "content-type"))) return send(open, 415, "Send JSON.");
+      const raw = body(event);
+      if (Buffer.byteLength(raw) > MAX_MESSAGE_BYTES) return send(open, 413, "Message too long.");
+      let req: unknown;
+      try { req = JSON.parse(raw); } catch { return send(open, 400, "Bad request."); }
+      if (typeof req !== "object" || req === null || Array.isArray(req)) return send(open, 400, "Bad request.");
+      const { text, draftId } = req as Record<string, unknown>;
+      if (typeof text !== "string" || text.trim() === "") return send(open, 400, "Bad request.");
+      if (draftId !== undefined && (typeof draftId !== "string" || !UUID.test(draftId))) return send(open, 400, "Bad request.");
+      if (draftId !== undefined && (await d.drafts.get(draftId)) === undefined) return send(open, 404, "No such draft.");
+
+      const id = draftId ?? d.newId();
+      const w = open({ statusCode: 200, headers: { "content-type": "text/plain; charset=utf-8", ...NO_STORE, "x-draft-id": id } });
+      try {
+        const args: Parameters<typeof chat>[0] = {
+          text, drafts: d.drafts, model: d.model, modelId: d.config.modelId, write: (c) => w.write(c), now, newId: () => id, log: d.log,
+        };
+        if (draftId !== undefined) args.draftId = draftId;
+        await chat(args);
+      } catch (e) {
+        // The status is already sent; say so in the reply, and log the error's name only.
+        d.log(JSON.stringify({ fn: "front", outcome: "error", reason: "chat_failed", error: e instanceof Error ? e.name : "unknown" }));
+        await w.write("\n[The reply stopped: the model call failed. Try again.]");
+      }
+      return w.end();
+    }
+
+    return send(open, 404, "Not found.");
+  };
+}
