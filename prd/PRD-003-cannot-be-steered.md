@@ -35,7 +35,7 @@ Kit: H1, H2, H3, H4. Quick Assessment: questions 5, 6 (stop-ship) and 7.
 - After the owner deploys it, the verify script passes (ADR-0015), and an agent job on `main` in the `factory-agents` environment gets a reply from the pinned model. The run is recorded as evidence.
 - Two deliberate failures, each recorded as evidence:
     - **Another branch is stopped by GitHub.** A run of the agent access check from a branch other than `main` is refused by the `factory-agents` environment before GitHub issues a token, so nothing reaches AWS.
-    - **Another identity is stopped by AWS.** A job whose GitHub token carries any other subject, such as a job in a scratch repository the owner controls, is refused by the role. The refusal triggers the auth-failure alarm, and the saved query shows the refused call's error code and role. CloudTrail does not record the subject of a refused call (ADR-0015), so the subject is checked against the one the preflight wrote (SETUP.md, If something fails, step 3).
+    - **Another identity is stopped by AWS.** A job whose GitHub token carries any other subject, such as a job in a scratch repository the owner controls, is refused by the role. The refusal triggers the auth-failure alarm, and the saved query shows the refused call's error code, role, and the subject GitHub sent, which differs from the one the preflight wrote (ADR-0015).
 
 ### J-305 Dependencies are verified before merge
 - The gate verifies every dependency request (ADR-0009) and pins it itself. A lockfile change in a worker patch is refused.

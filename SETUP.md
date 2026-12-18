@@ -190,5 +190,5 @@ Nothing secret is in GitHub. Everything secret is in AWS, and each secret is rea
 
 1. **Read the email.** An auth failure triggers the alarm (ADR-0015). The email links to a saved CloudWatch query that shows the reason.
 2. **Run the verify script for that stack.** It prints the failing resource and the cause, such as a mismatched GitHub identity, a model not yet allowed, or an unconfirmed email.
-3. **A GitHub job can't get into AWS:** a refused login does not record the identity GitHub sent. Compare the error in the saved query with the subject preflight expects, and if they differ, run 3.1 and 3.2 again.
+3. **A GitHub job can't get into AWS:** the saved query shows the refused login's subject (`userIdentity.userName`). Compare it with the subject preflight expects, and if they differ, run 3.1 and 3.2 again.
 4. **The console refuses you:** each refusal is logged with a reason code (`no_session`, `session_expired`, `not_owner`, `bad_origin`, ...). Open the function's log group in CloudWatch and search for the code.
