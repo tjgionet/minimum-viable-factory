@@ -1,4 +1,4 @@
-// npm run infra:verify -- FactoryAgentAccess [--region <r>]  (ADR-0015 rule 7, SETUP.md 3.4).
+// npm run infra:verify -- FactoryAgentAccess|FactoryConsole [--region <r>]  (ADR-0015 rule 7, SETUP.md 3.4).
 // Read-only. Checks the stack reached a complete state, and prints the failing resources and their reasons if not.
 // Not yet checked by this script: the two email subscriptions, the test call through the role, and the repository
 // variables SETUP.md 3.4 describes. Those are separate steps and are not reported as passed here.
@@ -6,7 +6,9 @@ import { parseFlags, run } from "./setup/cli.ts";
 
 const flags = parseFlags(process.argv.slice(2));
 const stackName = flags.positional[0];
-if (stackName !== "FactoryAgentAccess") throw new Error("usage: npm run infra:verify -- FactoryAgentAccess [--region <r>]");
+if (stackName !== "FactoryAgentAccess" && stackName !== "FactoryConsole") {
+  throw new Error("usage: npm run infra:verify -- FactoryAgentAccess|FactoryConsole [--region <r>]");
+}
 const region = flags.one("region") ?? process.env["AWS_REGION"] ?? process.env["AWS_DEFAULT_REGION"];
 if (!region) throw new Error("no region: pass --region or set AWS_REGION");
 
@@ -33,4 +35,8 @@ if (!complete) {
 }
 
 console.log("Stack checks passed.");
-console.log("Still to check by hand (SETUP.md 3.3-3.4): the two email subscriptions, and the test call through the role.");
+if (stackName === "FactoryAgentAccess") {
+  console.log("Still to check by hand (SETUP.md 3.3-3.4): the two email subscriptions, and the test call through the role.");
+} else {
+  console.log("Still to check by hand: a request to the console URL with no session gets 401, and front's log shows reason no_session.");
+}
