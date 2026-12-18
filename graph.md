@@ -57,7 +57,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-701 | Only the owner can sign in | J-700 | ADR-0015, ADR-0021 | open |
 | J-702 | The product owner conversation is live and can only draft | J-701, J-102 | ADR-0012, ADR-0021 | open |
 | J-703 | Approving an outcome opens a pull request; the gate merges it | J-702, J-101 | ADR-0014 | open |
-| J-704 | Run links to GitHub's own Run page | J-701 | ADR-0002, ADR-0014 | open |
+| J-704 | Run links to GitHub's own Run page | J-701 | ADR-0002, ADR-0014 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/50406380168/job/155521594352), [\#84](https://github.com/tjgionet/minimum-viable-factory/pull/84), [\#86](https://github.com/tjgionet/minimum-viable-factory/pull/86)) |
 | J-705 | The page shows the factory's status from its records | J-701, J-403, J-502 | ADR-0021 | open |
 | J-706 | The result is presented when an outcome is proven | J-705 | ADR-0021 | open |
 | J-707 | Console spend is capped and every call is traced | J-702 | ADR-0012, ADR-0021 | open |
