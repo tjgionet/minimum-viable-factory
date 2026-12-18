@@ -1,0 +1,143 @@
+// J-702: the product owner conversation (PRD-007, ADR-0021 points 3 and 5, ADR-0007).
+// Replies stream to the browser as Bedrock writes them. The model's one tool writes a draft to the drafts table;
+// nothing it is offered reaches pusher or GitHub. Each draft keeps the conversation that produced it.
+// Bedrock's ConverseStream request and event shapes are used as they are. Tests: tests/J-702/chat.test.ts.
+
+export interface Turn { role: "user" | "assistant"; text: string }
+export interface Draft { id: string; path?: string; content?: string; conversation: Turn[]; updatedAt: string }
+export interface DraftStore { get(id: string): Promise<Draft | undefined>; put(draft: Draft): Promise<void> }
+
+type ContentBlock = { text: string } | { toolUse: { toolUseId: string; name: string; input: unknown } } | {
+  toolResult: { toolUseId: string; content: { text: string }[]; status: "success" | "error" };
+};
+export interface Message { role: "user" | "assistant"; content: ContentBlock[] }
+export interface ModelInput {
+  modelId: string;
+  system: { text: string }[];
+  messages: Message[];
+  toolConfig: { tools: typeof CHAT_TOOLS };
+}
+export type StreamEvent = Record<string, any>;
+export type Model = (input: ModelInput) => AsyncIterable<StreamEvent>;
+type Log = (line: string) => void;
+
+/** The tools offered to the model: one, which writes the draft (ADR-0007 allowlist). */
+export const CHAT_TOOLS = [
+  {
+    toolSpec: {
+      name: "write_draft",
+      description:
+        "Save the outcome or PRD proposal you are drafting with the owner. Replaces this draft's current text. " +
+        "The owner reviews it as a diff before anything else happens.",
+      inputSchema: {
+        json: {
+          type: "object",
+          properties: {
+            path: { type: "string", description: "Where the file would go, such as outcomes/todo-app.md" },
+            content: { type: "string", description: "The whole file" },
+          },
+          required: ["path", "content"],
+        },
+      },
+    },
+  },
+] as const;
+
+/** The most model calls one owner message may cause, tool rounds included. */
+export const MAX_MODEL_CALLS = 4;
+
+const SYSTEM =
+  "You are the product owner agent of a software factory. You help the owner shape one outcome: who it is for, " +
+  "what changes for them, and how anyone could check it is done. Ask short questions. When the outcome is clear, " +
+  "save it with write_draft. You can only draft; the owner approves, and the factory's own code does the rest.";
+
+const refuse = (log: Log, reason: string, extra: Record<string, unknown> = {}) =>
+  log(JSON.stringify({ fn: "front", outcome: "refused", reason, ...extra }));
+
+function draftInput(input: unknown): { path: string; content: string } | undefined {
+  if (typeof input !== "object" || input === null) return undefined;
+  const { path, content } = input as Record<string, unknown>;
+  return typeof path === "string" && path !== "" && typeof content === "string" ? { path, content } : undefined;
+}
+
+/** One owner message: streams the reply through write, runs the draft tool, and saves the conversation. */
+export async function chat(o: {
+  draftId?: string; text: string; drafts: DraftStore; model: Model; modelId: string;
+  write: (chunk: string) => void | Promise<void>; now: Date; newId: () => string; log: Log;
+}): Promise<{ ok: true; draftId: string; reply: string } | { ok: false; reason: string }> {
+  let draft: Draft;
+  if (o.draftId === undefined) {
+    draft = { id: o.newId(), conversation: [], updatedAt: o.now.toISOString() };
+  } else {
+    const found = await o.drafts.get(o.draftId);
+    if (found === undefined) return { ok: false, reason: "no_draft" };
+    draft = found;
+  }
+
+  const messages: Message[] = draft.conversation.map((t) => ({ role: t.role, content: [{ text: t.text }] }));
+  messages.push({ role: "user", content: [{ text: o.text }] });
+  let reply = "";
+
+  for (let call = 0; call < MAX_MODEL_CALLS; call++) {
+    let said = "";
+    const tools = new Map<number, { toolUseId: string; name: string; json: string }>();
+    let stopReason = "";
+    for await (const e of o.model({ modelId: o.modelId, system: [{ text: SYSTEM }], messages, toolConfig: { tools: CHAT_TOOLS } })) {
+      const start = e.contentBlockStart?.start?.toolUse;
+      if (start) tools.set(e.contentBlockStart.contentBlockIndex, { toolUseId: start.toolUseId, name: start.name, json: "" });
+      const delta = e.contentBlockDelta?.delta;
+      if (typeof delta?.text === "string") {
+        said += delta.text;
+        await o.write(delta.text);
+      }
+      if (typeof delta?.toolUse?.input === "string") {
+        const t = tools.get(e.contentBlockDelta.contentBlockIndex);
+        if (t) t.json += delta.toolUse.input;
+      }
+      if (e.messageStop) stopReason = String(e.messageStop.stopReason ?? "");
+    }
+    reply += said;
+
+    const uses = [...tools.values()].map((t) => {
+      let input: unknown;
+      try { input = t.json === "" ? {} : JSON.parse(t.json); } catch { input = undefined; }
+      return { toolUseId: t.toolUseId, name: t.name, input };
+    });
+    const asked: ContentBlock[] = said === "" ? [] : [{ text: said }];
+    for (const u of uses) asked.push({ toolUse: u });
+    if (asked.length > 0) messages.push({ role: "assistant", content: asked });
+    if (uses.length === 0 || stopReason !== "tool_use") break;
+
+    const results: ContentBlock[] = [];
+    for (const u of uses) {
+      if (u.name !== "write_draft") {
+        refuse(o.log, "tool_not_allowed", { tool: u.name });
+        results.push({ toolResult: { toolUseId: u.toolUseId, content: [{ text: "Refused: you can only use write_draft." }], status: "error" } });
+        continue;
+      }
+      const d = draftInput(u.input);
+      if (d === undefined) {
+        results.push({ toolResult: { toolUseId: u.toolUseId, content: [{ text: "Refused: path and content must both be text." }], status: "error" } });
+        continue;
+      }
+      draft.path = d.path;
+      draft.content = d.content;
+      results.push({ toolResult: { toolUseId: u.toolUseId, content: [{ text: `Saved the draft as ${d.path}.` }], status: "success" } });
+    }
+    messages.push({ role: "user", content: results });
+  }
+
+  draft.conversation = [...draft.conversation, { role: "user", text: o.text }, { role: "assistant", text: reply }];
+  draft.updatedAt = o.now.toISOString();
+  await o.drafts.put(draft);
+  return { ok: true, draftId: draft.id, reply };
+}
+
+/** The model over the AWS SDK's ConverseStream, which the Lambda runtime provides: send is client.send of a command. */
+export function bedrockModel(send: (input: ModelInput) => Promise<{ stream?: AsyncIterable<StreamEvent> }>): Model {
+  return async function* (input) {
+    const out = await send(input);
+    if (out.stream === undefined) throw new Error("Bedrock returned no stream");
+    yield* out.stream;
+  };
+}
