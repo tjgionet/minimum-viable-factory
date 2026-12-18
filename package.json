@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "check:workflows": "node src/consistency/cli.ts .github/workflows",
     "infra:preflight": "node infra/setup/preflight-cli.ts",
+    "setup:github-app": "node infra/setup/github-app-cli.ts",
     "infra:deploy": "node infra/deploy-cli.ts",
     "infra:models": "node infra/models-cli.ts",
     "infra:verify": "node infra/verify-cli.ts",
