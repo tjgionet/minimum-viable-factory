@@ -151,7 +151,11 @@ export function jobWriter(o: GateAppOptions) {
     const odd = listed.find((f) => f.status !== "added" && f.status !== "modified");
     if (odd) return not(`it ${odd.status} ${odd.filename}; a job patch only adds or changes files`);
     const names = listed.map((f) => f.filename).sort();
-    const expected = patch.files.map((f) => f.path).sort();
+    // GitHub lists only the files a pull request changes, so a patch file sent exactly as main has it is not
+    // expected there. The check below still reads every patch file at the head commit.
+    const changed: string[] = [];
+    for (const f of patch.files) if ((await c.read(f.path, patch.baseSha))?.text !== f.content) changed.push(f.path);
+    const expected = changed.sort();
     if (JSON.stringify(names) !== JSON.stringify(expected)) return not(`it changes ${names.join(", ")}, not exactly ${expected.join(", ")}`);
     for (const f of patch.files) {
       const at = await c.read(f.path, head);
