@@ -37,7 +37,8 @@ const JOB_ID = /^J-[0-9]{1,6}$/;
 const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 const SHA = /^[0-9a-f]{40}$/;
 /** Test files the product's `npm test` runs. */
-export const TEST_FILE = /\.test\.ts$/;
+/** A job's test file: a unit test (*.test.ts) or a Playwright browser test (*.spec.ts, ADR-0024). */
+export const TEST_FILE = /[^/]\.(test|spec)\.ts$/;
 /** Paths an implementation never changes, whatever its anchors say. */
 const NEVER_IMPLEMENTATION = [
   (p: string) => p === "tests" || p.startsWith("tests/"),
@@ -105,7 +106,7 @@ export function checkJobPatch(patch: JobPatch, ctx: { factoryRepository: string;
   }
   if (total > MAX_PATCH_BYTES) return refuse(JOB_PATCH_REFUSALS.badPatch, `the patch is over ${MAX_PATCH_BYTES} bytes`);
   if (patch.stage === "tests" && !patch.files.some((f) => TEST_FILE.test(f.path))) {
-    return refuse(JOB_PATCH_REFUSALS.noTestFile, `a tests patch has at least one tests/${patch.job}/*.test.ts file`);
+    return refuse(JOB_PATCH_REFUSALS.noTestFile, `a tests patch has at least one tests/${patch.job}/*.test.ts or *.spec.ts file`);
   }
   return { ok: true };
 }
