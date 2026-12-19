@@ -152,7 +152,7 @@ jobs:
         run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
 
   merge-implementation:
-    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.implementation.outputs.patch != ''
+    if: ${{ !cancelled() && github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.implementation.result == 'success' && needs.implementation.outputs.patch != '' }}
     needs: implementation
     runs-on: ubuntu-latest
     environment: factory-gate
