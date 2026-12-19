@@ -112,6 +112,11 @@ export const IMPLEMENTER_INSTRUCTIONS = [
   "Browser tests (Playwright, *.spec.ts) load the app as a person would: `npm start` must serve it on PORT, and every",
   "page and script it serves must run in a browser as served. A browser cannot run TypeScript, so the server you",
   "write (under the anchors, for example src/serve.ts with node:http) must send browser-ready JavaScript.",
+  "To make the page ignore input for a while (for example while the other player moves), ignore it in code with a flag",
+  "your handler checks. Do not use pointer-events: none or the disabled attribute for that: browser tests wait for an",
+  "element to accept input, so their tap lands later instead of being ignored.",
+  "Call Math.random only where the criteria ask for randomness, and nowhere else (not for delays): tests may control",
+  "its values in order.",
   ...COMMON_RULES,
 ].join("\n");
 
