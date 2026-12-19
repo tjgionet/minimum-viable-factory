@@ -109,7 +109,12 @@ export function parseFilesOutput(output: string): { ok: true; files: { path: str
   try {
     v = JSON.parse(text);
   } catch {
-    return { ok: false, detail: "the output is not one JSON object" };
+    v = undefined;
+  }
+  if (v === undefined) {
+    const start = output.trim().slice(0, 80).replace(/[\u0000-\u001f\u007f]+/g, " ");
+    // The refusal says how long the reply was and how it starts, so a failed run explains itself (run 50519290613).
+    return { ok: false, detail: `the output is not one JSON object (${Buffer.byteLength(output, "utf8")} bytes, starting ${JSON.stringify(start)})` };
   }
   if (!exactKeys(v, ["files"]) || !Array.isArray(v["files"])) return { ok: false, detail: "the output must have exactly files, a list" };
   const files: { path: string; content: string }[] = [];
