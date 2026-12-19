@@ -6,7 +6,7 @@
 //   - the job is in the product's graph.md on main;
 //   - the pull request was opened by the gate app, targeted main, came from the job's own code branch in the product
 //     repository (factory/<job>/code-<digest>), was merged by the gate app, and its merge commit is on main;
-//   - it only added or changed files, every one a path the job's implementation may change under the anchors the
+//   - it only added or changed files (possibly none), every one a path the job's implementation may change under the anchors the
 //     graph gives it (src/build-job/job-patch.ts), so it changed no test;
 //   - the job's tests (tests/<job>/*.test.ts or *.spec.ts) are in the head commit it was merged at;
 //   - on that head commit every check run completed and none failed, and each of the product's required checks
@@ -86,7 +86,9 @@ export function jobEvidence(o: GateAppOptions) {
       if (status !== "identical" && status !== "ahead") return refused(EVIDENCE_REFUSALS.notMerged, `its merge commit ${mergeCommit} is not on main (${status})`);
 
       const files = await readPullFiles(c, req.pr);
-      if (files.length === 0 || files.length > MAX_FILES) return refused(EVIDENCE_REFUSALS.notTheJobsCode, `it changes ${files.length} files; a job's code is 1 to ${MAX_FILES}`);
+      // None is allowed: the job's tests already passed on the code main had, and the gate merged its own code
+      // pull request unchanged (tictactoe#17). The checks below still decide.
+      if (files.length > MAX_FILES) return refused(EVIDENCE_REFUSALS.notTheJobsCode, `it changes ${files.length} files; a job's code is at most ${MAX_FILES}`);
       for (const f of files) {
         if (f.status !== "added" && f.status !== "modified") return refused(EVIDENCE_REFUSALS.notTheJobsCode, `it ${f.status} ${f.filename}; a job's code only adds or changes files`);
         if (!allowedPath(f.filename, "implementation", job.id, job.anchors)) {
