@@ -3,14 +3,16 @@
 //   [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn> [--github-app-id <id>]] [--region us-east-1] [--apply]
 // Without the four front flags, front refuses every request (as J-700 deployed it); with them, it runs the console.
 // npm run infra:deploy -- FactoryArtifacts [--region us-east-1] [--apply]   (the bucket for templates over the inline limit)
+// npm run infra:deploy -- FactoryGate [--region us-east-1] [--apply]   (the gate GitHub App's key and the gate's role, J-102)
 // (ADR-0019, ADR-0021, SETUP.md 3.2). Generates the template and deploys it with the AWS CLI.
-// FactoryAgentAccess reads its subject from infra/out/subject.json.
+// FactoryAgentAccess reads its subject from infra/out/subject.json; FactoryGate derives its own from it.
 // Dry run unless --apply is given. Uses the owner's own AWS sign-in; no secret is read or printed.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { factoryAgentAccess, type Template } from "./stacks/factory-agent-access.ts";
 import { factoryConsole } from "./stacks/factory-console.ts";
 import { factoryArtifacts } from "./stacks/factory-artifacts.ts";
+import { factoryGate, gateSubject } from "./stacks/factory-gate.ts";
 import { INLINE_TEMPLATE_LIMIT, deployArgs } from "./deploy-args.ts";
 import { OUT_DIR, parseFlags, run } from "./setup/cli.ts";
 
@@ -18,14 +20,17 @@ const flags = parseFlags(process.argv.slice(2));
 const stackName = flags.positional[0];
 const USAGE = [
   "usage: npm run infra:deploy -- FactoryArtifacts [--region <r>] [--apply]",
+  "       npm run infra:deploy -- FactoryGate [--region <r>] [--apply]",
   "       npm run infra:deploy -- FactoryAgentAccess --email <address> --monthly-budget-usd <n> --model-id <arn> [--region <r>] [--apply]",
   "       npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency]",
   "         [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn>] [--region <r>] [--apply]",
 ].join("\n");
-if (stackName !== "FactoryAgentAccess" && stackName !== "FactoryConsole" && stackName !== "FactoryArtifacts") throw new Error(USAGE);
+const STACKS = ["FactoryAgentAccess", "FactoryConsole", "FactoryArtifacts", "FactoryGate"];
+if (stackName === undefined || !STACKS.includes(stackName)) throw new Error(USAGE);
+const NO_MODELS = ["FactoryArtifacts", "FactoryGate"];
 
 const modelIds = flags.all("model-id");
-if (modelIds.length === 0 && stackName !== "FactoryArtifacts") throw new Error("--model-id is required, once per pinned Bedrock model or inference-profile ARN");
+if (modelIds.length === 0 && !NO_MODELS.includes(stackName)) throw new Error("--model-id is required, once per pinned Bedrock model or inference-profile ARN");
 const region = flags.one("region") ?? process.env["AWS_REGION"] ?? process.env["AWS_DEFAULT_REGION"];
 if (!region) throw new Error("no region: pass --region or set AWS_REGION");
 const apply = flags.has("apply");
@@ -44,19 +49,24 @@ let template: Template;
 const TESTED_TAG = "factory:tested-template";
 const stackTags: string[] = [];
 
+const readSubject = () => {
+  try {
+    return (JSON.parse(readFileSync(new URL("subject.json", OUT_DIR), "utf8")) as { subject: string }).subject;
+  } catch {
+    throw new Error("infra/out/subject.json is missing. Run npm run infra:preflight -- --apply first.");
+  }
+};
+
 if (stackName === "FactoryArtifacts") {
   template = factoryArtifacts({ region, accountId });
+} else if (stackName === "FactoryGate") {
+  // Trusts the OIDC provider FactoryAgentAccess created; an account has only one per issuer.
+  template = factoryGate({ region, accountId, subject: gateSubject(readSubject()) });
 } else if (stackName === "FactoryAgentAccess") {
   const email = flags.one("email");
   if (!email) throw new Error("--email is required: the address the budget and failure alerts go to");
   const budget = Number(flags.one("monthly-budget-usd"));
-  const subjectFile = new URL("subject.json", OUT_DIR);
-  let subject: string;
-  try {
-    subject = (JSON.parse(readFileSync(subjectFile, "utf8")) as { subject: string }).subject;
-  } catch {
-    throw new Error("infra/out/subject.json is missing. Run npm run infra:preflight -- --apply first.");
-  }
+  const subject = readSubject();
   template = factoryAgentAccess({ region, accountId, alertEmail: email, monthlyBudgetUsd: budget, subject, modelIds });
 } else {
   const concurrency = Number(flags.one("front-reserved-concurrency"));
@@ -139,6 +149,8 @@ if (result.status !== 0) {
 }
 console.log(stackName === "FactoryArtifacts"
   ? "Deployed. Larger templates now go through its bucket."
+  : stackName === "FactoryGate"
+  ? "Deployed. Run npm run setup:gate-app -- --apply to create the gate GitHub App and put in its key, then npm run infra:verify -- FactoryGate."
   : stackName === "FactoryAgentAccess"
   ? "Deployed. Confirm the two email subscriptions from AWS, then run npm run infra:verify -- FactoryAgentAccess."
   : "Deployed. Run npm run setup:github-app to put in the GitHub App's secrets, then npm run infra:verify -- FactoryConsole.");

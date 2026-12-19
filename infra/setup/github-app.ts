@@ -50,17 +50,44 @@ const attr = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** The local page: one form that posts the manifest to GitHub. The owner clicks its button; there is no script. */
-export function manifestForm(manifest: Manifest, state: string): string {
+export function manifestForm(manifest: Manifest, state: string, what = "the console's GitHub App"): string {
+  const heading = `Create ${attr(what)}`;
   const action = `https://github.com/settings/apps/new?state=${encodeURIComponent(state)}`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Create the console's GitHub App</title></head><body>` +
-    `<h1>Create the console's GitHub App</h1>` +
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${heading}</title></head><body>` +
+    `<h1>${heading}</h1>` +
     `<p>GitHub will show the app's settings. Check them, then click <b>Create GitHub App</b>.</p>` +
     `<form method="post" action="${attr(action)}">` +
     `<input type="hidden" name="manifest" value="${attr(JSON.stringify(manifest))}">` +
     `<button type="submit">Continue to GitHub</button></form></body></html>`;
 }
 
-type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string> }) => Promise<Response>;
+export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string> }) => Promise<Response>;
+
+/** Exchanges GitHub's one-time code for the new app's answer. Checks the state and the code before calling GitHub. */
+export async function conversion(o: { code: string; state: string; expectedState: string; fetch: Fetch }): Promise<Record<string, unknown>> {
+  if (o.expectedState === "" || o.state !== o.expectedState) throw new Error("GitHub's return did not carry this run's state; nothing was done");
+  if (!/^[A-Za-z0-9._-]{1,200}$/.test(o.code)) throw new Error("GitHub's return carried a malformed code; nothing was done");
+  const res = await o.fetch(`https://api.github.com/app-manifests/${o.code}/conversions`, {
+    method: "POST",
+    headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-setup" },
+  });
+  if (!res.ok) throw new Error(`GitHub refused the code exchange (${res.status}); the code works once and expires within an hour`);
+  return (await res.json()) as Record<string, unknown>;
+}
+
+/** Writes one secret. A failure says which secret failed, never with any part of the value in its message. */
+export async function putSecretQuietly(putSecret: (secretId: string, value: string) => Promise<void>, secretId: string, value: string): Promise<void> {
+  try {
+    await putSecret(secretId, value);
+  } catch (e) {
+    // The message is checked for the value before it is shortened, so no part of a secret is passed on.
+    const message = e instanceof Error ? e.message : "unknown error";
+    const said = message.includes(value) || value.split("\n").some((line) => line.length >= 8 && message.includes(line))
+      ? "(message withheld: it quoted the secret)"
+      : message.split("\n")[0]!.slice(0, 200);
+    throw new Error(`writing ${secretId} failed: ${said}`);
+  }
+}
 
 /**
  * Exchanges GitHub's one-time code for the app's credentials and writes the two secrets.
@@ -70,32 +97,14 @@ export async function convert(o: {
   code: string; state: string; expectedState: string; fetch: Fetch;
   putSecret(secretId: string, value: string): Promise<void>;
 }): Promise<{ id: number; slug: string; clientId: string; htmlUrl: string }> {
-  if (o.expectedState === "" || o.state !== o.expectedState) throw new Error("GitHub's return did not carry this run's state; nothing was done");
-  if (!/^[A-Za-z0-9._-]{1,200}$/.test(o.code)) throw new Error("GitHub's return carried a malformed code; nothing was done");
-
-  const res = await o.fetch(`https://api.github.com/app-manifests/${o.code}/conversions`, {
-    method: "POST",
-    headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-setup" },
-  });
-  if (!res.ok) throw new Error(`GitHub refused the code exchange (${res.status}); the code works once and expires within an hour`);
-  const app = (await res.json()) as Record<string, unknown>;
+  const app = await conversion(o);
   const { id, slug, client_id: clientId, client_secret: clientSecret, pem, html_url: htmlUrl } = app;
   if (typeof id !== "number" || typeof slug !== "string" || typeof clientId !== "string" || typeof htmlUrl !== "string" ||
       typeof clientSecret !== "string" || clientSecret === "" || typeof pem !== "string" || !pem.includes("PRIVATE KEY")) {
     throw new Error("GitHub's answer was missing the app's ID, client ID, client secret or private key; no secret was written");
   }
-
   for (const [secretId, value] of [[SECRET_IDS.privateKey, pem], [SECRET_IDS.clientSecret, clientSecret]] as const) {
-    try {
-      await o.putSecret(secretId, value);
-    } catch (e) {
-      // The message is checked for the value before it is shortened, so no part of a secret is passed on.
-      const message = e instanceof Error ? e.message : "unknown error";
-      const said = message.includes(value) || value.split("\n").some((line) => line.length >= 8 && message.includes(line))
-        ? "(message withheld: it quoted the secret)"
-        : message.split("\n")[0]!.slice(0, 200);
-      throw new Error(`writing ${secretId} failed: ${said}`);
-    }
+    await putSecretQuietly(o.putSecret, secretId, value);
   }
   return { id, slug, clientId, htmlUrl };
 }

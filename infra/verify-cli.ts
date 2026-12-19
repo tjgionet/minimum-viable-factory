@@ -1,4 +1,4 @@
-// npm run infra:verify -- FactoryAgentAccess|FactoryConsole|FactoryArtifacts [--region <r>]  (ADR-0015 rule 7, SETUP.md 3.4).
+// npm run infra:verify -- FactoryAgentAccess|FactoryConsole|FactoryArtifacts|FactoryGate [--region <r>]  (ADR-0015 rule 7, SETUP.md 3.4).
 // Read-only. Checks the stack reached a complete state, and prints the failing resources and their reasons if not.
 // Not yet checked by this script: the two email subscriptions, the test call through the role, and the repository
 // variables SETUP.md 3.4 describes. Those are separate steps and are not reported as passed here.
@@ -6,8 +6,8 @@ import { parseFlags, run } from "./setup/cli.ts";
 
 const flags = parseFlags(process.argv.slice(2));
 const stackName = flags.positional[0];
-if (stackName !== "FactoryAgentAccess" && stackName !== "FactoryConsole" && stackName !== "FactoryArtifacts") {
-  throw new Error("usage: npm run infra:verify -- FactoryAgentAccess|FactoryConsole|FactoryArtifacts [--region <r>]");
+if (stackName === undefined || !["FactoryAgentAccess", "FactoryConsole", "FactoryArtifacts", "FactoryGate"].includes(stackName)) {
+  throw new Error("usage: npm run infra:verify -- FactoryAgentAccess|FactoryConsole|FactoryArtifacts|FactoryGate [--region <r>]");
 }
 const region = flags.one("region") ?? process.env["AWS_REGION"] ?? process.env["AWS_DEFAULT_REGION"];
 if (!region) throw new Error("no region: pass --region or set AWS_REGION");
@@ -39,6 +39,8 @@ if (stackName === "FactoryAgentAccess") {
   console.log("Still to check by hand (SETUP.md 3.3-3.4): the two email subscriptions, and the test call through the role.");
 } else if (stackName === "FactoryArtifacts") {
   console.log("Nothing to check by hand: the bucket is private and grants nothing.");
+} else if (stackName === "FactoryGate") {
+  console.log("Still to check by hand: the gate GitHub App is installed only on product repositories, never on this one.");
 } else {
   const tested = run("aws", [
     "cloudformation", "describe-stacks", "--stack-name", stackName, "--region", region,
