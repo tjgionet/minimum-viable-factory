@@ -124,10 +124,14 @@ export function gateAppClient(o: GateAppOptions) {
   return { granted, repositoryClient, botLogin };
 }
 
-/** A pull request's metadata, never its title or body (tests/J-101/outcomes.test.ts). Shared with src/gate/job-writer.ts. */
+/**
+ * A pull request's metadata, never its title or body (tests/J-101/outcomes.test.ts). Shared with src/gate/job-writer.ts
+ * and src/gate/job-evidence.ts, which reads whether, by whom and as what commit it was merged.
+ */
 export interface PullMetadata {
   state: string; user: { login: string }; base: { ref: string };
   head: { ref: string; sha: string; repo: { full_name: string } | null };
+  merged?: boolean; merge_commit_sha?: string | null; merged_by?: { login: string } | null;
 }
 
 export async function readPullMetadata(c: RepositoryClient, number: string): Promise<PullMetadata> {

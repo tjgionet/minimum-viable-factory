@@ -192,7 +192,9 @@ npm run setup:gate-app -- --apply
 
 **5.3 YOU: create a product repository, and install the app on it.** Create the repository (for example `tjgionet/tictactoe`), and protect its `main` the way this repository's is protected. On the app's install page, choose **Only select repositories** and pick your product repositories. **Never install it on `minimum-viable-factory`.**
 
-**5.4 SCRIPT**
+**5.4 YOU: protect the product's records branch.** The gate keeps each product's records (its evidence and the reviewer's challenges) on the branch `factory-state` of the product repository, and creates the branch itself the first time it records something. Before that, add a branch ruleset to the product repository: target the branch `factory-state`; restrict creations, updates and deletions, and block force pushes; add the gate app (and you) to the bypass list. Then only the gate can change it.
+
+**5.5 SCRIPT**
 
 ```sh
 npm run infra:verify -- FactoryGate

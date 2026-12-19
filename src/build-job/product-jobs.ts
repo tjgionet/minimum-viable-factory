@@ -3,10 +3,20 @@
 // repository, whose graph the product owner's model wrote: it is parsed strictly, and reaches a model only as marked
 // data. Tests: tests/J-106/product-jobs.test.ts.
 //
-// The product's proof evidence is not recorded yet, so no product job counts as proven: the frontier is the jobs
-// that require nothing. The graph's Status column is a cache and is never read as proof.
+// The product's store is its jobs, from graph.md, and then its records (src/store/github-records.ts): the evidence
+// and challenges the gate alone writes to the product's records branch. The graph is the only source of jobs: a
+// record that adds a job, changes a job's status, or names a job the graph does not have is refused, and the whole
+// store with it. The graph's Status column is a cache and is never read as proof.
+//
+// A product's checks, and how they map onto the proof query (J-201): the product's CI has one required check, the
+// job named `test` (src/gate/job-writer.ts REQUIRED_CHECK). It runs every test in the product's tests/ (unit tests
+// under Node and browser tests in a real Chromium against the app served by `npm start`, ADR-0024), so a passing run
+// on a commit is a passing run of each of the job's own tests there. The gate records it as one "integration"
+// evidence record per test file of the job (src/gate/job-evidence.ts), and PRODUCT_CHECKS is the one check type the
+// proof query requires of a product job.
 import type { CheckType } from "../store/graph-store.ts";
 import { MemoryGraphStore } from "../store/memory.ts";
+import { replayInto, type ReadState, type StateRecord } from "../store/records.ts";
 import { buildBrief, dispatchNext, type Brief } from "../coordinator/coordinator.ts";
 import { prdJobs } from "../reviewer/reviewer.ts";
 
@@ -22,8 +32,10 @@ const JOB_ID = /^J-[0-9]{1,6}$/;
 const JOBS_HEADER = "| Job | Title | Requires | Anchors | Status |";
 const OUTCOMES_HEADER = "| ID | Outcome | Factory outcome |";
 const PRD_LINK = /^\[(PRD-[0-9]{3,6})\]\((prd\/[A-Za-z0-9][A-Za-z0-9._-]*\.md)\)$/;
-/** The product's checks, under which the proof query would decide a product job (none recorded yet). */
+/** The check types the proof query requires of a product job. */
 export const PRODUCT_CHECKS: readonly CheckType[] = ["integration"];
+/** Each required check of a product's CI, by its name, and the check type its passing run is recorded as. */
+export const PRODUCT_CHECK_TYPES: Readonly<Record<string, CheckType>> = { test: "integration" };
 
 function cells(line: string): string[] {
   return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
@@ -78,20 +90,34 @@ export function parseProductJobs(graph: string, readPrd: (path: string) => strin
   return jobs;
 }
 
-/** The product's jobs as a graph store, for the coordinator's code. */
-export async function productStore(jobs: readonly ProductJob[]): Promise<MemoryGraphStore> {
+/** Refuses a record that would make the records, not the graph, say what the product's jobs are. */
+function admitProductRecord(jobs: readonly ProductJob[]) {
+  const isJob = (id: string) => jobs.some((j) => j.id === id);
+  return (op: StateRecord) => {
+    if (op.op === "node" && op.node.graph === "prd") throw new Error(`a record may not add ${op.node.id}: jobs come only from graph.md`);
+    if (op.op === "status" && isJob(op.id)) throw new Error(`a record may not set ${op.id}'s status: the proof query decides it`);
+    if (op.op === "edge" && op.edge.kind === "requires") throw new Error(`a record may not add a requires edge from ${op.edge.src}: jobs come only from graph.md`);
+  };
+}
+
+/**
+ * The product's jobs, and then its records if given, as a graph store for the coordinator's code and the proof
+ * query. Throws, naming the file and line, if a record is refused or names a job the graph does not have.
+ */
+export async function productStore(jobs: readonly ProductJob[], records?: ReadState): Promise<MemoryGraphStore> {
   const store = new MemoryGraphStore();
   for (const j of jobs) await store.addNode({ id: j.id, graph: "prd", kind: "job", title: j.title, payload: { criteria: j.criteria } });
   for (const j of jobs) {
     for (const r of j.requires) await store.addEdge({ src: j.id, dst: r, kind: "requires" });
     for (const a of j.anchors) await store.addAnchor(j.id, a);
   }
+  if (records) await replayInto(store, records, admitProductRecord(jobs));
   return store;
 }
 
 /** The top job on the product's frontier and its brief, assembled by the coordinator; undefined if none. */
-export async function nextProductJob(jobs: readonly ProductJob[], now: Date, capChars = 16_000): Promise<{ job: ProductJob; brief: Brief } | undefined> {
-  const store = await productStore(jobs);
+export async function nextProductJob(jobs: readonly ProductJob[], now: Date, records?: ReadState, capChars = 16_000): Promise<{ job: ProductJob; brief: Brief } | undefined> {
+  const store = await productStore(jobs, records);
   const next = await dispatchNext(store, PRODUCT_CHECKS, now);
   if (next === undefined) return undefined;
   const brief = await buildBrief(store, next.intentId, { changedSince: () => true, capChars });

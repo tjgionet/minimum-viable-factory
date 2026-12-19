@@ -1,7 +1,7 @@
 // node src/build-job/build-cli.ts <tests|implementation>
 // The agent jobs of .github/workflows/build-job.yml (J-106 slice; ADR-0022, ADR-0023, ADR-0012). Run in
 // factory-agents with the agents' AWS credentials and no write access. Reads the product repository (PRODUCT) at its
-// main, makes one model call for the stage through the run's caps, and hands the checked patch to the gate's job as
+// main, and its records (src/store/github-records.ts) through GitHub's API with no credential, makes one model call for the stage through the run's caps, and hands the checked patch to the gate's job as
 // the step output "patch" (empty when the stage is skipped), and the job as "job". Writes nothing anywhere else.
 import { appendFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
@@ -9,6 +9,7 @@ import { bedrockCliModel } from "../run/bedrock-cli.ts";
 import { proposeStage } from "./build-job.ts";
 import { gitSnapshot } from "./git-snapshot.ts";
 import { encodeJobPatch } from "./job-patch.ts";
+import { githubApiCall, readRecords } from "../store/github-records.ts";
 
 const env = process.env;
 const need = (name: string) => {
@@ -21,6 +22,7 @@ if (stage !== "tests" && stage !== "implementation") throw new Error("the stage 
 const repository = need("PRODUCT");
 const expected = env["JOB"]?.trim();
 const now = () => new Date();
+const records = await readRecords(githubApiCall(globalThis.fetch as any, repository));
 const snapshot = gitSnapshot(repository);
 let result;
 try {
@@ -28,7 +30,7 @@ try {
     stage,
     repository,
     factoryRepository: need("GITHUB_REPOSITORY"),
-    snapshot,
+    snapshot: { ...snapshot, records: (f) => records.texts.get(f) },
     ...(expected ? { job: expected } : {}),
     model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 32000 }),
     caps: capsFromEnv(env, now()),
