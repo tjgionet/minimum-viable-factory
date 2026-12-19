@@ -1,0 +1,87 @@
+# J-106 with J-103 and J-202 (ADR-0004, ADR-0022, ADR-0023): the owner's gate actions on a product's records, which
+# live on the product repository's factory-state branch and only the gate writes (src/store/github-records.ts).
+# Started only by the owner. One job, in factory-gate; it calls no model and holds no write access to this
+# repository. It writes the product's records with the gate app's token for that one repository.
+#   evidence: records proof evidence for a job whose implementation pull request the gate already merged, after
+#             checking it all again from GitHub (src/gate/job-evidence.ts). Needs product, pr and job.
+#   dismiss:  dismisses one open challenge, with a reason. Only the owner can start this workflow, and the gate checks
+#             again that the one dismissing is the owner (src/gate/challenge-records.ts). Needs product, challenge
+#             and reason.
+# Nothing secret is in GitHub: AWS credentials come from GitHub OIDC and expire within the hour.
+name: Product records
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "evidence (record a merged job's proof) or dismiss (dismiss a challenge)"
+        required: true
+        type: choice
+        options:
+          - evidence
+          - dismiss
+      product:
+        description: "The product repository, owner/name, for example tjgionet/tictactoe"
+        required: true
+        type: string
+      pr:
+        description: "evidence: the number of the job's merged implementation pull request in the product repository"
+        required: false
+        type: string
+      job:
+        description: "evidence: the job, for example J-1"
+        required: false
+        type: string
+      challenge:
+        description: "dismiss: the challenge's ID"
+        required: false
+        type: string
+      reason:
+        description: "dismiss: why the challenge is dismissed"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      ACTION: ${{ inputs.action }}
+      PRODUCT: ${{ inputs.product }}
+      PR: ${{ inputs.pr }}
+      JOB: ${{ inputs.job }}
+      CHALLENGE: ${{ inputs.challenge }}
+      REASON: ${{ inputs.reason }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Write the product's records
+        run: node src/gate/records-cli.ts "$ACTION"
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
