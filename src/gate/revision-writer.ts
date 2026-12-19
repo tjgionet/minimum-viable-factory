@@ -8,7 +8,9 @@
 //     exact text the revision was built on (otherwise prd_moved: revise again);
 //   - src/product-owner/revise.ts checkRevision passes, with the open criteria challenges and the proof the gate
 //     reads from the product's records: only challenged, unproven jobs' criteria change, and nothing else;
-//   - the jobs the patch says it revises are exactly the jobs whose criteria it changes.
+//   - the jobs the patch says it revises are exactly the jobs whose criteria it changes;
+//   - ADR-0025: a job src/reviewer/rounds.ts holds (tests on main, evidence, rounds used) is not counted as challenged,
+//     so revising it is refused (not_challenged).
 // The revision is one pull request on its own revise/ branch, changing exactly the one PRD file. The gate merges only
 // that pull request, opened by its own app, still exactly the patch, at the head commit it checked, once every check
 // on it has passed and one of them is the product's `test` check. Like every gate writer it never reads a pull
@@ -24,6 +26,8 @@ import { provenJobIds } from "../proof/proven.ts";
 import { prdPathFor } from "../reviewer/review-run.ts";
 import { prdJobs } from "../reviewer/reviewer.ts";
 import { checkRevision, openCriteriaChallenges, sha256Hex, type RevisionPatch } from "../product-owner/revise.ts";
+import { reviewHolds } from "../reviewer/rounds.ts";
+import { testedJobs } from "./product-records.ts";
 
 /** The reason codes (ADR-0015), besides src/product-owner/revise.ts REVISE_REFUSALS, which checkRevision gives. */
 export const REVISION_WRITER_REFUSALS = {
@@ -108,7 +112,9 @@ export function revisionWriter(o: GateAppOptions) {
     try {
       const store = await productStore(jobs, (f) => records.texts.get(f));
       proven = await provenJobIds(store, PRODUCT_CHECKS, o.now());
-      challenged = [...new Set((await openCriteriaChallenges(store, prdJobs(prd.text).map((j) => j.id))).map((c) => c.job))];
+      const ids = prdJobs(prd.text).map((j) => j.id);
+      const { held } = await reviewHolds(store, ids, await testedJobs(c, mainSha, ids));
+      challenged = [...new Set((await openCriteriaChallenges(store, ids)).map((c) => c.job))].filter((j) => !held.has(j));
     } catch (e) {
       throw new Refusal(REVISION_WRITER_REFUSALS.badProductGraph, `the product's records: ${(e as Error).message}`);
     }

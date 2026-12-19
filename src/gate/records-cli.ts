@@ -1,4 +1,4 @@
-// node src/gate/records-cli.ts <evidence|review|dismiss>
+// node src/gate/records-cli.ts <evidence|review|dismiss|send-back>
 // The gate's writes to a product's records (ADR-0022, ADR-0023; src/gate/product-records.ts). Runs in factory-gate
 // with the gate's AWS credentials, which can read the gate app's key and nothing else.
 //   evidence: records evidence for a job whose implementation pull request the gate already merged, after verifying
@@ -6,6 +6,8 @@
 //   review:   records the reviewer's challenges, handed over by the review job as REVIEW (src/gate/challenge-records.ts).
 //   dismiss:  dismisses one open challenge, for the owner only, with a reason. PRODUCT, CHALLENGE, REASON; the one
 //             dismissing is GITHUB_ACTOR, the user who started the workflow.
+//   send-back: sends one job whose challenges wait for the owner back for one more round (ADR-0025), for the owner
+//             only, with a reason. PRODUCT, JOB, REASON; the one sending it back is GITHUB_ACTOR.
 // The key is read into memory from Secrets Manager and never printed or written.
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -21,7 +23,9 @@ const need = (name: string) => {
   return v.trim();
 };
 const action = process.argv[2];
-if (action !== "evidence" && action !== "review" && action !== "dismiss") throw new Error("the action is evidence, review or dismiss");
+if (action !== "evidence" && action !== "review" && action !== "dismiss" && action !== "send-back") {
+  throw new Error("the action is evidence, review, dismiss or send-back");
+}
 const review = action === "review" ? decodeReviewPatch(need("REVIEW")) : undefined;
 const appId = Number(need("GATE_APP_ID"));
 if (!Number.isInteger(appId) || appId <= 0) throw new Error("GATE_APP_ID is not an app ID");
@@ -47,6 +51,12 @@ if (action === "evidence") {
     ? `Recorded the review of ${review!.repository}: ${result.opened.length} challenge(s) opened, ${result.resolved.length} resolved${result.commit ? `, records commit ${result.commit}` : ""}.` +
       result.opened.map((id) => `\n- opened ${id}`).join("")
     : `Refused (${result.reason}): ${result.detail}`;
+} else if (action === "send-back") {
+  const product = need("PRODUCT");
+  const job = need("JOB");
+  const result = await challengeRecords(app).sendBack({ repository: product, job, by: need("GITHUB_ACTOR"), reason: need("REASON") });
+  ok = result.ok;
+  line = result.ok ? `Sent ${job} in ${product} back for one more round${result.commit ? `, records commit ${result.commit}` : ""}.` : `Refused (${result.reason}): ${result.detail}`;
 } else {
   const product = need("PRODUCT");
   const challenge = need("CHALLENGE");

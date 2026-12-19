@@ -3,13 +3,16 @@
 // with the agents' AWS credentials and no write access. Reads the product's main and its records through GitHub's API
 // with no credential, makes the product owner's one model call through the run's caps (none if no job has an open
 // criteria challenge), and hands the checked revision to the gate's job as the step output "revision". Writes
-// nothing anywhere else.
+// nothing anywhere else. It does not revise a job ADR-0025 holds; the summary lists the challenges waiting for the
+// owner, by ID. If every challenged job waits for the owner it calls no model and ends without failing.
 import { appendFileSync, readFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
 import { bedrockCliModel } from "../run/bedrock-cli.ts";
 import { githubFileReader } from "../reviewer/review-run.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
-import { reviseForOutcome } from "./revise-run.ts";
+import { reviseForOutcome, REVISE_RUN_REFUSALS } from "./revise-run.ts";
+import { githubTestsReader } from "../reviewer/review-run.ts";
+import { holdsSummary } from "../reviewer/rounds.ts";
 import { encodeRevisionPatch } from "./revise.ts";
 
 const env = process.env;
@@ -30,6 +33,7 @@ const result = await reviseForOutcome({
     const snap = await readRecords(githubApiCall(fetch, repository));
     return (f) => snap.texts.get(f);
   },
+  hasTests: githubTestsReader(fetch),
   model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 16000 }),
   caps: capsFromEnv(env, now()),
   now,
@@ -37,12 +41,16 @@ const result = await reviseForOutcome({
 
 const usage = `${result.usage.calls} call, ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };
+const holds = holdsSummary(result.skipped, result.waiting);
+for (const w of result.waiting) console.log(`  waiting for the owner: ${w.id} (${w.job}): ${w.missing}`);
 if (!result.ok) {
+  const waits = result.reason === REVISE_RUN_REFUSALS.waitingForOwner;
   console.log(`Refused: ${result.reason}: ${result.detail} (${usage})`);
-  summary(`### Product owner revision: refused\n\n\`${result.reason}\`: ${result.detail}\n\nUsage: ${usage}`);
-  process.exit(1);
+  summary([`### Product owner revision: ${waits ? "waiting for the owner" : "refused"}`, "", `\`${result.reason}\`: ${result.detail}`, "",
+    ...holds, `Usage: ${usage}`].join("\n"));
+  process.exit(waits ? 0 : 1);
 }
 const p = result.patch;
 console.log(`Revised the criteria of ${p.jobs.join(", ")} in ${p.repository} ${p.prd} (${usage}).`);
-summary([`### Product owner revision: ${p.jobs.join(", ")} in ${p.repository}`, "", `PRD: \`${p.prd}\``, "", `Usage: ${usage}`].join("\n"));
+summary([`### Product owner revision: ${p.jobs.join(", ")} in ${p.repository}`, "", `PRD: \`${p.prd}\``, "", ...holds, `Usage: ${usage}`].join("\n"));
 appendFileSync(need("GITHUB_OUTPUT"), `revision=${encodeRevisionPatch(p)}\n`);

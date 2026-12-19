@@ -1,0 +1,166 @@
+// ADR-0025: the reviewer reviews only untested jobs, for at most two rounds; then the owner decides (PRD-001 J-103).
+// Which jobs the reviewer may read, and which the product owner may revise, decided by code from the product's main
+// and its records, never kept anywhere else:
+//   - a job with tests on the product's main (tests/<job>/), or with evidence in its records, is not reviewed or
+//     revised again: its tests are written ("tested", "has_evidence");
+//   - a round of a job is one review the gate recorded that read it. A recorded review is found in the records by its
+//     time ("at"): the review record src/reviewer/challenges.ts recordReview writes with the jobs it read, and, for
+//     reviews recorded before that record existed, the challenges it opened on the job and the challenges on the job
+//     it resolved. A review that changed nothing was not recorded, and is not a round;
+//   - after a job's ROUND_LIMIT-th round, the reviewer does not read it again ("rounds_used"), and its open criteria
+//     challenges wait for the owner ("waiting_for_owner"): the product owner does not revise it either. The owner
+//     dismisses each one, or sends the job back, which grants it one more round from then on (sendBack below). Only
+//     the owner can send a job back, with a reason, and only a job that is waiting.
+// Tests: tests/J-103/rounds.test.ts.
+import { randomUUID } from "node:crypto";
+import type { GraphStore } from "../store/graph-store.ts";
+
+export const ROUND_LIMIT = 2;
+
+/** Why a job is not reviewed or revised (ADR-0015). */
+export const HOLDS = {
+  tested: "tested",
+  hasEvidence: "has_evidence",
+  roundsUsed: "rounds_used",
+  waitingForOwner: "waiting_for_owner",
+} as const;
+export type Hold = (typeof HOLDS)[keyof typeof HOLDS];
+
+/** The reason codes of a send-back (ADR-0015). */
+export const SEND_BACK_REFUSALS = {
+  unknownJob: "unknown_job",
+  notOwner: "not_owner",
+  noReason: "no_reason",
+  notWaiting: "not_waiting",
+} as const;
+export type SendBackRefusal = (typeof SEND_BACK_REFUSALS)[keyof typeof SEND_BACK_REFUSALS];
+
+/** The kind of the record a recorded review leaves, naming the jobs it read. */
+export const REVIEW_RECORD = "review";
+/** The kind of the record of the owner sending a job back for one more round. */
+export const SEND_BACK_RECORD = "send-back";
+
+/** An open criteria challenge waiting for the owner. */
+export interface WaitingChallenge { id: string; job: string; missing: string }
+
+export interface JobRounds {
+  /** Recorded reviews that read the job. */
+  rounds: number;
+  /** How many times the owner sent it back. */
+  sentBack: number;
+  /** Recorded reviews that read it since the owner last sent it back; rounds if never. */
+  sinceSentBack: number;
+  /** The reviewer has used every round the job has: ROUND_LIMIT, or one since the owner last sent it back. */
+  used: boolean;
+}
+
+const str = (v: unknown): v is string => typeof v === "string" && v !== "";
+
+/** Each job's rounds, counted from the product's records, in the order they were written. */
+export async function countRounds(store: GraphStore, jobIds: readonly string[]): Promise<Map<string, JobRounds>> {
+  const seen = new Map(jobIds.map((j) => [j, new Set<string>()]));
+  const since = new Map<string, Set<string>>();
+  const sent = new Map<string, number>();
+  const round = (job: unknown, at: unknown) => {
+    if (!str(job) || !str(at)) return;
+    seen.get(job)?.add(at);
+    since.get(job)?.add(at);
+  };
+  const jobOf = new Map<string, string>();
+  for (const n of await store.listNodes({ graph: "exploration" })) {
+    const p = n.payload ?? {};
+    if (n.kind === REVIEW_RECORD && Array.isArray(p["jobs"])) {
+      for (const j of p["jobs"]) round(j, p["at"]);
+    } else if (n.kind === "finding" && p["challenge"] === "criteria") {
+      if (str(p["jobId"])) jobOf.set(n.id, p["jobId"]);
+      round(p["jobId"], p["at"]);
+    } else if (n.kind === "challenge-resolution" && p["by"] === "product-owner" && str(p["challengeId"])) {
+      round(jobOf.get(p["challengeId"]), p["at"]);
+    } else if (n.kind === SEND_BACK_RECORD && str(p["jobId"]) && seen.has(p["jobId"])) {
+      sent.set(p["jobId"], (sent.get(p["jobId"]) ?? 0) + 1);
+      since.set(p["jobId"], new Set());
+    }
+  }
+  const out = new Map<string, JobRounds>();
+  for (const [job, s] of seen) {
+    const sentBack = sent.get(job) ?? 0;
+    const sinceSentBack = sentBack > 0 ? since.get(job)!.size : s.size;
+    out.set(job, { rounds: s.size, sentBack, sinceSentBack, used: sentBack > 0 ? sinceSentBack >= 1 : s.size >= ROUND_LIMIT });
+  }
+  return out;
+}
+
+/** The open criteria challenges on a job. */
+async function openCriteria(store: GraphStore, jobId: string): Promise<WaitingChallenge[]> {
+  const out: WaitingChallenge[] = [];
+  for (const e of await store.listEdges({ kind: "challenges", dst: jobId })) {
+    const n = await store.getNode(e.src);
+    if (n?.status !== "open" || n.payload?.["challenge"] !== "criteria") continue;
+    const missing = n.payload["missing"];
+    out.push({ id: n.id, job: jobId, missing: typeof missing === "string" ? missing : (n.title ?? "") });
+  }
+  return out;
+}
+
+async function hasEvidence(store: GraphStore, jobId: string): Promise<boolean> {
+  for (const e of await store.listEdges({ kind: "proves", dst: jobId })) {
+    if ((await store.listEvidence(e.src)).length > 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Why each of the given jobs is held from review and revision, if it is: tested (its tests are on the product's
+ * main), has_evidence, waiting_for_owner (rounds used, criteria challenges open) or rounds_used. Jobs not in the map
+ * may be reviewed. `waiting` lists the open criteria challenges of the jobs waiting for the owner.
+ */
+export async function reviewHolds(store: GraphStore, jobIds: readonly string[], tested: ReadonlySet<string>):
+  Promise<{ held: Map<string, Hold>; waiting: WaitingChallenge[] }> {
+  const rounds = await countRounds(store, jobIds);
+  const held = new Map<string, Hold>();
+  const waiting: WaitingChallenge[] = [];
+  for (const job of jobIds) {
+    if (tested.has(job)) { held.set(job, HOLDS.tested); continue; }
+    if (await hasEvidence(store, job)) { held.set(job, HOLDS.hasEvidence); continue; }
+    if (!rounds.get(job)!.used) continue;
+    const open = await openCriteria(store, job);
+    held.set(job, open.length > 0 ? HOLDS.waitingForOwner : HOLDS.roundsUsed);
+    waiting.push(...open);
+  }
+  return { held, waiting };
+}
+
+/** Sends a job waiting for the owner back for one more round. Only the owner can, and only with a reason. */
+export async function sendBack(store: GraphStore, jobId: string, d: { by: string; reason: string; at: Date }, ctx: { owner: string; tested?: ReadonlySet<string> }):
+  Promise<{ ok: true; id: string } | { ok: false; reason: SendBackRefusal; detail: string }> {
+  const node = await store.getNode(jobId);
+  if (node?.graph !== "prd" || node.kind !== "job") return { ok: false, reason: SEND_BACK_REFUSALS.unknownJob, detail: `${jobId} is not a job in the product's graph` };
+  if (ctx.owner.trim() === "" || d.by.trim().toLowerCase() !== ctx.owner.trim().toLowerCase()) {
+    return { ok: false, reason: SEND_BACK_REFUSALS.notOwner, detail: "only the owner can send a job back" };
+  }
+  if (d.reason.trim() === "") return { ok: false, reason: SEND_BACK_REFUSALS.noReason, detail: "a send-back needs a reason" };
+  const { held } = await reviewHolds(store, [jobId], ctx.tested ?? new Set());
+  if (held.get(jobId) !== HOLDS.waitingForOwner) {
+    return { ok: false, reason: SEND_BACK_REFUSALS.notWaiting, detail: `${jobId} has no challenge waiting for the owner` };
+  }
+  const id = randomUUID();
+  await store.addNode({
+    id, graph: "exploration", kind: SEND_BACK_RECORD, title: `send-back of ${jobId}`,
+    payload: { jobId, by: d.by, reason: d.reason, at: d.at.toISOString() },
+  });
+  return { ok: true, id };
+}
+
+const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
+
+/** The step summary's lines on the jobs not reviewed or revised, and the challenges waiting for the owner, by ID. */
+export function holdsSummary(skipped: readonly { job: string; reason: Hold }[], waiting: readonly WaitingChallenge[]): string[] {
+  const out: string[] = [];
+  if (skipped.length > 0) out.push(`Not read again (ADR-0025): ${skipped.map((s) => `${s.job} (\`${s.reason}\`)`).join(", ")}`, "");
+  if (waiting.length === 0) return out;
+  out.push(`#### ${waiting.length} challenge(s) waiting for the owner`, "",
+    "Dismiss each with a reason, or send its job back for one more round (the Product records workflow: dismiss, or send-back).", "",
+    "| Challenge | Job | Missing |", "|---|---|---|",
+    ...waiting.map((w) => `| \`${w.id}\` | ${w.job} | ${cell(w.missing)} |`), "");
+  return out;
+}
