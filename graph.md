@@ -41,7 +41,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-403 | Every agent call leaves a complete trace | J-302 | ADR-0008 | open |
 | J-501 | Runs stop at their caps and resume | J-201 | ADR-0012 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49294027540/job/151668560048), [\#53](https://github.com/tjgionet/minimum-viable-factory/pull/53), [\#54](https://github.com/tjgionet/minimum-viable-factory/pull/54)) |
 | J-101 | Outcomes are files in `outcomes/`, approved by the owner, merged through the gate | J-303 | ADR-0002 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49290195389/job/151655331367), [\#41](https://github.com/tjgionet/minimum-viable-factory/pull/41), [\#42](https://github.com/tjgionet/minimum-viable-factory/pull/42)) |
-| J-102 | Product owner breaks an outcome into jobs, in the product's own graph | J-101, J-302 | ADR-0022 | open |
+| J-102 | Product owner breaks an outcome into jobs, in the product's own graph | J-101, J-302 | ADR-0022, ADR-0023 | open |
 | J-103 | Reviewer checks criteria for what they leave out | J-102 | ADR-0005 | open |
 | J-104 | Coordinator chooses the next intent by code | J-201, J-401 | PRD-001 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49294911237/job/151671607208), [\#56](https://github.com/tjgionet/minimum-viable-factory/pull/56), [\#57](https://github.com/tjgionet/minimum-viable-factory/pull/57)) |
 | J-105 | One intent fits one claim | J-104, J-501 | PRD-001 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/49296840675/job/151678376331), [\#64](https://github.com/tjgionet/minimum-viable-factory/pull/64), [\#65](https://github.com/tjgionet/minimum-viable-factory/pull/65)) |
@@ -83,6 +83,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements attach to every job; three in v1, including source-and-identity access | Accepted |
 | [ADR-0017](adr/ADR-0017-sonnet-4-6-until-5x-opens.md) | Agents use Claude Sonnet 4.6 until AWS opens the 5.x models | Accepted |
 | [ADR-0022](adr/ADR-0022-each-product-has-its-own-repository.md) | Each product has its own repository, and its graph lives there | Accepted |
+| [ADR-0023](adr/ADR-0023-the-gate-signs-in-to-aws-for-its-key-only.md) | The gate signs in to AWS for its key and nothing else; amends ADR-0012 | Accepted |
 
 Edges: ADR-0014 limits `pusher` to opening pull requests.
 
