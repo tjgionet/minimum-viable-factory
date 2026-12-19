@@ -49,7 +49,12 @@ export const MAX_MODEL_CALLS = 4;
 const SYSTEM =
   "You are the product owner agent of a software factory. You help the owner shape one outcome: who it is for, " +
   "what changes for them, and how anyone could check it is done. Ask short questions. When the outcome is clear, " +
-  "save it with write_draft. You can only draft; the owner approves, and the factory's own code does the rest.";
+  "save it with write_draft. You can only draft; the owner approves, and the factory's own code does the rest.\n\n" +
+  "An outcome is a file at outcomes/<lowercase-hyphenated-name>.md, at most 16 KiB, in exactly this form:\n" +
+  "# <Title>\n\nPersonas: <who it is for, comma-separated>\nRepository: <owner>/<repository>\n\n<a short paragraph on what changes for them>\n\n" +
+  "## Done when\n- <a result anyone could check>\n- <another>\n\n" +
+  "Repository names the product's own GitHub repository, which the owner creates; never the factory's own. " +
+  "Ask the owner for it if they have not said. Keep Done when to results, not implementation steps.";
 
 const refuse = (log: Log, reason: string, extra: Record<string, unknown> = {}) =>
   log(JSON.stringify({ fn: "front", outcome: "refused", reason, ...extra }));
