@@ -22,7 +22,7 @@ export const WRITER_REFUSALS = {
 } as const;
 export type WriterRefusal = (typeof WRITER_REFUSALS)[keyof typeof WRITER_REFUSALS];
 type Refused = { ok: false; reason: WriterRefusal; detail: string };
-export type MergeResult = { status: "merged"; sha: string } | { status: "pending"; detail: string } | { status: "refused"; reason: WriterRefusal; detail: string };
+export type MergeResult<R extends string = WriterRefusal> = { status: "merged"; sha: string } | { status: "pending"; detail: string } | { status: "refused"; reason: R; detail: string };
 
 const API = "https://api.github.com";
 const HEADERS = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-gate" };
@@ -47,7 +47,15 @@ class GateRefusal extends Error {
   }
 }
 
-export function productWriter(o: { fetch: Fetch; appId: number; privateKey: string; factoryRepository: string; now: () => Date }) {
+export interface GateAppOptions { fetch: Fetch; appId: number; privateKey: string; factoryRepository: string; now: () => Date }
+export type RepositoryClient = Awaited<ReturnType<ReturnType<typeof gateAppClient>["repositoryClient"]>>;
+
+/**
+ * The gate app's GitHub access, shared by every gate writer: the repositories it is granted (refusing an install on
+ * all repositories or on this factory repository), a client for one product repository with a token limited to it,
+ * and the app's own bot login.
+ */
+export function gateAppClient(o: GateAppOptions) {
   const asApp = (url: string, init: { method?: string; body?: unknown } = {}) => o.fetch(url, {
     method: init.method ?? "GET",
     headers: { ...HEADERS, authorization: `Bearer ${appJwt(o.appId, o.privateKey, o.now())}`, ...(init.body ? { "content-type": "application/json" } : {}) },
@@ -106,7 +114,44 @@ export function productWriter(o: { fetch: Fetch; appId: number; privateKey: stri
     return { call, contentsPath, read };
   }
 
-  async function checkGraph(c: Awaited<ReturnType<typeof repositoryClient>>, patch: ProductPatch) {
+  /** The login of the app's bot, which opens the gate's pull requests. */
+  async function botLogin(): Promise<string> {
+    const app = await asApp(`${API}/app`);
+    if (!app.ok) throw new Error(`GitHub refused reading the app (${app.status})`);
+    return `${((await app.json()) as { slug: string }).slug}[bot]`;
+  }
+
+  return { granted, repositoryClient, botLogin };
+}
+
+/** A pull request's metadata, never its title or body (tests/J-101/outcomes.test.ts). Shared with src/gate/job-writer.ts. */
+export interface PullMetadata {
+  state: string; user: { login: string }; base: { ref: string };
+  head: { ref: string; sha: string; repo: { full_name: string } | null };
+}
+
+export async function readPullMetadata(c: RepositoryClient, number: string): Promise<PullMetadata> {
+  const res = await c.call(`/pulls/${number}`);
+  if (!res.ok) throw new Error(`GitHub refused reading the pull request (${res.status})`);
+  return (await res.json()) as PullMetadata;
+}
+
+/** The files a pull request changes, with how (added, modified, removed, renamed). */
+export async function readPullFiles(c: RepositoryClient, number: string): Promise<{ filename: string; status: string }[]> {
+  const res = await c.call(`/pulls/${number}/files?per_page=100`);
+  if (!res.ok) throw new Error(`GitHub refused listing the pull request's files (${res.status})`);
+  return (await res.json()) as { filename: string; status: string }[];
+}
+
+/** Merges a pull request only if its head is still the commit the gate checked. */
+export function mergePull(c: RepositoryClient, number: string, head: string): Promise<Response> {
+  return c.call(`/pulls/${number}/merge`, { method: "PUT", body: { sha: head, merge_method: "merge" } });
+}
+
+export function productWriter(o: GateAppOptions) {
+  const { granted, repositoryClient, botLogin } = gateAppClient(o);
+
+  async function checkGraph(c: RepositoryClient, patch: ProductPatch) {
     const graph = await c.read("graph.md", "main");
     const now = graph === undefined ? null : sha256Hex(graph.text);
     if (now !== patch.baseGraphSha256) {
@@ -172,9 +217,7 @@ export function productWriter(o: { fetch: Fetch; appId: number; privateKey: stri
     }
     const c = await repositoryClient(patch.repository);
 
-    const app = await asApp(`${API}/app`);
-    if (!app.ok) throw new Error(`GitHub refused reading the app (${app.status})`);
-    const bot = `${((await app.json()) as { slug: string }).slug}[bot]`;
+    const bot = await botLogin();
     const res = await c.call(`/pulls/${m[2]}`);
     if (!res.ok) throw new Error(`GitHub refused reading the pull request (${res.status})`);
     const pr = (await res.json()) as {

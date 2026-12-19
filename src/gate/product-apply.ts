@@ -1,12 +1,12 @@
 // J-102: the gate applies a product patch and merges it once its checks pass (ADR-0022, ADR-0023, ADR-0004).
-// One pull request per patch. While checks run it waits, up to a number of attempts; a refusal stops it at once.
+// Also used for a job's tests and implementation patches (src/gate/job-writer.ts). One pull request per patch. While checks run it waits, up to a number of attempts; a refusal stops it at once.
 // Tests: tests/J-102/product-owner-workflow.test.ts.
 import type { ProductPatch } from "../product-owner/product-owner.ts";
 import type { MergeResult } from "./product-writer.ts";
 
-export interface GateWriter {
-  apply(patch: ProductPatch): Promise<string>;
-  merge(prUrl: string, patch: ProductPatch): Promise<MergeResult>;
+export interface GateWriter<P = ProductPatch> {
+  apply(patch: P): Promise<string>;
+  merge(prUrl: string, patch: P): Promise<MergeResult<string>>;
 }
 
 export type ApplyResult =
@@ -14,8 +14,8 @@ export type ApplyResult =
   | { status: "pending"; pr: string; detail: string }
   | { status: "refused"; reason?: string; detail: string; pr?: string };
 
-export async function applyAndMerge(o: {
-  writer: GateWriter; patch: ProductPatch; sleep(ms: number): Promise<void>; attempts: number; pollMs: number;
+export async function applyAndMerge<P = ProductPatch>(o: {
+  writer: GateWriter<P>; patch: P; sleep(ms: number): Promise<void>; attempts: number; pollMs: number;
 }): Promise<ApplyResult> {
   let pr: string;
   try {
