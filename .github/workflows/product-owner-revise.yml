@@ -1,0 +1,105 @@
+# J-103 (PRD-001; ADR-0022, ADR-0023, ADR-0012, ADR-0004): the product owner resolves the reviewer's challenges on
+# one outcome's jobs by revising the challenged jobs' criteria, in its product's own PRD. Started only by the owner,
+# for one outcome in outcomes/ on main whose jobs the reviewer has challenged.
+#   revise (factory-agents): reads the product's main and records with no credential and, if an unproven job has an
+#     open criteria challenge, makes the product owner's one model call, through the agents' role and the run's caps.
+#     Its output is checked by code and handed on as a revision. It writes nothing.
+#   apply (factory-gate): the gate reads its app's key through the gate's role, decodes the revision strictly, checks
+#     it again against the product's main and records, writes it to the product repository as one pull request
+#     changing only the PRD, and merges it once its checks pass. It calls no model.
+# Then the owner runs the Reviewer workflow again: it reads the new criteria, and the challenges they answer resolve.
+# Neither job can write to this repository. Nothing secret is in GitHub: AWS credentials come from GitHub OIDC and
+# expire within the hour.
+name: Product owner revision
+
+on:
+  workflow_dispatch:
+    inputs:
+      outcome:
+        description: "The approved outcome whose challenged jobs to revise, for example outcomes/tic-tac-toe.md"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  revise:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: factory-agents
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      revision: ${{ steps.revise.outputs.revision }}
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: product-owner-revise-${{ github.run_id }}
+      FACTORY_MODEL_ID: ${{ vars.FACTORY_MODEL_ID }}
+      FACTORY_CAP_CALLS: ${{ vars.FACTORY_CAP_CALLS }}
+      FACTORY_CAP_TOKENS: ${{ vars.FACTORY_CAP_TOKENS }}
+      FACTORY_CAP_COST_USD: ${{ vars.FACTORY_CAP_COST_USD }}
+      FACTORY_CAP_MINUTES: ${{ vars.FACTORY_CAP_MINUTES }}
+      OUTCOME: ${{ inputs.outcome }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Revise the challenged jobs' criteria
+        id: revise
+        run: node src/product-owner/revise-cli.ts "$OUTCOME"
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  apply:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.revise.outputs.revision != ''
+    needs: revise
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      REVISION: ${{ needs.revise.outputs.revision }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Apply the revision to the product repository, and merge it once its checks pass
+        run: node src/gate/revision-apply-cli.ts
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
