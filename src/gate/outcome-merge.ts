@@ -1,7 +1,7 @@
 // J-703 (part B): the gate merges an approved outcome's pull request without a person (PRD-007, ADR-0014, ADR-0004).
 // pusher opens the pull request only after the owner approves the exact file, and commits only those bytes, as the
 // console app. So the gate merges a pull request when GitHub itself vouches for it: opened by the console app, on an
-// outcome/<draft ID> branch into main from this repository, one commit that the app made and GitHub verified, adding
+// outcome/<draft ID> branch into main from this repository, one commit the app authored and GitHub committed and signed, adding
 // one well-formed outcome file (the same checks pusher applies), every check run passed. It never reads a pull
 // request's description or title (J-101). Tests: tests/J-703/gate-merge.test.ts.
 import { checkDraft, sha256Hex } from "../console/pusher.ts";
@@ -25,6 +25,8 @@ const R = OUTCOME_GATE_REASONS;
 
 const OUTCOME_BRANCH = /^outcome\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PASSED = new Set(["success", "neutral", "skipped"]);
+/** The identity GitHub commits and signs as for a file written through its API. */
+const GITHUB_COMMITTER = "web-flow";
 
 export interface PullSummary {
   number: number;
@@ -60,7 +62,8 @@ export function decideOutcomePr(f: OutcomeFacts, o: { appLogin: string; reposito
 
   if (f.commits.length !== 1 || f.commits[0]!.sha !== p.head.sha) return { merge: false, reason: R.notOneCommit };
   const c = f.commits[0]!;
-  if (c.author?.login !== o.appLogin || c.committer?.login !== o.appLogin) return { merge: false, reason: R.commitNotFromApp };
+  // pusher writes the file through GitHub's API: the app is the author, and GitHub commits and signs it as web-flow.
+  if (c.author?.login !== o.appLogin || c.committer?.login !== GITHUB_COMMITTER) return { merge: false, reason: R.commitNotFromApp };
   if (c.commit.verification?.verified !== true) return { merge: false, reason: R.unverified };
 
   // The same checks pusher applied before it committed the file.
