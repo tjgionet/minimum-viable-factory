@@ -1,0 +1,41 @@
+// node src/product-owner/propose-cli.ts <outcomes/name.md>
+// The propose job of .github/workflows/product-owner.yml (J-102, ADR-0022, ADR-0023). Runs in factory-agents with
+// the agents' AWS credentials. Makes the product owner's one model call through the run's caps, and hands the checked
+// patch to the gate's job as the step output "patch". Writes nothing anywhere else.
+import { appendFileSync, readFileSync } from "node:fs";
+import { capsFromEnv } from "../run/run.ts";
+import { bedrockCliModel } from "../run/bedrock-cli.ts";
+import { encodePatch, githubGraphReader, proposeForOutcome } from "./propose-run.ts";
+
+const env = process.env;
+const need = (name: string) => {
+  const v = env[name];
+  if (v === undefined || v.trim() === "") throw new Error(`${name} is not set`);
+  return v.trim();
+};
+const outcomeFile = process.argv[2] ?? "";
+const now = () => new Date();
+const result = await proposeForOutcome({
+  outcomeFile,
+  readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),
+  factoryRepository: need("GITHUB_REPOSITORY"),
+  readGraph: githubGraphReader(globalThis.fetch as any),
+  model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 16000 }),
+  caps: capsFromEnv(env, now()),
+  now,
+});
+
+const usage = `${result.usage.calls} call, ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
+const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };
+if (!result.ok) {
+  console.log(`Refused: ${result.reason}: ${result.detail} (${usage})`);
+  summary(`### Product owner: refused\n\n\`${result.reason}\`: ${result.detail}\n\nUsage: ${usage}`);
+  process.exit(1);
+}
+const p = result.proposal;
+console.log(`Proposed ${p.prd.id} "${p.prd.title}" for ${p.repository}: ${p.jobs.length} jobs (${usage}).`);
+for (const j of p.jobs) console.log(`  ${j.id} ${j.title} (requires ${j.requires.join(", ") || "none"}; ${j.criteria.length} criteria)`);
+summary([`### Product owner: ${p.prd.id} for ${p.repository}`, "", `Usage: ${usage}`, "",
+  "| Job | Title | Requires | Criteria |", "|---|---|---|---|",
+  ...p.jobs.map((j) => `| ${j.id} | ${j.title.replace(/\|/g, "\\|")} | ${j.requires.join(", ")} | ${j.criteria.length} |`)].join("\n"));
+appendFileSync(need("GITHUB_OUTPUT"), `patch=${encodePatch(result.patch)}\n`);
