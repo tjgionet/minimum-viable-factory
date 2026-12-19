@@ -2,6 +2,7 @@
 // npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency]
 //   [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn>] [--region us-east-1] [--apply]
 // Without the four front flags, front refuses every request (as J-700 deployed it); with them, it runs the console.
+// npm run infra:deploy -- FactoryArtifacts [--region us-east-1] [--apply]   (the bucket for templates over the inline limit)
 // (ADR-0019, ADR-0021, SETUP.md 3.2). Generates the template and deploys it with the AWS CLI.
 // FactoryAgentAccess reads its subject from infra/out/subject.json.
 // Dry run unless --apply is given. Uses the owner's own AWS sign-in; no secret is read or printed.
@@ -9,19 +10,22 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { factoryAgentAccess, type Template } from "./stacks/factory-agent-access.ts";
 import { factoryConsole } from "./stacks/factory-console.ts";
+import { factoryArtifacts } from "./stacks/factory-artifacts.ts";
+import { INLINE_TEMPLATE_LIMIT, deployArgs } from "./deploy-args.ts";
 import { OUT_DIR, parseFlags, run } from "./setup/cli.ts";
 
 const flags = parseFlags(process.argv.slice(2));
 const stackName = flags.positional[0];
 const USAGE = [
-  "usage: npm run infra:deploy -- FactoryAgentAccess --email <address> --monthly-budget-usd <n> --model-id <arn> [--region <r>] [--apply]",
+  "usage: npm run infra:deploy -- FactoryArtifacts [--region <r>] [--apply]",
+  "       npm run infra:deploy -- FactoryAgentAccess --email <address> --monthly-budget-usd <n> --model-id <arn> [--region <r>] [--apply]",
   "       npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency]",
   "         [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn>] [--region <r>] [--apply]",
 ].join("\n");
-if (stackName !== "FactoryAgentAccess" && stackName !== "FactoryConsole") throw new Error(USAGE);
+if (stackName !== "FactoryAgentAccess" && stackName !== "FactoryConsole" && stackName !== "FactoryArtifacts") throw new Error(USAGE);
 
 const modelIds = flags.all("model-id");
-if (modelIds.length === 0) throw new Error("--model-id is required, once per pinned Bedrock model or inference-profile ARN");
+if (modelIds.length === 0 && stackName !== "FactoryArtifacts") throw new Error("--model-id is required, once per pinned Bedrock model or inference-profile ARN");
 const region = flags.one("region") ?? process.env["AWS_REGION"] ?? process.env["AWS_DEFAULT_REGION"];
 if (!region) throw new Error("no region: pass --region or set AWS_REGION");
 const apply = flags.has("apply");
@@ -40,7 +44,9 @@ let template: Template;
 const TESTED_TAG = "factory:tested-template";
 const stackTags: string[] = [];
 
-if (stackName === "FactoryAgentAccess") {
+if (stackName === "FactoryArtifacts") {
+  template = factoryArtifacts({ region, accountId });
+} else if (stackName === "FactoryAgentAccess") {
   const email = flags.one("email");
   if (!email) throw new Error("--email is required: the address the budget and failure alerts go to");
   const budget = Number(flags.one("monthly-budget-usd"));
@@ -95,24 +101,26 @@ if (stackName === "FactoryAgentAccess") {
 mkdirSync(OUT_DIR, { recursive: true });
 const templateFile = new URL(`${stackName}.template.json`, OUT_DIR);
 const templateText = JSON.stringify(template, null, 2) + "\n";
-// The CLI sends a template inline only up to 51,200 bytes; a larger one needs an S3 bucket, which this stack has not got.
-const INLINE_TEMPLATE_LIMIT = 51_200;
-if (Buffer.byteLength(templateText) > INLINE_TEMPLATE_LIMIT) {
-  throw new Error(`${stackName}'s template is ${Buffer.byteLength(templateText)} bytes, over CloudFormation's inline limit of ${INLINE_TEMPLATE_LIMIT}. Deploying it needs an S3 bucket for the template.`);
-}
 writeFileSync(templateFile, templateText);
 
-const args = [
-  "cloudformation", "deploy",
-  "--stack-name", stackName,
-  "--template-file", templateFile.pathname,
-  "--capabilities", "CAPABILITY_NAMED_IAM",
-  "--region", region,
-  "--no-fail-on-empty-changeset",
-  ...(stackTags.length > 0 ? ["--tags", ...stackTags] : []),
-];
+// A template over the inline limit goes through the FactoryArtifacts bucket (infra/deploy-args.ts).
+const templateBytes = Buffer.byteLength(templateText);
+let bucket: string | undefined;
+if (templateBytes > INLINE_TEMPLATE_LIMIT && stackName !== "FactoryArtifacts") {
+  try {
+    bucket = run("aws", ["cloudformation", "describe-stacks", "--stack-name", "FactoryArtifacts", "--region", region,
+      "--query", "Stacks[0].Outputs[?OutputKey=='TemplatesBucket'].OutputValue | [0]", "--output", "text"]);
+  } catch {
+    bucket = undefined;
+  }
+  if (bucket === "None" || bucket === "") bucket = undefined;
+}
+const args = deployArgs({
+  stackName, templateFile: templateFile.pathname, templateBytes, region, tags: stackTags,
+  ...(bucket === undefined ? {} : { bucket }),
+});
 console.log(`Account ${accountId}, region ${region}, ${Object.keys(template.Resources).length} resources in ${stackName}.`);
-console.log(`Template written to infra/out/${stackName}.template.json.`);
+console.log(`Template written to infra/out/${stackName}.template.json (${templateBytes} bytes${bucket === undefined ? "" : `, sent through s3://${bucket}`}).`);
 console.log(`Command: aws ${args.join(" ")}`);
 
 if (!apply) {
@@ -125,6 +133,8 @@ if (result.status !== 0) {
   console.log(`Deploy failed. Run npm run infra:verify -- ${stackName} for the cause.`);
   process.exit(result.status ?? 1);
 }
-console.log(stackName === "FactoryAgentAccess"
+console.log(stackName === "FactoryArtifacts"
+  ? "Deployed. Larger templates now go through its bucket."
+  : stackName === "FactoryAgentAccess"
   ? "Deployed. Confirm the two email subscriptions from AWS, then run npm run infra:verify -- FactoryAgentAccess."
   : "Deployed. Run npm run setup:github-app to put in the GitHub App's secrets, then npm run infra:verify -- FactoryConsole.");
