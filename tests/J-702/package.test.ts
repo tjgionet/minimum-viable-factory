@@ -64,10 +64,13 @@ function fakeSdk() {
           items.set(input.Item.id.S, input.Item);
           return {};
         }
+        // front's spend meter (J-707) updates a per-day count; J-707's own tests check it.
+        if (c === "UpdateItemCommand") return {};
         throw new Error(`unexpected ${c}`);
       }),
       GetItemCommand: command("GetItemCommand"),
       PutItemCommand: command("PutItemCommand"),
+      UpdateItemCommand: command("UpdateItemCommand"),
     },
     "@aws-sdk/client-bedrock-runtime": {
       BedrockRuntimeClient: client("bedrock", () => ({
