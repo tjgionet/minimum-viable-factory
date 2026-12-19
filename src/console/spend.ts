@@ -1,0 +1,94 @@
+// J-707: the console's spend is capped per day, and every model call leaves one log line (PRD-007, ADR-0012,
+// ADR-0021 points 7 and 9, ADR-0008). Tests: tests/J-707/spend.test.ts.
+import { createHash } from "node:crypto";
+import type { Model, ModelInput, StreamEvent } from "./chat.ts";
+
+/** front's caps per UTC day. At the pinned model's output price, a full day costs under US$7. */
+export const DAILY_CAPS: Readonly<{ calls: number; tokens: number }> = Object.freeze({ calls: 60, tokens: 400_000 });
+
+/**
+ * USD per million tokens, by model ID. Claude Sonnet 4.6 is US$3 input and US$15 output (Anthropic's pricing page,
+ * 2026-12-19). The `us.` profile is a multi-region endpoint, which costs 10 percent more on Bedrock.
+ * Amazon Bedrock's own price list is the bill: https://aws.amazon.com/bedrock/pricing/
+ */
+export const PRICES_PER_MTOK: Readonly<Record<string, { input: number; output: number }>> = Object.freeze({
+  "us.anthropic.claude-sonnet-4-6": { input: 3.3, output: 16.5 },
+});
+
+/** The name of the error a call over the day's cap throws. */
+export const SPEND_CAP_REACHED = "SpendCapReached";
+
+export interface Meter {
+  /** Whether a call could be made today, without reserving it. */
+  canSpend(day: string): Promise<boolean>;
+  /** Reserves one call; false when the day's calls or tokens are at their cap. */
+  reserve(day: string): Promise<boolean>;
+  /** Adds a call's tokens to the day. */
+  record(day: string, tokens: number): Promise<void>;
+}
+
+type Log = (line: string) => void;
+
+const modelKey = (modelId: string) => modelId.slice(modelId.lastIndexOf("/") + 1);
+
+export function costUsd(modelId: string, inputTokens: number, outputTokens: number): number {
+  const p = PRICES_PER_MTOK[modelKey(modelId)];
+  if (p === undefined) throw new Error(`no price for model ${modelId}`);
+  return (inputTokens * p.input + outputTokens * p.output) / 1_000_000;
+}
+
+export const dayOf = (now: Date) => now.toISOString().slice(0, 10);
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+export function capReached(): Error {
+  const e = new Error(`Today's chat limit is reached (${DAILY_CAPS.calls} calls or ${DAILY_CAPS.tokens.toLocaleString("en-US")} tokens). It resets at midnight UTC.`);
+  e.name = SPEND_CAP_REACHED;
+  return e;
+}
+
+/** The model, with each call reserved against the day's cap first and logged after. */
+export function meteredModel(o: { model: Model; meter: Meter; draftId: string; now: () => Date; log: Log }): Model {
+  return async function* (input: ModelInput): AsyncIterable<StreamEvent> {
+    costUsd(input.modelId, 0, 0); // an unpriced model is refused before it is called
+    const day = dayOf(o.now());
+    if (!(await o.meter.reserve(day))) throw capReached();
+    let reply = "";
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let stopReason = "";
+    let error: string | undefined;
+    try {
+      for await (const e of o.model(input)) {
+        const delta = e.contentBlockDelta?.delta;
+        if (typeof delta?.text === "string") reply += delta.text;
+        if (typeof delta?.toolUse?.input === "string") reply += delta.toolUse.input;
+        if (e.messageStop) stopReason = String(e.messageStop.stopReason ?? "");
+        const usage = e.metadata?.usage;
+        if (usage) {
+          inputTokens = Number(usage.inputTokens ?? 0);
+          outputTokens = Number(usage.outputTokens ?? 0);
+        }
+        yield e;
+      }
+    } catch (e) {
+      error = e instanceof Error ? e.name : "unknown";
+      throw e;
+    } finally {
+      await o.meter.record(day, inputTokens + outputTokens);
+      o.log(JSON.stringify({
+        fn: "front",
+        event: "model_call",
+        draft: o.draftId,
+        model: input.modelId,
+        promptSha256: sha256(JSON.stringify({ system: input.system, messages: input.messages })),
+        replySha256: sha256(reply),
+        inputTokens,
+        outputTokens,
+        costUsd: costUsd(input.modelId, inputTokens, outputTokens),
+        stopReason,
+        ...(error === undefined ? {} : { error }),
+      }));
+    }
+  };
+}

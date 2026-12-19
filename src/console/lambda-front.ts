@@ -6,6 +6,7 @@ import { frontApp } from "./front.ts";
 import { bedrockModel } from "./chat.ts";
 import { githubApi } from "./github-app.ts";
 import { STATE_TTL_SECONDS } from "./session.ts";
+import { DAILY_CAPS, type Meter } from "./spend.ts";
 
 export interface Runtime {
   awslambda: any;
@@ -80,7 +81,47 @@ export function makeHandler(rt: Runtime) {
     },
   };
 
+  // The day's spend, one item per UTC day in the drafts table. A call is reserved by one conditional, atomic add,
+  // so two requests at once cannot both pass the cap; its tokens are added after it (J-707).
+  const SPEND_PREFIX = "spend#";
+  const names = { "#calls": "calls", "#tokens": "tokens", "#expires": "expires" };
+  const keep = () => ({ N: String(Math.floor(Date.now() / 1000) + 3 * 24 * 3600) });
+  const meter: Meter = {
+    async canSpend(day) {
+      const out = await db.send(new ddb.GetItemCommand({ TableName: table, Key: { id: { S: SPEND_PREFIX + day } }, ConsistentRead: true }));
+      const calls = Number(out.Item?.calls?.N ?? 0);
+      const tokens = Number(out.Item?.tokens?.N ?? 0);
+      return calls < DAILY_CAPS.calls && tokens < DAILY_CAPS.tokens;
+    },
+    async reserve(day) {
+      try {
+        await db.send(new ddb.UpdateItemCommand({
+          TableName: table,
+          Key: { id: { S: SPEND_PREFIX + day } },
+          UpdateExpression: "ADD #calls :one SET #expires = :expires",
+          ConditionExpression: "(attribute_not_exists(#calls) OR #calls < :calls) AND (attribute_not_exists(#tokens) OR #tokens < :tokens)",
+          ExpressionAttributeNames: names,
+          ExpressionAttributeValues: { ":one": { N: "1" }, ":calls": { N: String(DAILY_CAPS.calls) }, ":tokens": { N: String(DAILY_CAPS.tokens) }, ":expires": keep() },
+        }));
+        return true;
+      } catch (e) {
+        if ((e as { name?: unknown } | null)?.name === "ConditionalCheckFailedException") return false;
+        throw e;
+      }
+    },
+    async record(day, tokens) {
+      await db.send(new ddb.UpdateItemCommand({
+        TableName: table,
+        Key: { id: { S: SPEND_PREFIX + day } },
+        UpdateExpression: "ADD #tokens :n SET #expires = :expires",
+        ExpressionAttributeNames: { "#tokens": "tokens", "#expires": "expires" },
+        ExpressionAttributeValues: { ":n": { N: String(Math.max(0, Math.floor(tokens))) }, ":expires": keep() },
+      }));
+    },
+  };
+
   const handle = frontApp({
+    meter,
     config,
     secrets: loadSecrets,
     drafts,
