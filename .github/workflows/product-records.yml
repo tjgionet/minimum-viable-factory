@@ -7,6 +7,9 @@
 #   dismiss:  dismisses one open challenge, with a reason. Only the owner can start this workflow, and the gate checks
 #             again that the one dismissing is the owner (src/gate/challenge-records.ts). Needs product, challenge
 #             and reason.
+#   send-back: sends one job whose challenges wait for the owner back for one more review round (ADR-0025), with a
+#             reason. Only the owner can start this workflow, and the gate checks again that the one sending it back
+#             is the owner (src/gate/challenge-records.ts). Needs product, job and reason.
 # Nothing secret is in GitHub: AWS credentials come from GitHub OIDC and expire within the hour.
 name: Product records
 
@@ -14,12 +17,13 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "evidence (record a merged job's proof) or dismiss (dismiss a challenge)"
+        description: "evidence (record a merged job's proof), dismiss (dismiss a challenge) or send-back (one more review round for a job waiting for the owner)"
         required: true
         type: choice
         options:
           - evidence
           - dismiss
+          - send-back
       product:
         description: "The product repository, owner/name, for example tjgionet/tictactoe"
         required: true
@@ -29,7 +33,7 @@ on:
         required: false
         type: string
       job:
-        description: "evidence: the job, for example J-1"
+        description: "evidence or send-back: the job, for example J-1"
         required: false
         type: string
       challenge:
@@ -37,7 +41,7 @@ on:
         required: false
         type: string
       reason:
-        description: "dismiss: why the challenge is dismissed"
+        description: "dismiss: why the challenge is dismissed; send-back: why the job gets one more round"
         required: false
         type: string
 
