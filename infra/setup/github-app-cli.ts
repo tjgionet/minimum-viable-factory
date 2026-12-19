@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { OUT_DIR, parseFlags, run } from "./cli.ts";
-import { appManifest, convert, manifestForm, putSecretCommand } from "./github-app.ts";
+import { appManifest, convert, manifestForm, writeSecret } from "./github-app.ts";
 
 const flags = parseFlags(process.argv.slice(2));
 const region = flags.one("region") ?? process.env["AWS_REGION"] ?? process.env["AWS_DEFAULT_REGION"];
@@ -26,11 +26,7 @@ const consoleUrl = run("aws", [
 ]);
 if (!consoleUrl.startsWith("https://")) throw new Error("FactoryConsole has no ConsoleUrl output. Deploy it first: npm run infra:deploy -- FactoryConsole ...");
 
-const putSecret = async (secretId: string, value: string) => {
-  const r = spawnSync("aws", putSecretCommand(secretId, region), { input: value, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
-  if (r.error) throw new Error(`aws could not run: ${r.error.message}`);
-  if (r.status !== 0) throw new Error((r.stderr || "aws failed").trim());
-};
+const putSecret = async (secretId: string, value: string) => writeSecret(secretId, value, region);
 
 const state = randomBytes(32).toString("base64url");
 const returned = (q: URLSearchParams) => {

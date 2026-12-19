@@ -2,6 +2,7 @@
 // The owner clicks Create on a pre-filled GitHub page; GitHub sends a one-time code to a local address; the code is
 // exchanged for the app's credentials, which go straight to Secrets Manager. Nothing secret is returned, printed,
 // written to disk or put on a command line. Tests: tests/J-700/github-app-setup.test.ts.
+import { spawnSync } from "node:child_process";
 import { GITHUB_APP_PERMISSIONS } from "../../src/console/github-app.ts";
 
 /** The Secrets Manager names the console stack creates (infra/stacks/factory-console.ts). */
@@ -108,4 +109,20 @@ export function putSecretCommand(secretId: string, region: string): string[] {
     "--region", region,
     "--query", "VersionId", "--output", "text",
   ];
+}
+
+/**
+ * Writes one secret with the AWS CLI, the value on standard input. Node gives a child a socket for standard input,
+ * which the CLI cannot open as file:///dev/stdin, so the value goes through cat, which hands the CLI a real pipe.
+ * The command and its arguments are passed to sh as positional parameters, never parsed as shell text.
+ */
+export function writeSecret(secretId: string, value: string, region: string, aws = "aws"): void {
+  const r = spawnSync("sh", ["-c", 'cat | "$@"', "sh", aws, ...putSecretCommand(secretId, region)], {
+    input: value, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"],
+  });
+  if (r.error) throw new Error(`${aws} could not run: ${r.error.message}`);
+  if (r.status !== 0) {
+    const said = (r.stderr || `${aws} failed`).trim();
+    throw new Error(said.includes(value) ? "(message withheld: it quoted the secret)" : said);
+  }
 }
