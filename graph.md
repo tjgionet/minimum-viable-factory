@@ -82,7 +82,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Accepted |
 | [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements attach to every job; three in v1, including source-and-identity access | Accepted |
 | [ADR-0017](adr/ADR-0017-sonnet-4-6-until-5x-opens.md) | Agents use Claude Sonnet 4.6 until AWS opens the 5.x models | Accepted |
-| [ADR-0022](adr/ADR-0022-each-product-has-its-own-repository.md) | Each product has its own repository, and its graph lives there | Proposed |
+| [ADR-0022](adr/ADR-0022-each-product-has-its-own-repository.md) | Each product has its own repository, and its graph lives there | Accepted |
 
 Edges: ADR-0014 limits `pusher` to opening pull requests.
 
