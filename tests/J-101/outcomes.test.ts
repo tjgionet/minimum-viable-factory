@@ -126,10 +126,11 @@ test("a repository with no outcomes/ on main has no outcomes", () => {
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 
-// One exception, by name: the gate's outcome merge (J-703) lists pull requests so it can merge approved outcomes. It
-// reads pull request metadata, never a description or title; tests/J-703/gate-merge.test.ts proves that by handing
-// it pull requests whose description and title throw when read.
-const READS_PULL_METADATA_ONLY = new Set(["src/gate/outcome-merge.ts"]);
+// Two exceptions, by name, both the gate's. Its outcome merge (J-703) lists pull requests so it can merge approved
+// outcomes, and its product writer (J-102) checks the pull request it opened in a product repository before merging
+// it. Each reads pull request metadata, never a description or title; tests/J-703/gate-merge.test.ts and
+// tests/J-102/product-writer.test.ts prove that by handing them pull requests whose description and title throw when read.
+const READS_PULL_METADATA_ONLY = new Set(["src/gate/outcome-merge.ts", "src/gate/product-writer.ts"]);
 
 test("no factory code reads GitHub issues, comments, or pull request bodies", () => {
   const offenders: string[] = [];
