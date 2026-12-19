@@ -4,18 +4,12 @@
 // "## Done when" list. One that cannot be read stops the read, naming the file.
 import { execFileSync } from "node:child_process";
 import type { GraphStore } from "../store/graph-store.ts";
+import { parseOutcome, type Outcome } from "./parse.ts";
+
+export { parseOutcome, type Outcome };
 
 /** The only ref outcomes are read from. */
 export const OUTCOME_REF = "main";
-
-export interface Outcome {
-  id: string;
-  file: string;
-  commit: string;
-  title: string;
-  personas: string[];
-  doneWhen: string[];
-}
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -30,27 +24,7 @@ export function readOutcomes(repo: string): Outcome[] {
     .filter((m): m is RegExpExecArray => m !== null && m[1] === "blob" && /^outcomes\/[^/]+\.md$/.test(m[2]!))
     .map((m) => m[2]!)
     .sort();
-  return files.map((file) => parse(file, commit, git(repo, "show", `${commit}:${file}`)));
-}
-
-function parse(file: string, commit: string, text: string): Outcome {
-  const fail = (why: string): never => { throw new Error(`${file}: ${why}`); };
-  const lines = text.split(/\r?\n/);
-  const title = lines.find((l) => /^# \S/.test(l))?.slice(2).trim() ?? fail("no \"# Title\" line");
-  const personasLine = lines.find((l) => /^Personas:/i.test(l)) ?? fail("no \"Personas:\" line");
-  const personas = personasLine.replace(/^Personas:/i, "").split(",").map((p) => p.trim()).filter((p) => p !== "");
-  if (personas.length === 0) fail("the Personas: line names no persona");
-  const start = lines.findIndex((l) => /^## Done when\s*$/i.test(l));
-  if (start < 0) fail("no \"## Done when\" section");
-  const doneWhen: string[] = [];
-  for (const l of lines.slice(start + 1)) {
-    if (/^#{1,2} /.test(l)) break;
-    const item = /^\s*[-*]\s+(.*\S)\s*$/.exec(l);
-    if (item) doneWhen.push(item[1]!);
-  }
-  if (doneWhen.length === 0) fail("the \"## Done when\" section lists nothing");
-  const name = file.slice("outcomes/".length, -".md".length);
-  return { id: `outcome-${name}`, file, commit, title, personas, doneWhen };
+  return files.map((file) => parseOutcome(file, commit, git(repo, "show", `${commit}:${file}`)));
 }
 
 /** Adds an outcome node for each outcome on main not already in the store. Returns the ids added. */

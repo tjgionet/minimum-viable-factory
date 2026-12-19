@@ -120,7 +120,22 @@ export function makeHandler(rt: Runtime) {
     },
   };
 
+  // Approval: front invokes pusher and returns its answer (J-703). The Lambda client is loaded on first use.
+  let lambda: { client: any; Invoke: any } | undefined;
+  const approve = env["PUSHER_FUNCTION"] === undefined ? undefined : async (request: { session: string; draftId: string; sha256: string }) => {
+    if (lambda === undefined) {
+      const m = rt.require("@aws-sdk/client-lambda");
+      lambda = { client: new m.LambdaClient({}), Invoke: m.InvokeCommand };
+    }
+    const out = await lambda.client.send(new lambda.Invoke({
+      FunctionName: env["PUSHER_FUNCTION"], InvocationType: "RequestResponse", Payload: new TextEncoder().encode(JSON.stringify(request)),
+    }));
+    if (out.FunctionError) throw new Error(`pusher failed: ${out.FunctionError}`);
+    return JSON.parse(new TextDecoder().decode(out.Payload));
+  };
+
   const handle = frontApp({
+    ...(approve === undefined ? {} : { approve }),
     meter,
     config,
     secrets: loadSecrets,

@@ -7,7 +7,8 @@
 //            the GitHub App's client secret and the session signing key, and may invoke pusher.
 //   pusher — no URL, no model. Reads the approved draft, the GitHub App's private key and the signing key.
 // With `front` configured, front runs the console (src/console/lambda-front.ts, bundled by infra/bundle.ts); without
-// it, front refuses every request with reason code no_session (ADR-0015). pusher refuses everything until J-703.
+// it, front refuses every request with reason code no_session (ADR-0015). Likewise pusher runs
+// src/console/lambda-pusher.ts with `pusher` configured (J-703), and refuses everything without it.
 
 export interface ConsoleConfig {
   region: string;
@@ -26,6 +27,11 @@ export interface ConsoleConfig {
     repository: string;
     /** The model the chat calls: one of modelIds (ADR-0017). */
     chatModelId: string;
+  };
+  /** pusher's code and the console GitHub App it opens pull requests with (J-703). Needs `front`. */
+  pusher?: {
+    /** The console GitHub App's numeric ID (not secret). */
+    appId: number;
   };
 }
 
@@ -80,6 +86,20 @@ function validate(c: ConsoleConfig): void {
     runPageUrl(f.repository); // throws unless owner/name
     if (!c.modelIds.includes(f.chatModelId)) throw new Error(`front.chatModelId must be one of modelIds, got "${f.chatModelId}"`);
   }
+  if (c.pusher !== undefined) {
+    if (c.front === undefined) throw new Error("pusher needs front's config: the owner and the repository");
+    if (!Number.isSafeInteger(c.pusher.appId) || c.pusher.appId < 1) throw new Error(`pusher.appId must be a GitHub App ID, got ${c.pusher.appId}`);
+  }
+}
+
+// pusher's code: src/console/lambda-pusher.ts and what it imports. A plain handler: front invokes it directly.
+function pusherCode(): string {
+  const entry = fileURLToPath(new URL("../../src/console/lambda-pusher.ts", import.meta.url));
+  return bundle(entry, [
+    "exports.handler = __entry().makePusherHandler({",
+    "  require, env: process.env, fetch: globalThis.fetch, log: (line) => console.log(line),",
+    "});",
+  ].join("\n"));
 }
 
 // front's console code: src/console/lambda-front.ts and what it imports, as one CommonJS file. The Lambda runtime
@@ -199,11 +219,23 @@ export function factoryConsole(c: ConsoleConfig): Template {
       Description: "Opens the pull request for an approved outcome. No URL; invoked only by front's approval handler.",
       Runtime: RUNTIME,
       Handler: "index.handler",
-      Code: { ZipFile: refusingHandler("pusher") },
+      Code: { ZipFile: c.pusher === undefined ? refusingHandler("pusher") : pusherCode() },
       Role: arn("PusherRole"),
       Timeout: 30,
       MemorySize: 256,
       LoggingConfig: { LogGroup: { Ref: "PusherLogGroup" }, LogFormat: "Text" },
+      ...(c.pusher === undefined || c.front === undefined ? {} : {
+        Environment: {
+          Variables: {
+            DRAFTS_TABLE: { Ref: "DraftsTable" },
+            PRIVATE_KEY_ARN: { Ref: "GitHubAppPrivateKey" },
+            SIGNING_KEY_ARN: { Ref: "SessionSigningKey" },
+            OWNER_ID: String(c.front.ownerId),
+            GITHUB_APP_ID: String(c.pusher.appId),
+            REPOSITORY: c.front.repository,
+          },
+        },
+      }),
     },
   };
 

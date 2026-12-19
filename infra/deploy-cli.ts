@@ -1,6 +1,6 @@
 // npm run infra:deploy -- FactoryAgentAccess --email you@example.com --monthly-budget-usd 50 --model-id <arn> [--region us-east-1] [--apply]
 // npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency]
-//   [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn>] [--region us-east-1] [--apply]
+//   [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn> [--github-app-id <id>]] [--region us-east-1] [--apply]
 // Without the four front flags, front refuses every request (as J-700 deployed it); with them, it runs the console.
 // npm run infra:deploy -- FactoryArtifacts [--region us-east-1] [--apply]   (the bucket for templates over the inline limit)
 // (ADR-0019, ADR-0021, SETUP.md 3.2). Generates the template and deploys it with the AWS CLI.
@@ -66,6 +66,8 @@ if (stackName === "FactoryArtifacts") {
   if (given.length !== 0 && given.length !== FRONT_FLAGS.length) {
     throw new Error(`give all of --${FRONT_FLAGS.join(", --")} or none; missing --${FRONT_FLAGS.filter((f) => !given.includes(f)).join(", --")}`);
   }
+  // pusher opens outcome pull requests only with the console app's ID (J-703); without it, it refuses everything.
+  const appId = flags.one("github-app-id");
   template = factoryConsole({
     region, accountId, modelIds, frontReservedConcurrency: concurrency,
     ...(given.length === 0 ? {} : {
@@ -76,8 +78,10 @@ if (stackName === "FactoryArtifacts") {
         chatModelId: flags.one("chat-model-id")!,
       },
     }),
+    ...(appId === undefined ? {} : { pusher: { appId: Number(appId) } }),
   });
   if (given.length === 0) console.log("front will refuse every request: the four front flags were not given.");
+  if (appId === undefined) console.log("pusher will refuse every request: --github-app-id was not given.");
   // Lambda keeps at least 10 concurrent executions unreserved, so reserving any needs an account limit above 10.
   // A new account starts at 10. --skip-reserved-concurrency deploys without the reservation until the quota rises:
   // the account limit then caps front instead. The stack is tagged as short of its tested template, and

@@ -3,7 +3,8 @@
 // link to GitHub's Run page (J-704). Every outside service is passed in, so this file makes no call of its own.
 // Tests: tests/J-702/front.test.ts.
 import { randomBytes } from "node:crypto";
-import { STATE_COOKIE_NAME, completeSignIn, guard, startSignIn, type GitHubApi } from "./session.ts";
+import { COOKIE_NAME, STATE_COOKIE_NAME, completeSignIn, guard, startSignIn, type GitHubApi } from "./session.ts";
+import { newFileDiff, sha256Hex } from "./diff.ts";
 import { chat, type DraftStore, type Model } from "./chat.ts";
 import { runButton } from "./run-link.ts";
 import { SPEND_CAP_REACHED, capReached, dayOf, meteredModel, type Meter } from "./spend.ts";
@@ -28,9 +29,13 @@ export interface FrontDeps {
   log: Log;
   /** The day's spend cap (J-707). The deployed front always has one. */
   meter?: Meter;
+  /** Passes an approval to pusher (J-703). Without it, approval is not set up. */
+  approve?(request: { session: string; draftId: string; sha256: string }): Promise<{ ok: boolean; pr?: string; reason?: string }>;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+const JSON_TYPE = { "content-type": "application/json; charset=utf-8" };
 const NO_STORE = { "cache-control": "no-store" };
 
 async function send(open: Open, statusCode: number, body: string, headers: Record<string, string> = {}, cookies?: string[]) {
@@ -73,6 +78,25 @@ form.addEventListener("submit", async (e) => {
     if (!res.ok && !them.textContent) them.textContent = "Refused (" + res.status + ").";
   } catch { them.textContent += " [connection lost]"; }
   form.querySelector("button").disabled = false;
+  if (draftId) showDraft();
+});
+// The draft, exactly as it would be committed, and the hash of what is shown: approving sends that hash back.
+const panel = document.getElementById("draft"), diff = document.getElementById("diff"), approve = document.getElementById("approve"), result = document.getElementById("result");
+let shown = null;
+async function showDraft() {
+  const res = await fetch("/draft?id=" + encodeURIComponent(draftId));
+  if (!res.ok) { panel.hidden = true; return; }
+  shown = await res.json();
+  diff.textContent = shown.diff; result.textContent = ""; approve.disabled = false; panel.hidden = false;
+}
+approve.addEventListener("click", async () => {
+  if (!shown) return;
+  approve.disabled = true; result.textContent = "Opening the pull request...";
+  const res = await fetch("/approve", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ draftId: shown.id, sha256: shown.sha256 }) });
+  const r = await res.json().catch(() => ({}));
+  if (r.ok && r.pr) { result.textContent = ""; const a = document.createElement("a"); a.href = r.pr; a.textContent = "Pull request opened"; a.target = "_blank"; a.rel = "noopener noreferrer"; result.append(a); }
+  else { result.textContent = "Not opened: " + (r.reason || res.status); approve.disabled = false; }
 });`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Factory console</title>` +
     `<meta name="viewport" content="width=device-width, initial-scale=1"></head><body>` +
@@ -80,6 +104,7 @@ form.addEventListener("submit", async (e) => {
     `<section id="log" aria-live="polite"></section>` +
     `<form id="chat"><textarea id="text" rows="4" cols="60" aria-label="Message to the product owner"></textarea>` +
     `<button type="submit">Send</button></form>` +
+    `<section id="draft" hidden><h2>Draft</h2><pre id="diff"></pre><button id="approve" type="button">Approve</button> <span id="result"></span></section>` +
     `<script nonce="${escape(nonce)}">${script}</script></body></html>`;
 }
 
@@ -147,6 +172,29 @@ export function frontApp(d: FrontDeps) {
         "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer",
       });
+    }
+
+    if (path === "/draft") {
+      if (method !== "GET") return send(open, 405, "Method not allowed.", { allow: "GET" });
+      const q = event?.queryStringParameters ?? Object.fromEntries(new URLSearchParams(String(event?.rawQueryString ?? "")));
+      const id = typeof q.id === "string" ? q.id : "";
+      if (!UUID.test(id)) return send(open, 400, "Bad request.");
+      const draft = await d.drafts.get(id);
+      if (draft === undefined || typeof draft.path !== "string" || typeof draft.content !== "string") return send(open, 404, "No draft yet.");
+      return send(open, 200, JSON.stringify({ id, path: draft.path, content: draft.content, sha256: sha256Hex(draft.content), diff: newFileDiff(draft.path, draft.content) }), JSON_TYPE);
+    }
+
+    if (path === "/approve") {
+      if (method !== "POST") return send(open, 405, "Method not allowed.", { allow: "POST" });
+      if (!/^application\/json\s*(;|$)/i.test(header(event, "content-type"))) return send(open, 415, "Send JSON.");
+      let req: unknown;
+      try { req = JSON.parse(body(event)); } catch { return send(open, 400, "Bad request."); }
+      const { draftId, sha256 } = (typeof req === "object" && req !== null && !Array.isArray(req) ? req : {}) as Record<string, unknown>;
+      if (typeof draftId !== "string" || !UUID.test(draftId) || typeof sha256 !== "string" || !SHA256.test(sha256)) return send(open, 400, "Bad request.");
+      if (d.approve === undefined) return send(open, 503, JSON.stringify({ ok: false, reason: "approval_not_set_up" }), JSON_TYPE);
+      // pusher checks the owner's own session again: front passes it on, as J-701 requires.
+      const r = await d.approve({ session: cookie(event, COOKIE_NAME)!, draftId, sha256 });
+      return send(open, r.ok ? 200 : 409, JSON.stringify(r.ok ? { ok: true, pr: r.pr } : { ok: false, reason: r.reason }), JSON_TYPE);
     }
 
     if (path === "/chat") {
