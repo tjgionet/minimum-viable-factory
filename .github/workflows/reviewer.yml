@@ -2,7 +2,10 @@
 # in its product's own graph, against the outcome and its personas, and reports what they leave out. Started only by
 # the owner, for one outcome in outcomes/ on main whose jobs the product owner has written to the product.
 #   review (factory-agents): the reviewer's one model call, through the agents' role and the run's caps. Its output
-#     is checked by code and shown in the step summary. It writes nothing.
+#     is checked by code, shown in the step summary, and handed on as a review patch. It writes nothing.
+#   record (factory-gate): the gate decodes the review patch strictly, checks it again against the product's main,
+#     and records the challenges in the product's records (its factory-state branch), with the gate app's token for
+#     that one repository. It calls no model and holds no write access to this repository.
 # Nothing secret is in GitHub: AWS credentials come from GitHub OIDC and expire within the hour.
 name: Reviewer
 
@@ -25,6 +28,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      review: ${{ steps.review.outputs.review }}
     env:
       AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
       AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
@@ -53,7 +58,45 @@ jobs:
           umask 077
           printf '%s' "$token" > "$token_file"
       - name: Review the outcome's jobs' criteria
+        id: review
         run: node src/reviewer/review-cli.ts "$OUTCOME"
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  record:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.review.outputs.review != ''
+    needs: review
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      REVIEW: ${{ needs.review.outputs.review }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Record the challenges in the product's records
+        run: node src/gate/records-cli.ts review
       - name: Remove the token
         if: always()
         run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
