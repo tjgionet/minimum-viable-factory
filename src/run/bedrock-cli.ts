@@ -1,28 +1,38 @@
 // A Model that calls Bedrock's Converse through the AWS CLI already on GitHub's runners (ADR-0012, ADR-0017).
-// The factory takes on no package for this. The request, prompt included, goes on the CLI's standard input,
-// never on its command line. The job's AWS credentials come from GitHub OIDC (factory-agents). Each reply's usage is
+// The factory takes on no package for this. The request, prompt included, goes in a private temporary file,
+// never on the CLI's command line. The job's AWS credentials come from GitHub OIDC (factory-agents). Each reply's usage is
 // priced from Bedrock's reported tokens. A reply cut off at its token limit is an error, never a partial output.
 // Tests: tests/J-102/product-owner-workflow.test.ts.
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { costUsd } from "../console/spend.ts";
 import type { Model } from "./run.ts";
 
-export type Exec = (args: string[], input: string) => { status: number | null; stdout: string; stderr: string };
+export type Exec = (args: string[], request: string) => { status: number | null; stdout: string; stderr: string };
 
-/** The AWS CLI arguments: Converse, its whole request read from standard input. */
+/** The AWS CLI arguments for Converse. awsExec adds the request file. */
 export function converseArgs(region: string): string[] {
-  return ["bedrock-runtime", "converse", "--cli-input-json", "file:///dev/stdin", "--region", region, "--output", "json"];
+  return ["bedrock-runtime", "converse", "--region", region, "--output", "json"];
 }
 
 /**
- * Runs the AWS CLI with the input on standard input. Node gives a child a socket for standard input, which the CLI
- * cannot open as file:///dev/stdin, so the input goes through cat, which hands the CLI a real pipe. The command and
- * its arguments are passed to sh as positional parameters, never parsed as shell text.
+ * Runs the AWS CLI with the request in a private file: the CLI cannot read --cli-input-json from standard input
+ * (it rejected it as invalid JSON on the first live run, 2026-12-19). The file is in a folder only this user can
+ * open, readable only by this user, and removed as soon as the CLI ends. Nothing goes through a shell.
  */
-export const awsExec = (aws = "aws"): Exec => (args, input) => {
-  const r = spawnSync("sh", ["-c", 'cat | "$@"', "sh", aws, ...args], { input, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-  if (r.error) return { status: null, stdout: "", stderr: `${aws} could not run: ${r.error.message}` };
-  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+export const awsExec = (aws = "aws"): Exec => (args, request) => {
+  const dir = mkdtempSync(join(tmpdir(), "bedrock-request-"));
+  try {
+    const file = join(dir, "request.json");
+    writeFileSync(file, request, { mode: 0o600 });
+    const r = spawnSync(aws, [...args, "--cli-input-json", `file://${file}`], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+    if (r.error) return { status: null, stdout: "", stderr: `${aws} could not run: ${r.error.message}` };
+    return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 };
 
 export function bedrockCliModel(o: { modelId: string; region: string; maxTokens: number; exec?: Exec }): Model {
