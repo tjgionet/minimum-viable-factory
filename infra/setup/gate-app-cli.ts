@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { OUT_DIR, parseFlags, run } from "./cli.ts";
+import { OUT_DIR, openInBrowser, parseFlags, run } from "./cli.ts";
 import { manifestForm, writeSecret } from "./github-app.ts";
 import { convertGateApp, gateAppManifest, gateEnvironmentRequests } from "./gate-app.ts";
 import { GATE_ENVIRONMENT, GATE_SECRET_ID } from "../stacks/factory-gate.ts";
@@ -99,7 +99,7 @@ const finished = new Promise<void>((resolve, reject) => {
 
 const start = `http://127.0.0.1:${port}/`;
 console.log(`Opening ${start} . If no browser opens, open it yourself.`);
-spawnSync(process.platform === "darwin" ? "open" : "xdg-open", [start], { stdio: "ignore" });
+openInBrowser(start);
 try {
   await finished;
 } finally {

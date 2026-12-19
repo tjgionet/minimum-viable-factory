@@ -1,6 +1,6 @@
 // Shared helpers for the owner-run infra scripts (ADR-0019). No packages. Commands run without a shell, with arguments
 // passed as a list. Nothing here prints or stores a secret.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 
 export interface Flags {
   positional: string[];
@@ -46,3 +46,15 @@ export function run(command: string, args: string[]): string {
 
 /** Where the scripts keep generated files. Git-ignored (infra/out/ in .gitignore). */
 export const OUT_DIR = new URL("../out/", import.meta.url);
+
+/**
+ * Opens an address in the owner's browser and returns at once. The scripts serve their page from this process, so
+ * waiting for the browser (xdg-open can run until the browser closes) would stop the page from being served.
+ * If no browser starts, the script has already printed the address to open by hand.
+ */
+export function openInBrowser(url: string, opener = process.platform === "darwin" ? "open" : "xdg-open"): ChildProcess {
+  const child = spawn(opener, [url], { stdio: "ignore", detached: true });
+  child.on("error", () => {});
+  child.unref();
+  return child;
+}
