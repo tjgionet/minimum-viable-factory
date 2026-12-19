@@ -1,0 +1,57 @@
+// node src/build-job/build-cli.ts <tests|implementation>
+// The agent jobs of .github/workflows/build-job.yml (J-106 slice; ADR-0022, ADR-0023, ADR-0012). Run in
+// factory-agents with the agents' AWS credentials and no write access. Reads the product repository (PRODUCT) at its
+// main, makes one model call for the stage through the run's caps, and hands the checked patch to the gate's job as
+// the step output "patch" (empty when the stage is skipped), and the job as "job". Writes nothing anywhere else.
+import { appendFileSync } from "node:fs";
+import { capsFromEnv } from "../run/run.ts";
+import { bedrockCliModel } from "../run/bedrock-cli.ts";
+import { proposeStage } from "./build-job.ts";
+import { gitSnapshot } from "./git-snapshot.ts";
+import { encodeJobPatch } from "./job-patch.ts";
+
+const env = process.env;
+const need = (name: string) => {
+  const v = env[name];
+  if (v === undefined || v.trim() === "") throw new Error(`${name} is not set`);
+  return v.trim();
+};
+const stage = process.argv[2];
+if (stage !== "tests" && stage !== "implementation") throw new Error("the stage is tests or implementation");
+const repository = need("PRODUCT");
+const expected = env["JOB"]?.trim();
+const now = () => new Date();
+const snapshot = gitSnapshot(repository);
+let result;
+try {
+  result = await proposeStage({
+    stage,
+    repository,
+    factoryRepository: need("GITHUB_REPOSITORY"),
+    snapshot,
+    ...(expected ? { job: expected } : {}),
+    model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 32000 }),
+    caps: capsFromEnv(env, now()),
+    now,
+  });
+} finally {
+  snapshot.dispose();
+}
+
+const usage = `${result.usage.calls} call, ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
+const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };
+if (!result.ok) {
+  console.log(`Refused: ${result.reason}: ${result.detail} (${usage})`);
+  summary(`### ${stage}: refused\n\n\`${result.reason}\`: ${result.detail}\n\nUsage: ${usage}`);
+  process.exit(1);
+}
+if (result.status === "skipped") {
+  console.log(`Skipped ${stage} for ${result.job}: ${result.detail}`);
+  summary(`### ${stage} for ${result.job}: skipped\n\n${result.detail}`);
+  appendFileSync(need("GITHUB_OUTPUT"), `job=${result.job}\npatch=\n`);
+} else {
+  const files = result.patch.files.map((f) => f.path);
+  console.log(`Proposed ${stage} for ${result.job} in ${repository} at ${result.patch.baseSha}: ${files.join(", ")} (${usage}).`);
+  summary([`### ${stage} for ${result.job} in ${repository}`, "", `Usage: ${usage}`, "", ...files.map((f) => `- \`${f}\``)].join("\n"));
+  appendFileSync(need("GITHUB_OUTPUT"), `job=${result.job}\npatch=${encodeJobPatch(result.patch)}\n`);
+}

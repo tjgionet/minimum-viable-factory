@@ -1,0 +1,137 @@
+// J-106 slice: a patch for one job of a product, as data, and the path rules the gate holds it to (AGENTS.md "What
+// you may change", ADR-0004, ADR-0005, ADR-0022). Two stages, each its own pull request in the product repository:
+//   tests:           files only under tests/<job>/.
+//   implementation:  files only under the job's anchors, and never tests/, .github/ or any .git* path, graph.md,
+//                    prd/, package.json, lockfiles, .npmrc or node_modules/: those judge the work or pull code in.
+// The gate reads the anchors itself, from the product's graph.md at the commit the patch was built on; it never takes
+// them from the patch. A patch is whole files: it adds or replaces, never deletes or renames.
+// Tests: tests/J-106/job-patch.test.ts.
+
+export type Stage = "tests" | "implementation";
+
+export interface JobPatch {
+  repository: string;
+  job: string;
+  stage: Stage;
+  /** The product's main commit the patch was built on. The gate refuses it if main has moved. */
+  baseSha: string;
+  title: string;
+  files: { path: string; content: string }[];
+}
+
+/** The reason codes (ADR-0015). */
+export const JOB_PATCH_REFUSALS = {
+  factoryRepository: "factory_repository",
+  notGranted: "repository_not_granted",
+  badPatch: "bad_patch",
+  pathNotAllowed: "path_not_allowed",
+  noTestFile: "no_test_file",
+} as const;
+export type JobPatchRefusal = (typeof JOB_PATCH_REFUSALS)[keyof typeof JOB_PATCH_REFUSALS];
+type Refused = { ok: false; reason: JobPatchRefusal; detail: string };
+
+export const MAX_FILES = 40;
+export const MAX_FILE_BYTES = 128 * 1024;
+export const MAX_PATCH_BYTES = 384 * 1024;
+const JOB_ID = /^J-[0-9]{1,6}$/;
+const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
+const SHA = /^[0-9a-f]{40}$/;
+/** Test files the product's `npm test` runs. */
+export const TEST_FILE = /\.test\.ts$/;
+/** Paths an implementation never changes, whatever its anchors say. */
+const NEVER_IMPLEMENTATION = [
+  (p: string) => p === "tests" || p.startsWith("tests/"),
+  // plainPath already refuses every hidden segment; this names the rule for .github/ and .git* on its own.
+  (p: string) => p.split("/").some((s) => s.toLowerCase().startsWith(".git")),
+  (p: string) => p === "graph.md" || p === "prd" || p.startsWith("prd/"),
+  (p: string) => /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|\.npmrc)$/.test(p),
+  (p: string) => p.split("/").includes("node_modules"),
+];
+
+const refuse = (reason: JobPatchRefusal, detail: string): Refused => ({ ok: false, reason, detail });
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** A plain repository-relative file path: no "..", ".", empty or hidden segments, no leading slash. */
+export function plainPath(path: string): boolean {
+  if (path.length === 0 || path.length > 300 || path.startsWith("/") || path.endsWith("/")) return false;
+  return path.split("/").every((s) => SEGMENT.test(s));
+}
+
+/** Whether a path is inside an anchor: the anchored file itself, or under an anchored directory ("src/"). */
+function inAnchor(path: string, anchor: string): boolean {
+  if (anchor.endsWith("/")) return path.startsWith(anchor);
+  return path === anchor;
+}
+
+/** Whether the stage may write this path for this job. Anchors come from the product's graph.md, read by the caller. */
+export function allowedPath(path: string, stage: Stage, job: string, anchors: readonly string[]): boolean {
+  if (!plainPath(path) || !JOB_ID.test(job)) return false;
+  if (stage === "tests") return path.startsWith(`tests/${job}/`);
+  if (NEVER_IMPLEMENTATION.some((never) => never(path))) return false;
+  return anchors.some((a) => inAnchor(path, a));
+}
+
+/** The pull request's branch: the job, the stage, and the patch's content, so one patch is one branch. */
+export function jobBranch(patch: JobPatch, digest: (s: string) => string): string {
+  const content = digest(JSON.stringify([patch.baseSha, patch.files]));
+  return `factory/${patch.job.toLowerCase()}/${patch.stage === "tests" ? "tests" : "code"}-${content.slice(0, 12)}`;
+}
+
+/** The checks on the patch alone (the gate adds the anchors and the repository's state). */
+export function checkJobPatch(patch: JobPatch, ctx: { factoryRepository: string; granted: readonly string[]; anchors: readonly string[] }):
+  { ok: true } | Refused {
+  if (same(patch.repository, ctx.factoryRepository)) {
+    return refuse(JOB_PATCH_REFUSALS.factoryRepository, "a job patch never changes this factory repository (ADR-0022)");
+  }
+  if (!ctx.granted.some((g) => same(g, patch.repository))) {
+    return refuse(JOB_PATCH_REFUSALS.notGranted, `the gate GitHub App is not installed on ${patch.repository}`);
+  }
+  if (!JOB_ID.test(patch.job)) return refuse(JOB_PATCH_REFUSALS.badPatch, `${JSON.stringify(patch.job)} is not a job ID`);
+  if (patch.stage !== "tests" && patch.stage !== "implementation") return refuse(JOB_PATCH_REFUSALS.badPatch, "the stage is neither tests nor implementation");
+  if (!SHA.test(patch.baseSha)) return refuse(JOB_PATCH_REFUSALS.badPatch, "the base is not a commit SHA");
+  if (patch.files.length === 0 || patch.files.length > MAX_FILES) return refuse(JOB_PATCH_REFUSALS.badPatch, `a patch has 1 to ${MAX_FILES} files`);
+  const seen = new Set<string>();
+  let total = 0;
+  for (const f of patch.files) {
+    if (seen.has(f.path)) return refuse(JOB_PATCH_REFUSALS.badPatch, `${f.path} is in the patch twice`);
+    seen.add(f.path);
+    const size = Buffer.byteLength(f.content, "utf8");
+    total += size;
+    if (size > MAX_FILE_BYTES) return refuse(JOB_PATCH_REFUSALS.badPatch, `${f.path} is over ${MAX_FILE_BYTES} bytes`);
+    if (!allowedPath(f.path, patch.stage, patch.job, ctx.anchors)) {
+      const may = patch.stage === "tests" ? `tests/${patch.job}/` : `the job's anchors (${ctx.anchors.join(", ") || "none"}), outside tests/, .github/, graph.md, prd/ and package files`;
+      return refuse(JOB_PATCH_REFUSALS.pathNotAllowed, `the ${patch.stage} stage of ${patch.job} may change only ${may}, not ${JSON.stringify(f.path)}`);
+    }
+  }
+  if (total > MAX_PATCH_BYTES) return refuse(JOB_PATCH_REFUSALS.badPatch, `the patch is over ${MAX_PATCH_BYTES} bytes`);
+  if (patch.stage === "tests" && !patch.files.some((f) => TEST_FILE.test(f.path))) {
+    return refuse(JOB_PATCH_REFUSALS.noTestFile, `a tests patch has at least one tests/${patch.job}/*.test.ts file`);
+  }
+  return { ok: true };
+}
+
+export function encodeJobPatch(patch: JobPatch): string {
+  return Buffer.from(JSON.stringify(patch), "utf8").toString("base64");
+}
+
+/** Reads a patch handed over by an agent job. Anything not exactly a JobPatch is refused. */
+export function decodeJobPatch(text: string): JobPatch {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text)) throw new Error("the patch is not one base64 line");
+  let v: any;
+  try {
+    v = JSON.parse(Buffer.from(text, "base64").toString("utf8"));
+  } catch {
+    throw new Error("the patch is not JSON");
+  }
+  const exactKeys = (o: unknown, keys: string[]) =>
+    typeof o === "object" && o !== null && !Array.isArray(o) && JSON.stringify(Object.keys(o).sort()) === JSON.stringify([...keys].sort());
+  const str = (x: unknown) => typeof x === "string" && x !== "";
+  if (!exactKeys(v, ["repository", "job", "stage", "baseSha", "title", "files"])) throw new Error("the patch does not have exactly a job patch's fields");
+  if (!str(v.repository) || !str(v.job) || !str(v.title) || !str(v.baseSha)) throw new Error("the patch's repository, job, base or title is missing");
+  if (v.stage !== "tests" && v.stage !== "implementation") throw new Error("the patch's stage is neither tests nor implementation");
+  if (!Array.isArray(v.files) || v.files.length === 0) throw new Error("the patch has no files");
+  for (const f of v.files) {
+    if (!exactKeys(f, ["path", "content"]) || !str(f.path) || typeof f.content !== "string") throw new Error("a file in the patch is malformed");
+  }
+  return v as JobPatch;
+}
