@@ -3,11 +3,15 @@
 // in factory-agents with the agents' AWS credentials. Makes the reviewer's one model call through the run's caps and
 // reports the checked challenges in the log and the step summary. Writes nothing anywhere: it hands what it reviewed
 // and the checked challenges to the gate's job as the step output "review" (src/reviewer/review-patch.ts), and the
-// gate records them in the product's records (src/gate/challenge-records.ts).
+// gate records them in the product's records (src/gate/challenge-records.ts). It reads the product's records and
+// tests with no credential, and does not read a job ADR-0025 holds; the summary lists the challenges waiting for the
+// owner, by ID. If every job is held it calls no model, hands on nothing and ends without failing.
 import { appendFileSync, readFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
 import { bedrockCliModel } from "../run/bedrock-cli.ts";
-import { githubFileReader, reviewForOutcome } from "./review-run.ts";
+import { githubFileReader, githubTestsReader, reviewForOutcome, REVIEW_RUN_REFUSALS } from "./review-run.ts";
+import { githubApiCall, readRecords } from "../store/github-records.ts";
+import { holdsSummary } from "./rounds.ts";
 import { encodeReviewPatch } from "./review-patch.ts";
 
 const env = process.env;
@@ -23,6 +27,11 @@ const result = await reviewForOutcome({
   readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),
   factoryRepository: need("GITHUB_REPOSITORY"),
   readFile: githubFileReader(globalThis.fetch as any),
+  readRecords: async (repository) => {
+    const snap = await readRecords(githubApiCall(globalThis.fetch as any, repository));
+    return (f) => snap.texts.get(f);
+  },
+  hasTests: githubTestsReader(globalThis.fetch as any),
   model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 8000 }),
   caps: capsFromEnv(env, now()),
   now,
@@ -31,14 +40,18 @@ const result = await reviewForOutcome({
 const usage = `${result.usage.calls} call, ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };
 const cell = (s: string) => s.replace(/\|/g, "\\|");
+const holds = holdsSummary(result.skipped, result.waiting);
+for (const w of result.waiting) console.log(`  waiting for the owner: ${w.id} (${w.job}): ${w.missing}`);
 if (!result.ok) {
   console.log(`Refused: ${result.reason}: ${result.detail} (${usage})`);
-  summary(`### Reviewer: refused\n\n\`${result.reason}\`: ${result.detail}\n\nUsage: ${usage}`);
-  process.exit(1);
+  summary([`### Reviewer: ${result.reason === REVIEW_RUN_REFUSALS.nothingToReview ? "nothing to review" : "refused"}`, "",
+    `\`${result.reason}\`: ${result.detail}`, "", ...holds, `Usage: ${usage}`].join("\n"));
+  process.exit(result.reason === REVIEW_RUN_REFUSALS.nothingToReview ? 0 : 1);
 }
 console.log(`Reviewed ${result.jobs.length} jobs in ${result.repository} ${result.prd}: ${result.challenges.length} challenge(s) (${usage}).`);
 for (const c of result.challenges) console.log(`  ${c.job}: ${c.missing} (${c.why})`);
 summary([`### Reviewer: ${result.challenges.length} challenge(s) on ${result.repository} ${result.prd}`, "", `Usage: ${usage}`, "",
+  `Read: ${result.jobs.map((j) => j.id).join(", ")}`, "", ...holds,
   "| Job | Missing | Why |", "|---|---|---|",
   ...result.challenges.map((c) => `| ${c.job} | ${cell(c.missing)} | ${cell(c.why)} |`)].join("\n"));
 const review = encodeReviewPatch({ repository: result.repository, outcome: outcomeFile, prd: result.prd, jobs: result.jobs, challenges: result.challenges });

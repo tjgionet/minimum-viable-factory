@@ -36,6 +36,20 @@ export class RecordsRefusal extends Error {
   }
 }
 
+/** The jobs with tests on a product repository's commit: a non-empty tests/<job>/ folder there (ADR-0025). */
+export async function testedJobs(c: RepositoryClient, ref: string, jobIds: readonly string[]): Promise<Set<string>> {
+  const tested = new Set<string>();
+  for (const job of jobIds) {
+    if (!/^J-[0-9]{1,6}$/.test(job)) continue;
+    const res = await c.call(`${c.contentsPath(`tests/${job}`)}?ref=${encodeURIComponent(ref)}`);
+    if (res.status === 404) continue;
+    if (!res.ok) throw new Error(`GitHub refused reading tests/${job} (${res.status})`);
+    const listing = await res.json();
+    if (Array.isArray(listing) && listing.length > 0) tested.add(job);
+  }
+  return tested;
+}
+
 /** One product repository, as the gate reads it before it records anything: its main commit and its jobs. */
 export interface ProductContext {
   repository: string;

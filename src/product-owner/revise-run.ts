@@ -5,6 +5,10 @@
 // meter that enforces the run's caps, and returns the checked revision (src/product-owner/revise.ts). The patch
 // crosses to the gate's job as one base64 line, and the gate reads it back strictly and checks it again.
 // Nothing here writes anywhere. Tests: tests/J-103/revise-run.test.ts.
+// ADR-0025: it does not revise a job src/reviewer/rounds.ts holds: tested (tests on the product's main), with
+// evidence, or waiting for the owner after its rounds are used. If every challenged job is held, it makes no model
+// call and refuses with waiting_for_owner (or no_open_challenge if none is waiting). It returns the challenges waiting
+// for the owner either way. Tests: tests/J-103/rounds-run.test.ts.
 import { CapReached, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
 import type { ReadState } from "../store/records.ts";
@@ -16,6 +20,7 @@ import { parseOutcome } from "../outcomes/parse.ts";
 import { meteredCall } from "./propose-run.ts";
 import { outcomeRepository } from "./product-owner.ts";
 import { openCriteriaChallenges, reviseJobs, type ReviseRefusal, type RevisionPatch } from "./revise.ts";
+import { HOLDS, reviewHolds, type Hold, type WaitingChallenge } from "../reviewer/rounds.ts";
 
 export const REVISE_RUN_REFUSALS = {
   badOutcomePath: "bad_outcome_path",
@@ -25,6 +30,7 @@ export const REVISE_RUN_REFUSALS = {
   notProposed: "not_proposed",
   badProductGraph: "bad_product_graph",
   noOpenChallenge: "no_open_challenge",
+  waitingForOwner: "waiting_for_owner",
   capReached: "cap_reached",
 } as const;
 type RunRefusal = (typeof REVISE_RUN_REFUSALS)[keyof typeof REVISE_RUN_REFUSALS];
@@ -40,15 +46,19 @@ export async function reviseForOutcome(o: {
   readFile(repository: string, path: string): Promise<string | undefined>;
   /** Reads the product's records, from its records branch, with no credential. */
   readRecords(repository: string): Promise<ReadState>;
+  /** Whether a job has tests on the product's main (ADR-0025). */
+  hasTests?(repository: string, job: string): Promise<boolean>;
   model: Model;
   caps: RunCaps;
   now: () => Date;
 }): Promise<
-  | { ok: true; patch: RevisionPatch; usage: RunUsage }
-  | { ok: false; reason: ReviseRefusal | RunRefusal; detail: string; usage: RunUsage }
+  | { ok: true; patch: RevisionPatch; skipped: { job: string; reason: Hold }[]; waiting: WaitingChallenge[]; usage: RunUsage }
+  | { ok: false; reason: ReviseRefusal | RunRefusal; detail: string; skipped: { job: string; reason: Hold }[]; waiting: WaitingChallenge[]; usage: RunUsage }
 > {
   const meter = meteredCall(o.model, o.caps, o.now);
-  const refused = (reason: ReviseRefusal | RunRefusal, detail: string) => ({ ok: false as const, reason, detail, usage: { ...meter.usage } });
+  let skipped: { job: string; reason: Hold }[] = [];
+  let waiting: WaitingChallenge[] = [];
+  const refused = (reason: ReviseRefusal | RunRefusal, detail: string) => ({ ok: false as const, reason, detail, skipped, waiting, usage: { ...meter.usage } });
   if (!OUTCOME_FILE.test(o.outcomeFile)) return refused(REVISE_RUN_REFUSALS.badOutcomePath, `${o.outcomeFile} is not an outcome file in outcomes/`);
   const text = o.readOutcome(o.outcomeFile);
   try {
@@ -78,9 +88,18 @@ export async function reviseForOutcome(o: {
     const store = await productStore(parseProductJobs(graph, (p) => prds.get(p)), await o.readRecords(repository));
     proven = await provenJobIds(store, PRODUCT_CHECKS, o.now());
     const ids = prdJobs(prdText).map((j) => j.id);
-    challenges = (await openCriteriaChallenges(store, ids)).filter((c) => !proven.includes(c.job));
+    const tested = new Set<string>();
+    if (o.hasTests) for (const id of ids) if (await o.hasTests(repository, id)) tested.add(id);
+    const holds = await reviewHolds(store, ids, tested);
+    waiting = holds.waiting;
+    const open = (await openCriteriaChallenges(store, ids)).filter((c) => !proven.includes(c.job));
+    skipped = [...new Set(open.map((c) => c.job))].filter((j) => holds.held.has(j)).map((job) => ({ job, reason: holds.held.get(job)! }));
+    challenges = open.filter((c) => !holds.held.has(c.job));
   } catch (e) {
     return refused(REVISE_RUN_REFUSALS.badProductGraph, (e as Error).message);
+  }
+  if (challenges.length === 0 && skipped.some((s) => s.reason === HOLDS.waitingForOwner)) {
+    return refused(REVISE_RUN_REFUSALS.waitingForOwner, `every challenged job in ${repository}'s ${prd} is held; ${waiting.length} challenge(s) wait for the owner to dismiss them or send their job back`);
   }
   if (challenges.length === 0) {
     return refused(REVISE_RUN_REFUSALS.noOpenChallenge, `no unproven job in ${repository}'s ${prd} has an open criteria challenge; nothing to revise`);
@@ -92,7 +111,7 @@ export async function reviseForOutcome(o: {
       prd: { path: prd, text: prdText }, challenges, proven, call: meter.call,
     });
     if (!r.ok) return refused(r.reason, r.detail);
-    return { ok: true, patch: r.patch, usage: { ...meter.usage } };
+    return { ok: true, patch: r.patch, skipped, waiting, usage: { ...meter.usage } };
   } catch (e) {
     if (e instanceof CapReached) return refused(REVISE_RUN_REFUSALS.capReached, `the run's ${e.cap} cap was reached`);
     throw e;

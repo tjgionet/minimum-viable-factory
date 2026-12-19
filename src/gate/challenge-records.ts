@@ -10,8 +10,13 @@
 // A dismissal is the owner's alone: src/reviewer/challenges.ts dismissChallenge, with the owner being this factory
 // repository's owner and the one dismissing being the GitHub user who started the gate's workflow, and a reason.
 // The frontier and the proof query then read the challenges with everything else (src/build-job/product-jobs.ts).
+// ADR-0025: the gate refuses a review that read a job src/reviewer/rounds.ts holds: one with tests on the product's
+// main, with evidence, or whose rounds are used (waiting for the owner or not), checked against the same records it
+// appends to. A send-back, like a dismissal, is the owner's alone, with a reason: src/reviewer/rounds.ts sendBack
+// grants one waiting job one more round. Tests: tests/J-103/rounds-gate.test.ts.
 // Tests: tests/J-106/challenge-records.test.ts.
-import { productRecords, RecordsRefusal } from "./product-records.ts";
+import { productRecords, RecordsRefusal, testedJobs } from "./product-records.ts";
+import { reviewHolds, sendBack as sendJobBack } from "../reviewer/rounds.ts";
 import type { GateAppOptions } from "./product-writer.ts";
 import { checkReview, type ReviewedJob } from "../reviewer/reviewer.ts";
 import { dismissChallenge, recordReview } from "../reviewer/challenges.ts";
@@ -25,6 +30,7 @@ export const CHALLENGE_RECORD_REFUSALS = {
   badRequest: "bad_request",
 } as const;
 
+const JOB_ID = /^J-[0-9]{1,6}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_REASON = 1000;
 
@@ -51,8 +57,14 @@ export function challengeRecords(o: GateAppOptions) {
       const checked = checkReview(JSON.stringify({ challenges: patch.challenges }), jobs.map((j) => j.id));
       if (!checked.ok) return refused(CHALLENGE_RECORD_REFUSALS.badReview, `${checked.reason}: ${checked.detail}`);
 
+      const tested = await testedJobs(ctx.c, ctx.mainSha, jobs.map((j) => j.id));
       const appended = await records.append(ctx, `review of ${patch.outcome} (${patch.prd}): ${checked.challenges.length} challenge(s)`,
-        (store) => recordReview(store, { jobs, challenges: checked.challenges }, o.now()));
+        async (store): Promise<Awaited<ReturnType<typeof recordReview>> | Refused> => {
+          const { held } = await reviewHolds(store, jobs.map((j) => j.id), tested);
+          const first = jobs.find((j) => held.has(j.id));
+          if (first) return refused(held.get(first.id)!, `${first.id} is not reviewed again: ${held.get(first.id)} (ADR-0025)`);
+          return recordReview(store, { jobs, challenges: checked.challenges }, o.now());
+        });
       if (!appended.result.ok) return appended.result;
       return { ok: true, opened: appended.result.opened, resolved: appended.result.resolved, ...(appended.commit ? { commit: appended.commit } : {}) };
     } catch (e) {
@@ -80,5 +92,25 @@ export function challengeRecords(o: GateAppOptions) {
     }
   }
 
-  return { recordChallenges, dismiss };
+  /** Sends one job waiting for the owner back for one more round. `by` is the GitHub user who started the workflow. */
+  async function sendBack(d: { repository: string; job: string; by: string; reason: string }): Promise<{ ok: true; commit?: string } | Refused> {
+    if (!JOB_ID.test(d.job)) return refused(CHALLENGE_RECORD_REFUSALS.badRequest, `${JSON.stringify(d.job)} is not a job ID`);
+    if (d.reason.length > MAX_REASON || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(d.reason)) {
+      return refused(CHALLENGE_RECORD_REFUSALS.badRequest, `a reason is plain text of at most ${MAX_REASON} characters`);
+    }
+    const owner = o.factoryRepository.split("/")[0] ?? "";
+    try {
+      const ctx = await records.open(d.repository);
+      const tested = await testedJobs(ctx.c, ctx.mainSha, [d.job]);
+      const appended = await records.append(ctx, `send-back of ${d.job} by ${d.by}`,
+        (store) => sendJobBack(store, d.job, { by: d.by, reason: d.reason, at: o.now() }, { owner, tested }));
+      if (!appended.result.ok) return appended.result;
+      return { ok: true, ...(appended.commit ? { commit: appended.commit } : {}) };
+    } catch (e) {
+      if (e instanceof RecordsRefusal) return refused(e.reason, e.message);
+      throw e;
+    }
+  }
+
+  return { recordChallenges, dismiss, sendBack };
 }

@@ -9,10 +9,13 @@
 //     review of a job resolves its open criteria challenges raised against other criteria; whatever that review
 //     raises is recorded anew, so a gap the change did not close still holds the job.
 //   dismissed by the owner, with a reason. No one else can dismiss one.
+// A review that opens or resolves anything also leaves a review record naming every job it read, so its rounds can be
+// counted (ADR-0025, src/reviewer/rounds.ts).
 // Tests: tests/J-103/challenges.test.ts.
 import { randomUUID } from "node:crypto";
 import type { GraphNode, GraphStore } from "../store/graph-store.ts";
 import type { Challenge, ReviewedJob } from "./reviewer.ts";
+import { REVIEW_RECORD } from "./rounds.ts";
 
 export const CHALLENGE_REFUSALS = {
   unknownJob: "unknown_job",
@@ -84,6 +87,14 @@ export async function recordReview(store: GraphStore, review: { jobs: readonly R
     await store.addEdge({ src: id, dst: c.job, kind: "challenges" });
     stillOpen.push((await store.getNode(id))!);
     opened.push(id);
+  }
+  // A recorded review is a round for each job it read (ADR-0025, src/reviewer/rounds.ts), so it names them all. A
+  // review that changed nothing is not recorded.
+  if (opened.length > 0 || resolved.length > 0) {
+    await store.addNode({
+      id: randomUUID(), graph: "exploration", kind: REVIEW_RECORD, title: `review of ${[...reviewed.keys()].join(", ")}`,
+      payload: { jobs: [...reviewed.keys()], at: at.toISOString() },
+    });
   }
   return { ok: true, opened, resolved };
 }
