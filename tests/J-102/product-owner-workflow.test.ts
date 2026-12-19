@@ -4,13 +4,15 @@
 //     model call through Bedrock, metered by the run's caps, and hands on the checked patch. It writes nothing.
 //   apply (factory-gate): reads the gate app's key, checks the patch again, applies it to the product repository
 //     and merges it once its checks pass. It holds no write access to this repository.
-// The model is called through the runner's AWS CLI: the prompt goes on standard input, never on a command line.
+// The model is called through the runner's AWS CLI. The request, prompt included, goes in a private temporary file
+// (the CLI cannot read --cli-input-json from standard input), never on a command line, and the file is removed after.
 // No network or AWS calls: the AWS CLI, GitHub and the model are injected.
 // Locked once merged: an implementation pull request may not change it (ADR-0005).
 //
 // The implementation exports:
 //   src/consistency/workflows.ts   GATE_ENVIRONMENT ("factory-gate"); id-token: write is allowed there and in factory-agents
-//   src/run/bedrock-cli.ts         converseArgs(region), bedrockCliModel({ modelId, region, maxTokens, exec }) -> Model
+//   src/run/bedrock-cli.ts         converseArgs(region), awsExec(aws) -> Exec, bedrockCliModel({ modelId, region, maxTokens, exec }) -> Model
+//                                  exec(args, request) runs the CLI with the request in a private file it removes after
 //                                  exec(args, input) -> { status, stdout, stderr }
 //   src/product-owner/propose-run.ts
 //     PROPOSE_REFUSALS, meteredCall(model, caps, now) -> { call, usage }, alreadyProposed(graph, outcomeFile),
@@ -22,10 +24,12 @@
 //   .github/workflows/product-owner.yml
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, writeFileSync, chmodSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { checkWorkflowText, GATE_ENVIRONMENT, type Problem } from "../../src/consistency/workflows.ts";
 import { REPOSITORY } from "../../src/config.ts";
-import { converseArgs, bedrockCliModel } from "../../src/run/bedrock-cli.ts";
+import { converseArgs, awsExec, bedrockCliModel } from "../../src/run/bedrock-cli.ts";
 import {
   PROPOSE_REFUSALS, meteredCall, alreadyProposed, githubGraphReader, encodePatch, decodePatch, proposeForOutcome,
 } from "../../src/product-owner/propose-run.ts";
@@ -86,7 +90,7 @@ const REPLY = (text: string, stopReason = "end_turn") => ({
   usage: { inputTokens: 1000, outputTokens: 2000, totalTokens: 3000 },
 });
 
-test("the model is called with Converse, the prompt on standard input, and its usage priced", async () => {
+test("the model is called with Converse, the prompt never on a command line, and its usage priced", async () => {
   const aws = fakeAws(REPLY("{\"jobs\":[]}"));
   const model = bedrockCliModel({ modelId: MODEL, region: "us-east-1", maxTokens: 8000, exec: aws.exec });
   const prompt = "SECRET-LOOKING PROMPT TEXT 12345";
@@ -102,7 +106,33 @@ test("the model is called with Converse, the prompt on standard input, and its u
   assert.deepEqual(input.messages, [{ role: "user", content: [{ text: prompt }] }]);
   assert.equal(input.inferenceConfig.maxTokens, 8000);
   assert.deepEqual(converseArgs("us-east-1").slice(0, 2), ["bedrock-runtime", "converse"]);
-  assert.ok(converseArgs("us-east-1").includes("file:///dev/stdin"));
+  assert.ok(!converseArgs("us-east-1").includes("--cli-input-json"), "awsExec adds the request file");
+});
+
+test("the CLI reads the request from a private file, which is gone afterwards", () => {
+  // A stand-in for the AWS CLI: prints the file --cli-input-json names, its mode, and the other arguments.
+  const dir = mkdtempSync(join(tmpdir(), "fake-aws-"));
+  try {
+    const fake = join(dir, "aws");
+    writeFileSync(fake, [
+      "#!/bin/sh",
+      'for a in "$@"; do case "$a" in file://*) f="${a#file://}";; esac; done',
+      'printf "%s\\n" "$(stat -c %a "$f")"',
+      'printf "%s\\n" "$f"',
+      'cat "$f"',
+    ].join("\n") + "\n");
+    chmodSync(fake, 0o755);
+    const request = JSON.stringify({ modelId: MODEL, messages: [{ role: "user", content: [{ text: "PROMPT 'quoted' $HOME `x`" }] }] });
+    const r = awsExec(fake)(converseArgs("us-east-1"), request);
+    assert.equal(r.status, 0, r.stderr);
+    const [mode, file, ...rest] = r.stdout.split("\n");
+    assert.equal(mode, "600", "only this user can read the request");
+    assert.equal(rest.join("\n"), request, "the CLI reads exactly the request");
+    assert.ok(!existsSync(file!), "the request file is removed");
+    assert.ok(!existsSync(join(file!, "..")) || file!.startsWith(tmpdir()), "it lived in the temporary folder");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a reply cut off, empty, unreadable or refused by AWS is an error, not an output", async () => {
