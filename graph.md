@@ -84,6 +84,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0017](adr/ADR-0017-sonnet-4-6-until-5x-opens.md) | Agents use Claude Sonnet 4.6 until AWS opens the 5.x models | Accepted |
 | [ADR-0022](adr/ADR-0022-each-product-has-its-own-repository.md) | Each product has its own repository, and its graph lives there | Accepted |
 | [ADR-0023](adr/ADR-0023-the-gate-signs-in-to-aws-for-its-key-only.md) | The gate signs in to AWS for its key and nothing else; amends ADR-0012 | Accepted |
+| [ADR-0024](adr/ADR-0024-products-with-a-ui-are-tested-in-a-browser.md) | Products with a user interface are tested in a real browser, with Playwright | Accepted |
 
 Edges: ADR-0014 limits `pusher` to opening pull requests.
 
