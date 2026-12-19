@@ -3,7 +3,7 @@
 //   - It is given only the product, the pull request's number and the job, and verifies everything again from GitHub:
 //     the job is in graph.md; the pull request was opened by the gate app, targeted main, came from that job's code
 //     branch in the product repository, was merged by the gate app, and its merge commit is on main; it only added or
-//     changed files the job's code may change (under its anchors; never tests/); the job's tests are at its head
+//     changed files (possibly none) the job's code may change (under its anchors; never tests/); the job's tests are at its head
 //     commit; on that head every check completed, none failed, and one named `test` succeeded; and every job it
 //     requires is already proven.
 //   - It records what the proof query reads: each of the job's test files as a test node proving the job, and for each
@@ -67,6 +67,26 @@ test("every one of the job's test files at the head commit proves it, unit and b
   assert.deepEqual(r.recorded.map((e) => e.testNode).sort(), ["tests/J-1/page.spec.ts", "tests/J-1/scaffold.test.ts"]);
 });
 
+test("the gate's own code pull request that changes no file still proves the job, when its tests pass at its head", async () => {
+  // The job's tests already passed on the code main had (tictactoe#17: J-2's code already did J-3's). Every other check
+  // still applies: the gate's own pull request from the job's code branch, merged by the gate, tests at its head, `test` passed.
+  const g = github({ pulls: pull((p) => { p.files = []; }) });
+  const r = await record(g);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.recorded.map((e) => e.testNode), ["tests/J-1/scaffold.test.ts"]);
+  assert.deepEqual(await provenJobIds(await storeOf(g), PRODUCT_CHECKS, T0), ["J-1"]);
+  for (const [name, world, reason] of [
+    ["from a branch not the gate's", { pulls: pull((p) => { p.files = []; p.head.ref = "my-fix"; }) }, EVIDENCE_REFUSALS.notTheGatePr],
+    ["no test file at its head", { pulls: pull((p) => { p.files = []; }), headFiles: { "graph.md": GRAPH } }, EVIDENCE_REFUSALS.noTests],
+    ["test failed", { pulls: pull((p) => { p.files = []; }), checks: { [HEAD]: [TEST_CHECK({ conclusion: "failure" })] } }, EVIDENCE_REFUSALS.checkFailed],
+  ] as const) {
+    const h = github(world as any);
+    const s = await record(h);
+    assert.equal(!s.ok && s.reason, reason, name);
+    assert.deepEqual(writes(h), [], name);
+  }
+});
+
 test("recording the same check run again writes nothing", async () => {
   const g = github();
   assert.ok((await record(g)).ok);
@@ -109,7 +129,6 @@ test("each thing the gate verifies, when wrong, refuses the record and writes no
     ["package.json", { pulls: pull((p) => { p.files.push({ filename: "package.json", status: "modified" }); }) }, J1, EVIDENCE_REFUSALS.notTheJobsCode],
     ["a removed file", { pulls: pull((p) => { p.files[0]!.status = "removed"; }) }, J1, EVIDENCE_REFUSALS.notTheJobsCode],
     ["a renamed file", { pulls: pull((p) => { p.files[0]!.status = "renamed"; }) }, J1, EVIDENCE_REFUSALS.notTheJobsCode],
-    ["no files", { pulls: pull((p) => { p.files = []; }) }, J1, EVIDENCE_REFUSALS.notTheJobsCode],
     ["no test file for the job at its head", { headFiles: { "graph.md": GRAPH, "tests/J-1/notes.md": "x", "tests/J-2/a.test.ts": "x" } }, J1, EVIDENCE_REFUSALS.noTests],
     ["a failed check", { checks: { [HEAD]: [TEST_CHECK(), { name: "lint", status: "completed", conclusion: "failure" }] } }, J1, EVIDENCE_REFUSALS.checkFailed],
     ["test failed", { checks: { [HEAD]: [TEST_CHECK({ conclusion: "failure" })] } }, J1, EVIDENCE_REFUSALS.checkFailed],
