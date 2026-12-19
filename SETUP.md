@@ -168,6 +168,40 @@ npm run infra:verify -- FactoryConsole --apply
 
 ---
 
+## 5. The gate's access to product repositories
+
+Each product the factory builds has its own repository (ADR-0022). The gate writes a product's jobs there, and merges them, through a GitHub App of its own, separate from the console's. Its private key is in AWS. Only the gate's role can read it, and only a gate job on `main` can assume that role.
+
+**When:** after FactoryAgentAccess is deployed (section 3). FactoryGate uses the OIDC provider that stack creates.
+
+**5.1 SCRIPT**
+
+```sh
+npm run infra:deploy -- FactoryGate --apply
+```
+
+**AUTOMATIC:** it creates the secret `factory-gate/github-app-private-key`, empty, and the role `factory-gate`. The role can read that secret and nothing else. The secret's own policy refuses every other reader.
+
+**5.2 SCRIPT, then YOU: create the gate GitHub App**
+
+```sh
+npm run setup:gate-app -- --apply
+```
+
+**AUTOMATIC:** it creates the `factory-gate` environment, limited to `main`. Then it opens a page on this computer. Click **Continue to GitHub**, check the settings (contents and pull requests: write; checks: read; nothing else), and click **Create GitHub App**. The app's private key goes straight into Secrets Manager; its client secret is not kept.
+
+**5.3 YOU: create a product repository, and install the app on it.** Create the repository (for example `tjgionet/tictactoe`), and protect its `main` the way this repository's is protected. On the app's install page, choose **Only select repositories** and pick your product repositories. **Never install it on `minimum-viable-factory`.**
+
+**5.4 SCRIPT**
+
+```sh
+npm run infra:verify -- FactoryGate
+```
+
+**Done when:** it prints `Stack checks passed.`, and the app's install page lists only product repositories.
+
+---
+
 ## Where everything lives
 
 | What | Where | Who can read it | Secret? |
@@ -180,6 +214,7 @@ npm run infra:verify -- FactoryConsole --apply
 | GitHub App client secret | AWS Secrets Manager `factory-console/github-app-client-secret` | Only the `front` function, to complete sign-in | Yes |
 | Session signing key | AWS Secrets Manager `factory-console/session-signing-key` | The `front` and `pusher` functions, to check sessions | Yes; no person ever sees it |
 | Bedrock access for the console | The `front` function's IAM role | Only `front` | Never stored |
+| Gate GitHub App private key | AWS Secrets Manager `factory-gate/github-app-private-key` | Only the `factory-gate` role, assumed by gate jobs on `main` | Yes |
 
 Nothing secret is in GitHub. Everything secret is in AWS. Each GitHub App secret is readable by one function; the signing key is read by both, because both check sessions.
 
@@ -192,6 +227,7 @@ Nothing secret is in GitHub. Everything secret is in AWS. Each GitHub App secret
 | Replace the GitHub App's private key and client secret | `npm run setup:github-app -- --rotate --apply`, then delete the old key on the app's page |
 | Sign everyone out of the console | `aws secretsmanager rotate-secret --secret-id factory-console/session-signing-key` |
 | Cut the console off from GitHub at once | Uninstall the GitHub App from the repository |
+| Cut the gate off from product repositories at once | Uninstall the gate GitHub App, or delete the `factory-gate` environment |
 | Cut the agents off from Bedrock at once | Delete the `factory-agents` environment, or `npm run infra:destroy -- FactoryAgentAccess --apply` |
 
 ---
