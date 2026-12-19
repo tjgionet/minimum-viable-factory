@@ -24,6 +24,8 @@ The owner's requirement is that the factory and the products it builds stay unta
    - Its private key is readable only by the gate.
 
    The console's GitHub App stays installed only on this repository (ADR-0021).
+
+   Merges in this repository are unchanged: the gate merges here with this repository's own workflow token, under ADR-0004 and ADR-0014. The gate app is kept off this repository, so a product's token can never change the factory.
 7. **Shared across products:** the enterprise graph (`enterprise/`, E14) and the factory's facts and digests (kit SPEC §4). Nothing else.
 
 ## Alternatives
