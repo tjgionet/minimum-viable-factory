@@ -322,3 +322,25 @@ test("applyAndMerge drives the job writer: tests merge at once; code waits for i
   assert.equal(c.status, "merged");
   assert.equal(sleeps, 2);
 });
+
+test("a file the patch sends unchanged is not in the pull request's list, and the gate still merges", async () => {
+  // The model may send a file exactly as main has it. GitHub lists only changed files, so the gate expects only those,
+  // and still reads every patch file at the head commit.
+  const SAME: JobPatch = { ...CODE, files: [...CODE.files, { path: "index.html", content: "old\n" }].filter((f, i, all) => all.findLastIndex((g) => g.path === f.path) === i) };
+  const g = github({ main: { ...WITH_TESTS }, checks: [SUCCESS(REQUIRED_CHECK)] });
+  const w = writer(g);
+  await w.apply(SAME);
+  assert.deepEqual(g.world.pr!.files ?? Object.keys(g.world.headContent!).filter((k) => g.world.headContent![k] !== g.world.main[k]), ["src/main.ts"]);
+  const r = await w.merge(PR, SAME);
+  assert.equal(r.status, "merged", (r as any).detail);
+  assert.equal(merges(g).length, 1);
+
+  const h = github({ main: { ...WITH_TESTS }, checks: [SUCCESS(REQUIRED_CHECK)] });
+  const v = writer(h);
+  await v.apply(SAME);
+  h.world.headContent!["index.html"] = "changed after all\n";
+  const s = await v.merge(PR, SAME);
+  assert.equal(s.status, "refused");
+  assert.equal((s as any).reason, JOB_WRITER_REFUSALS.notTheGatePr);
+  assert.equal(merges(h).length, 0);
+});
