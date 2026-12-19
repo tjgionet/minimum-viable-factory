@@ -97,9 +97,19 @@ export function makeHandler(rt: Runtime) {
       const prelude: Record<string, unknown> = { statusCode: head.statusCode, headers: head.headers };
       if (head.cookies !== undefined) prelude.cookies = head.cookies;
       const stream = rt.awslambda.HttpResponseStream.from(responseStream, prelude);
+      // Lambda sends the status and headers only with the first piece of body, so a response with none (a
+      // redirect) would reach the browser as an empty 200. Such a response gets a one-line body.
+      let wrote = false;
       return {
-        write: (chunk: string) => void stream.write(chunk),
-        end: () => void stream.end(),
+        write: (chunk: string) => {
+          if (chunk === "") return;
+          wrote = true;
+          stream.write(chunk);
+        },
+        end: () => {
+          if (!wrote) stream.write(head.statusCode >= 300 && head.statusCode < 400 ? "Redirecting.\n" : "\n");
+          stream.end();
+        },
       };
     });
   });
