@@ -30,7 +30,8 @@ import { nextProductJob, parseProductJobs, productStore } from "../../src/build-
 import { appOptions, BRANCH, FACTORY, github, GRAPH, line, PRD, PRD_PATH, PRODUCT, reader, T0, writes } from "./records-fake.ts";
 
 const JOBS = parseProductJobs(GRAPH, (p) => (p === PRD_PATH ? PRD : undefined));
-const reviewed = JOBS.map((j) => ({ id: j.id, title: j.title, criteria: [...j.criteria] }));
+// J-1's tests are on main, so the reviewer does not read it (ADR-0025).
+const reviewed = JOBS.filter((j) => j.id !== "J-1").map((j) => ({ id: j.id, title: j.title, criteria: [...j.criteria] }));
 const REVIEW: ReviewPatch = {
   repository: PRODUCT, outcome: "outcomes/tic-tac-toe.md", prd: PRD_PATH, jobs: reviewed,
   challenges: [{ job: "J-2", missing: "What happens when a cell is tapped twice", why: "A child taps again and again" }],
@@ -102,7 +103,7 @@ test("a review with no challenges records nothing and holds no job", async () =>
 test("a review the gate cannot check against the product's main is refused, and writes nothing", async () => {
   const cases: [string, ReviewPatch, string, Parameters<typeof github>[0]?][] = [
     ["criteria changed since the review", { ...REVIEW, jobs: reviewed.map((j) => (j.id === "J-2" ? { ...j, criteria: ["Nine cells"] } : j)) }, CHALLENGE_RECORD_REFUSALS.criteriaMoved],
-    ["a criterion left out", { ...REVIEW, jobs: reviewed.map((j) => (j.id === "J-1" ? { ...j, criteria: j.criteria.slice(1) } : j)) }, CHALLENGE_RECORD_REFUSALS.criteriaMoved],
+    ["a criterion left out", { ...REVIEW, jobs: reviewed.map((j) => (j.id === "J-3" ? { ...j, criteria: j.criteria.slice(1) } : j)) }, CHALLENGE_RECORD_REFUSALS.criteriaMoved],
     ["a job the graph does not have", { ...REVIEW, jobs: [...reviewed, { id: "J-9", title: "x", criteria: [] }] }, CHALLENGE_RECORD_REFUSALS.unknownJob],
     ["a job twice", { ...REVIEW, jobs: [...reviewed, reviewed[0]!] }, CHALLENGE_RECORD_REFUSALS.badReview],
     ["a challenge on a job not reviewed", { ...REVIEW, jobs: reviewed.filter((j) => j.id !== "J-2") }, CHALLENGE_RECORD_REFUSALS.badReview],
@@ -177,7 +178,7 @@ test("a challenge raised against old criteria resolves when the reviewer reads t
   const newPrd = PRD.replace("- Nine cells are displayed in a 3×3 grid", "- Nine cells are displayed in a 3×3 grid\n- Tapping a filled cell does nothing");
   g.world.main = { ...g.world.main, [PRD_PATH]: newPrd };
   const jobs = parseProductJobs(GRAPH, (p) => (p === PRD_PATH ? newPrd : undefined));
-  const again = await gate(g).recordChallenges({ ...REVIEW, jobs: jobs.map((j) => ({ id: j.id, title: j.title, criteria: j.criteria })), challenges: [] });
+  const again = await gate(g).recordChallenges({ ...REVIEW, jobs: jobs.filter((j) => j.id !== "J-1").map((j) => ({ id: j.id, title: j.title, criteria: j.criteria })), challenges: [] });
   assert.ok(again.ok, JSON.stringify(again));
   assert.deepEqual(again.resolved, [r.opened[0]]);
   assert.equal((await nextProductJob(jobs, T0, reader(g.recordsFiles())))?.job.id, "J-2");

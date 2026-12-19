@@ -82,8 +82,9 @@ async function sequence(reReview: (jobs: { id: string; title: string; criteria: 
   // Merged is not enough: the challenge was raised by the reviewer and stays open until the reviewer reads again.
   assert.deepEqual(await frontier(), []);
 
-  // 3. The reviewer reads main's criteria again, and the gate records the review.
-  const jobs = prdJobs(g.world.main[PRD_PATH]!);
+  // 3. The reviewer reads main's criteria again, and the gate records the review. J-1 has evidence, so the reviewer
+  // does not read it again (ADR-0025).
+  const jobs = prdJobs(g.world.main[PRD_PATH]!).filter((j) => j.id !== "J-1");
   const recorded = await challengeRecords(appOptions(g)).recordChallenges({
     repository: PRODUCT, outcome: OUTCOME_FILE, prd: PRD_PATH, jobs, challenges: reReview(jobs),
   });
