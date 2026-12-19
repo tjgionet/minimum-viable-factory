@@ -39,8 +39,12 @@ interface Job {
   environment: string | undefined;
 }
 
-/** The environment agent jobs run in; only it may request AWS credentials (ADR-0012). */
+/** The environment agent jobs run in; it may request AWS credentials for the models (ADR-0012). */
 export const AGENT_ENVIRONMENT = "factory-agents";
+/** The environment the gate's jobs run in; it may request AWS credentials for the gate app's key only (ADR-0023). */
+export const GATE_ENVIRONMENT = "factory-gate";
+/** The only environments whose jobs may request AWS credentials through OIDC. */
+const AWS_ENVIRONMENTS: ReadonlySet<string> = new Set([AGENT_ENVIRONMENT, GATE_ENVIRONMENT]);
 
 function triggersOf(lines: Line[]): string[] {
   const index = lines.findIndex((l) => l.indent === 0 && /^("on"|'on'|on)\s*:/.test(l.text));
@@ -163,7 +167,7 @@ function mayWrite(perms: Permissions | undefined): boolean {
 function credentialProblems(file: string, jobs: Job[], top: Permissions | undefined, topSecrets: boolean): Problem[] {
   const out: Problem[] = [];
   if (idTokenWrite(top)) {
-    out.push({ file, rule: "id-token-scope", message: `grants id-token: write to every job; grant it only to jobs in the ${AGENT_ENVIRONMENT} environment` });
+    out.push({ file, rule: "id-token-scope", message: `grants id-token: write to every job; grant it only to jobs in the ${AGENT_ENVIRONMENT} or ${GATE_ENVIRONMENT} environment` });
   }
   for (const j of jobs) {
     const effective = j.permissions ?? top;
@@ -177,8 +181,8 @@ function credentialProblems(file: string, jobs: Job[], top: Permissions | undefi
     if (reachesModel && mayWrite(effective)) {
       out.push({ file, rule: "model-job-can-write", message: `job ${j.name} can reach a model and may write; a model job must declare permissions that grant no write, and leave writing to the gate (ADR-0004)` });
     }
-    if (idTokenWrite(j.permissions) && j.environment !== AGENT_ENVIRONMENT) {
-      out.push({ file, rule: "id-token-scope", message: `job ${j.name} requests AWS credentials outside the ${AGENT_ENVIRONMENT} environment (ADR-0012)` });
+    if (idTokenWrite(j.permissions) && !AWS_ENVIRONMENTS.has(j.environment ?? "")) {
+      out.push({ file, rule: "id-token-scope", message: `job ${j.name} requests AWS credentials outside the ${AGENT_ENVIRONMENT} and ${GATE_ENVIRONMENT} environments (ADR-0012, ADR-0023)` });
     }
   }
   return out;

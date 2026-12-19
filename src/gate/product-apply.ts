@@ -1,0 +1,35 @@
+// J-102: the gate applies a product patch and merges it once its checks pass (ADR-0022, ADR-0023, ADR-0004).
+// One pull request per patch. While checks run it waits, up to a number of attempts; a refusal stops it at once.
+// Tests: tests/J-102/product-owner-workflow.test.ts.
+import type { ProductPatch } from "../product-owner/product-owner.ts";
+import type { MergeResult } from "./product-writer.ts";
+
+export interface GateWriter {
+  apply(patch: ProductPatch): Promise<string>;
+  merge(prUrl: string, patch: ProductPatch): Promise<MergeResult>;
+}
+
+export type ApplyResult =
+  | { status: "merged"; pr: string; sha: string }
+  | { status: "pending"; pr: string; detail: string }
+  | { status: "refused"; reason?: string; detail: string; pr?: string };
+
+export async function applyAndMerge(o: {
+  writer: GateWriter; patch: ProductPatch; sleep(ms: number): Promise<void>; attempts: number; pollMs: number;
+}): Promise<ApplyResult> {
+  let pr: string;
+  try {
+    pr = await o.writer.apply(o.patch);
+  } catch (e) {
+    return { status: "refused", detail: e instanceof Error ? e.message : String(e) };
+  }
+  let last = "";
+  for (let i = 0; i < o.attempts; i++) {
+    if (i > 0) await o.sleep(o.pollMs);
+    const m = await o.writer.merge(pr, o.patch);
+    if (m.status === "merged") return { status: "merged", pr, sha: m.sha };
+    if (m.status === "refused") return { status: "refused", reason: m.reason, detail: m.detail, pr };
+    last = m.detail;
+  }
+  return { status: "pending", pr, detail: last || "checks still running" };
+}
