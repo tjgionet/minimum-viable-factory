@@ -14,7 +14,7 @@ const OUTCOME_BRANCH = /^outcome\/[0-9a-z][0-9a-z-]{0,62}$/;
 
 const b64url = (s: string | Buffer) => Buffer.from(s).toString("base64url");
 
-function appJwt(appId: number, privateKey: string, now: Date): string {
+export function appJwt(appId: number, privateKey: string, now: Date): string {
   const iat = Math.floor(now.getTime() / 1000) - 60; // GitHub allows for clock drift this way
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const payload = b64url(JSON.stringify({ iat, exp: iat + 540, iss: String(appId) }));
