@@ -1,7 +1,8 @@
 // J-703 (part B): the gate merges an approved outcome's pull request without a person (PRD-007, ADR-0014, ADR-0004).
 // pusher opens the pull request only after the owner approves the exact file, and commits only those bytes. The gate
 // merges a pull request when GitHub itself vouches that it is one of those: opened by the console app, on an
-// outcome/<draft ID> branch into main from this repository, holding one commit that the app made and GitHub verified,
+// outcome/<draft ID> branch into main from this repository, holding one commit authored by the app and committed and
+// signed by GitHub itself (web-flow, as for every commit made through GitHub's API),
 // adding one well-formed outcome file, with every check run passed. It never reads a pull request's description or
 // title: text in a pull request is not evidence (J-101). Anything else is left alone, with its reason logged.
 // No network: GitHub is injected.
@@ -22,6 +23,8 @@ const REPO = "tjgionet/minimum-viable-factory";
 const APP = "factory-console-tjgionet[bot]";
 const DRAFT = "d5c55b7d-9cc0-45bd-97eb-ccf6445e45b1";
 const SHA = "c".repeat(40);
+// GitHub commits a file written through its API as itself (web-flow) and signs it; the author is the app that called.
+const GITHUB = "web-flow";
 const OUTCOME = "# Tic Tac Toe\n\nPersonas: Kids\nRepository: tjgionet/tictactoe\n\n## Done when\n- A child can play a game.\n";
 
 // A pull request as GitHub lists it. Its description and title throw if read: the gate must not look at them.
@@ -45,7 +48,7 @@ const facts = (o: Record<string, any> = {}) => {
   return {
     pull: p,
     files: o.files ?? [{ filename: "outcomes/tic-tac-toe.md", status: "added" }],
-    commits: o.commits ?? [{ sha: p.head.sha, author: { login: APP }, committer: { login: APP }, commit: { verification: { verified: true } } }],
+    commits: o.commits ?? [{ sha: p.head.sha, author: { login: APP }, committer: { login: GITHUB }, commit: { verification: { verified: true } } }],
     content: o.content ?? OUTCOME,
     checks: o.checks ?? [{ name: "test", status: "completed", conclusion: "success" }],
   };
@@ -83,11 +86,15 @@ test("the file must still be a well-formed outcome naming a product repository",
   assert.deepEqual(decide(facts({ content: OUTCOME.replace("Repository: tjgionet/tictactoe", "Repository: tjgionet/minimum-viable-factory") })), { merge: false, reason: "no_repository" });
 });
 
-test("the pull request must hold exactly one commit, made by the console app and verified by GitHub", () => {
-  const commit = { sha: SHA, author: { login: APP }, committer: { login: APP }, commit: { verification: { verified: true } } };
+test("the pull request must hold exactly one commit, authored by the console app, committed and verified by GitHub", () => {
+  const commit = { sha: SHA, author: { login: APP }, committer: { login: GITHUB }, commit: { verification: { verified: true } } };
   assert.deepEqual(decide(facts({ commits: [commit, { ...commit, sha: "d".repeat(40) }] })), { merge: false, reason: R.notOneCommit });
   assert.deepEqual(decide(facts({ commits: [{ ...commit, author: { login: "tjgionet" } }] })), { merge: false, reason: R.commitNotFromApp });
   assert.deepEqual(decide(facts({ commits: [{ ...commit, committer: null }] })), { merge: false, reason: R.commitNotFromApp });
+  // Pushed over git rather than written through GitHub's API: not what pusher does.
+  for (const login of [APP, "tjgionet", "someone-else"]) {
+    assert.deepEqual(decide(facts({ commits: [{ ...commit, committer: { login } }] })), { merge: false, reason: R.commitNotFromApp }, login);
+  }
   assert.deepEqual(decide(facts({ commits: [{ ...commit, commit: { verification: { verified: false } } }] })), { merge: false, reason: R.unverified });
   assert.deepEqual(decide(facts({ commits: [{ ...commit, sha: "d".repeat(40) }] })), { merge: false, reason: R.notOneCommit }, "the one commit is the head");
 });
