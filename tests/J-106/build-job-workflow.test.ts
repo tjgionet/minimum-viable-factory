@@ -78,3 +78,14 @@ test("code is proposed only after the tests stage succeeded and its tests merged
   assert.match(b, /needs\.merge-tests\.result != 'failure'/);
   assert.match(b, /JOB: \$\{\{ needs\.tests\.outputs\.job \}\}/);
 });
+
+test("code whose tests were already on main is still merged: the gate job does not depend on the skipped tests merge", () => {
+  // Live run 50508130972: the tests stage was skipped (tests/J-1/ already merged), so merge-tests was skipped, and
+  // GitHub's default success() then skipped merge-implementation too, leaving a proposed implementation unapplied.
+  const b = jobBlock(readFileSync(WORKFLOW, "utf8"), "merge-implementation");
+  const condition = /\n {4}if: (.*)\n/.exec(b)?.[1] ?? "";
+  assert.match(condition, /!cancelled\(\)/, "an ancestor that was skipped does not skip the gate");
+  assert.match(condition, /needs\.implementation\.result == 'success'/, "the gate runs only after the implementation stage succeeded");
+  assert.match(condition, /needs\.implementation\.outputs\.patch != ''/);
+  assert.match(condition, /^\$\{\{ .* \}\}$/, "written as one expression, so ! is not read as YAML");
+});
