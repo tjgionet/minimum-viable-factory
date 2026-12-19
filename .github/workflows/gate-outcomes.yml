@@ -1,0 +1,32 @@
+# The gate merges approved outcome pull requests (PRD-007 J-703, ADR-0014, ADR-0004). pusher opens one only after the
+# owner approves the exact file in the console; this merges it once GitHub vouches for it and its checks pass
+# (src/gate/outcome-merge.ts). Started by the owner, or on a schedule. No secret, no model, no AWS: the workflow's
+# own token, limited below, does the merge.
+name: Gate outcomes
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17,47 * * * *"
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+
+jobs:
+  merge-approved-outcomes:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Merge approved outcome pull requests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CONSOLE_APP_SLUG: ${{ vars.CONSOLE_APP_SLUG }}
+        run: node src/gate/outcome-merge-cli.ts
