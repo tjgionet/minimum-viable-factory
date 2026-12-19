@@ -4,7 +4,7 @@ Outcome: the owner commits an outcome, and the factory delivers working software
 Personas: P1 Owner.
 Kit: E1, E3, E7. Quick Assessment: the precondition for all eleven.
 
-Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-0009). A target project lives in its own folder or repository named in the outcome file.
+Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-0009). Each product lives in its own repository, named in the outcome file, and holds its own PRD graph (ADR-0022).
 
 ## Jobs
 
@@ -14,10 +14,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Test: a workflow run with an outcome only in an issue creates no jobs; the same text committed to `outcomes/` creates them.
 
 ### J-102 The product owner breaks an outcome into jobs with acceptance criteria
-- For a new outcome, the product owner agent proposes jobs, each with acceptance criteria, `requires` edges, and the files or modules it will touch (its anchors). It writes them as a patch to `graph.md` and `prd/`.
+- For a new outcome, the product owner agent proposes jobs, each with acceptance criteria, `requires` edges, and the files or modules it will touch (its anchors). It writes them as a patch to `graph.md` and `prd/` in the product repository the outcome names, never to this repository's graph (ADR-0022).
 - Code checks the proposal before the gate applies it: every job has at least one criterion, every `requires` target exists, there are no cycles, and IDs are new.
 - The owner approves the outcome; the gate merges the change that adds its jobs. No job is dispatched before that merge.
-- Test: a proposal with a cycle, a missing criterion, or a reused ID is refused with the reason.
+- Test: a proposal with a cycle, a missing criterion, or a reused ID is refused with the reason; so is an outcome that names no product repository, or one the gate has not been granted, and a proposal that would change this repository's graph.
 
 ### J-103 The reviewer checks criteria for what they leave out
 - Before tests are written, the reviewer reads each new job's criteria against its outcome and personas and records any missing behavior, edge case, or failure path as a challenge (E1).
@@ -25,7 +25,7 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Test: a job whose criteria omit an obvious failure path from a fixture outcome gets a challenge; with the path added, it does not.
 
 ### J-104 The coordinator chooses the next intent by code
-- After every result, code computes the frontier: unproven jobs whose `requires` are all proven and merged, with no open challenge, and not over their attempt limit.
+- After every result, code computes the frontier from the product's graph: unproven jobs whose `requires` are all proven and merged, with no open challenge, and not over their attempt limit.
 - It ranks them by `requires` depth, then priority, and dispatches the top one as one intent (one at a time in version 1).
 - The worker's brief is assembled by code: the intent, its criteria, its anchors, the ADRs that constrain it, the owner's hints for it, and the facts recorded on its anchors that are not stale. It has a size cap.
 - Test: on a fixture graph, the frontier and the chosen intent match known answers; a stale fact is not in the brief.
@@ -35,7 +35,7 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Test: a fixture intent that exceeds the turn cap ends with facts written and a split request, not a partial merge.
 
 ### J-106 A first real outcome is proven end to end
-- The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs, and proves every job and merges it, with no code written by a person.
+- The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
 
 ## Minimum definition

@@ -38,7 +38,7 @@ The console adds no new authority: everything it does, the owner could do in Git
 - Test: the link points to this repository's factory workflow; no backend function holds a GitHub user token or any token with `actions` permission.
 
 ### J-705 The page shows the factory's status from its records
-- The page shows the frontier, each job's proof state and evidence, open escalations, and cost so far, read from `factory-state` and the Actions API. Nothing on it is the agent's own account of progress.
+- The page shows the frontier, each job's proof state and evidence, open escalations, and cost so far, read from the product repository's state and the Actions API (ADR-0022). Nothing on it is the agent's own account of progress.
 - Test: for a fixture state branch, the page's job states match the proof query's results.
 
 ### J-706 The result is presented when an outcome is proven
