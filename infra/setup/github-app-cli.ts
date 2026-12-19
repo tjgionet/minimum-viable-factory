@@ -6,9 +6,8 @@
 // Writes only what is not secret (the app's ID, slug and client ID) to infra/out/github-app.json.
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { OUT_DIR, parseFlags, run } from "./cli.ts";
+import { OUT_DIR, openInBrowser, parseFlags, run } from "./cli.ts";
 import { appManifest, convert, manifestForm, writeSecret } from "./github-app.ts";
 
 const flags = parseFlags(process.argv.slice(2));
@@ -88,7 +87,7 @@ const finished = new Promise<void>((resolve, reject) => {
 
 const start = `http://127.0.0.1:${port}/`;
 console.log(`Opening ${start} . If no browser opens, open it yourself.`);
-spawnSync(process.platform === "darwin" ? "open" : "xdg-open", [start], { stdio: "ignore" });
+openInBrowser(start);
 try {
   await finished;
 } finally {
