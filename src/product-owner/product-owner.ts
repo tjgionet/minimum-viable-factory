@@ -56,8 +56,8 @@ export interface ProductRepositoryWriter { apply(patch: ProductPatch): Promise<s
 export const MAX_OUTPUT_BYTES = 64 * 1024;
 const MAX_JOBS = 50;
 const MAX_TITLE = 200;
-const MAX_CRITERION = 500;
-const MAX_LIST = 50;
+export const MAX_CRITERION = 500;
+export const MAX_LIST = 50;
 
 const REPOSITORY_LINE = /^Repository:\s*([A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100})\s*$/m;
 const JOB_ID = /^J-[0-9]{1,6}$/;
