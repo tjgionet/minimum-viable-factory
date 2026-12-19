@@ -105,6 +105,8 @@ export const IMPLEMENTER_INSTRUCTIONS = [
   "pass and meets its acceptance criteria.",
   "Write files only under the job's anchors, as listed in its brief. Never write tests/, .github/, graph.md, prd/,",
   "package.json, lockfiles or .npmrc: the gate refuses the whole patch if you do.",
+  "Do not create folders or placeholder files (such as .gitkeep) for test output: screenshots, reports and traces go",
+  "where the tests say, and Playwright creates them itself. One path outside your anchors refuses the whole patch.",
   "The tests in tests/ are locked. All of them, the job's own and every earlier job's, must pass with `npm test`.",
   "Implement the behavior the criteria describe; do not special-case the tests' inputs.",
   "Browser tests (Playwright, *.spec.ts) load the app as a person would: `npm start` must serve it on PORT, and every",
