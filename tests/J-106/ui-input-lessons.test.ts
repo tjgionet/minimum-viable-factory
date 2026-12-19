@@ -1,0 +1,25 @@
+// The implementer is told two lessons from live J-4 runs (tictactoe#20, #22). Both times the code locked the board with
+// `pointer-events: none`: Playwright waits for an element to accept input, so a test's tap during the bot's pause
+// landed afterwards instead of being ignored. Both times it also called Math.random for the bot's delay, which used up
+// the values a test had queued to control the bot's picks. The tests were right; the same code passed once both changed.
+// Locked once merged: an implementation pull request may not change it (ADR-0005).
+//
+// Implementation: src/build-job/build-job.ts IMPLEMENTER_INSTRUCTIONS.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { IMPLEMENTER_INSTRUCTIONS } from "../../src/build-job/build-job.ts";
+
+test("the implementer is told to ignore input in code, not with pointer-events or the disabled attribute", () => {
+  const i = IMPLEMENTER_INSTRUCTIONS;
+  assert.match(i, /pointer-events/);
+  assert.match(i, /disabled/);
+  assert.match(i, /flag/i);
+  assert.match(i, /wait/i);
+});
+
+test("the implementer is told to call Math.random only where the criteria ask for randomness", () => {
+  const i = IMPLEMENTER_INSTRUCTIONS;
+  assert.match(i, /Math\.random/);
+  assert.match(i, /only where the criteria/i);
+  assert.match(i, /control/i);
+});
