@@ -45,6 +45,11 @@ function signInPage(): string {
     `<body><h1>Factory console</h1><p><a href="/signin">Sign in with GitHub</a></p></body></html>`;
 }
 
+function signedInPage(): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=/">` +
+    `<title>Signed in</title></head><body><p>Signed in. <a href="/">Open the console</a>.</p></body></html>`;
+}
+
 // The page: the Run button and the chat. Its one script streams the reply from POST /chat into the page.
 function consolePage(repository: string, nonce: string): string {
   const script = `
@@ -120,7 +125,9 @@ export function frontApp(d: FrontDeps) {
       const r = await completeSignIn(o);
       const clear = `${STATE_COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
       if (!r.ok) return send(open, 401, "Sign-in refused.", {}, [clear]);
-      return send(open, 302, "", { location: "/" }, [r.cookie, clear]);
+      // Not a redirect: GitHub's return is a cross-site navigation, and browsers keep the SameSite=Strict session
+      // cookie off any redirect in it. This page moves on to the console itself, a same-site navigation.
+      return send(open, 200, signedInPage(), { "content-type": "text/html; charset=utf-8", "referrer-policy": "no-referrer" }, [r.cookie, clear]);
     }
 
     const g = guard("front", event, { signingKey, ownerId: d.config.ownerId, now, log: d.log });
