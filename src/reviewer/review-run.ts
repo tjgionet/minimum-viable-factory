@@ -39,7 +39,7 @@ export function githubFileReader(fetch: Fetch): (repository: string, path: strin
 }
 
 /** The PRD path on the product graph's Outcomes row for this factory outcome, or undefined. */
-function prdPathFor(graph: string, outcomeFile: string): string | undefined {
+export function prdPathFor(graph: string, outcomeFile: string): string | undefined {
   for (const line of graph.split("\n")) {
     if (!line.trim().startsWith("|")) continue;
     const cells = line.split("|").slice(1, -1).map((c) => c.trim());
