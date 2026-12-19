@@ -126,11 +126,17 @@ test("a repository with no outcomes/ on main has no outcomes", () => {
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 
+// One exception, by name: the gate's outcome merge (J-703) lists pull requests so it can merge approved outcomes. It
+// reads pull request metadata, never a description or title; tests/J-703/gate-merge.test.ts proves that by handing
+// it pull requests whose description and title throw when read.
+const READS_PULL_METADATA_ONLY = new Set(["src/gate/outcome-merge.ts"]);
+
 test("no factory code reads GitHub issues, comments, or pull request bodies", () => {
   const offenders: string[] = [];
   for (const e of readdirSync(join(ROOT, "src"), { withFileTypes: true, recursive: true })) {
     if (!e.isFile() || !e.name.endsWith(".ts")) continue;
     const f = relative(ROOT, join(e.parentPath, e.name));
+    if (READS_PULL_METADATA_ONLY.has(f)) continue;
     readFileSync(join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
       const readsGitHubText =
         /["'`][^"'`]*\/(issues|comments|pulls)\b[^"'`]*["'`]/.test(line) && !/method:\s*["'`](POST|PATCH)["'`]/.test(line) ||
