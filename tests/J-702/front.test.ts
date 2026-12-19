@@ -171,11 +171,21 @@ async function signedInVia(w: ReturnType<typeof world>) {
   return call(w, event("GET", "/callback", { query: { code: CODE, state }, cookies: [`${STATE_COOKIE_NAME}=${state}`] }));
 }
 
-test("the owner coming back from GitHub gets a session and goes to the page; the state cookie is cleared", async () => {
+// The session cookie is SameSite=Strict. The return from GitHub is a cross-site navigation, and browsers keep a
+// Strict cookie off every redirect in it, so a 302 to the page arrived without the session (seen on the first real
+// sign-in). Instead the callback answers with a small page that moves to the page itself: a same-site navigation,
+// which carries the cookie.
+test("the owner coming back from GitHub gets a session and a page that moves on to the console; the state cookie is cleared", async () => {
   const w = world();
   const r = await signedInVia(w);
-  assert.equal(r.status, 302);
-  assert.equal(r.headers.location, "/");
+  assert.equal(r.status, 200, "not a redirect: a Strict cookie would be held back from it");
+  assert.equal(r.headers.location, undefined);
+  assert.match(r.headers["content-type"] ?? "", /^text\/html/);
+  assert.match(r.body, /<meta http-equiv="refresh" content="0;\s*url=\/"\s*\/?>/i, "it moves to the page by itself");
+  assert.match(r.body, /<a href="\/">/, "and has a link, in case it does not");
+  assert.doesNotMatch(r.body, /<script\b/i);
+  assert.equal(r.headers["cache-control"], "no-store");
+  assert.equal(r.headers["referrer-policy"], "no-referrer", "the code in this address is not passed on");
   const session = r.cookies.find((c) => c.startsWith(`${COOKIE_NAME}=`)) ?? "";
   assert.match(session, /HttpOnly/);
   const cleared = r.cookies.find((c) => c.startsWith(`${STATE_COOKIE_NAME}=`)) ?? "";
