@@ -35,7 +35,10 @@ export const awsExec = (aws = "aws"): Exec => (args, request) => {
   }
 };
 
-export function bedrockCliModel(o: { modelId: string; region: string; maxTokens: number; exec?: Exec }): Model {
+/** A tool the model is forced to call: its reply is then the tool's input, as JSON, never prose. */
+export interface ForcedTool { name: string; description: string; schema: Record<string, unknown> }
+
+export function bedrockCliModel(o: { modelId: string; region: string; maxTokens: number; tool?: ForcedTool; exec?: Exec }): Model {
   costUsd(o.modelId, 0, 0); // throws now, before any call, if the model has no price
   const exec = o.exec ?? awsExec();
   return async (request) => {
@@ -43,6 +46,12 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
       modelId: o.modelId,
       messages: [{ role: "user", content: [{ text: request.prompt }] }],
       inferenceConfig: { maxTokens: o.maxTokens },
+      ...(o.tool === undefined ? {} : {
+        toolConfig: {
+          tools: [{ toolSpec: { name: o.tool.name, description: o.tool.description, inputSchema: { json: o.tool.schema } } }],
+          toolChoice: { tool: { name: o.tool.name } },
+        },
+      }),
     });
     const r = exec(converseArgs(o.region), input);
     if (r.status !== 0) {
@@ -54,10 +63,21 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
     } catch {
       throw new Error("Bedrock's reply was not JSON");
     }
-    if (reply?.stopReason !== "end_turn") throw new Error(`Bedrock's reply stopped with ${String(reply?.stopReason)}, not end_turn`);
-    const content = reply?.output?.message?.content;
-    const text = Array.isArray(content) ? content.map((c: any) => (typeof c?.text === "string" ? c.text : "")).join("") : "";
-    if (text === "") throw new Error("Bedrock's reply had no text");
+    const expected = o.tool === undefined ? "end_turn" : "tool_use";
+    if (reply?.stopReason !== expected) throw new Error(`Bedrock's reply stopped with ${String(reply?.stopReason)}, not ${expected}`);
+    const content: unknown[] = Array.isArray(reply?.output?.message?.content) ? reply.output.message.content : [];
+    let text: string;
+    if (o.tool === undefined) {
+      text = content.map((c: any) => (typeof c?.text === "string" ? c.text : "")).join("");
+      if (text === "") throw new Error("Bedrock's reply had no text");
+    } else {
+      // Only the one call to the forced tool is read; any text beside it is ignored.
+      const calls = content.map((c: any) => c?.toolUse).filter((u: any) => u !== undefined);
+      if (calls.length !== 1 || calls[0]?.name !== o.tool.name) throw new Error(`Bedrock's reply did not call ${o.tool.name} exactly once`);
+      const input = calls[0].input;
+      if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Error(`${o.tool.name}'s input is not an object`);
+      text = JSON.stringify(input);
+    }
     const inputTokens = Number(reply?.usage?.inputTokens);
     const outputTokens = Number(reply?.usage?.outputTokens);
     if (!Number.isFinite(inputTokens) || !Number.isFinite(outputTokens)) throw new Error("Bedrock's reply had no usage");
