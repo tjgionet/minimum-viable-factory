@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import { STATE_COOKIE_NAME, completeSignIn, guard, startSignIn, type GitHubApi } from "./session.ts";
 import { chat, type DraftStore, type Model } from "./chat.ts";
 import { runButton } from "./run-link.ts";
+import { SPEND_CAP_REACHED, capReached, dayOf, meteredModel, type Meter } from "./spend.ts";
 
 /** The largest chat request body front accepts. */
 export const MAX_MESSAGE_BYTES = 16 * 1024;
@@ -25,6 +26,8 @@ export interface FrontDeps {
   now(): Date;
   newId(): string;
   log: Log;
+  /** The day's spend cap (J-707). The deployed front always has one. */
+  meter?: Meter;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -160,15 +163,27 @@ export function frontApp(d: FrontDeps) {
       if (draftId !== undefined && (typeof draftId !== "string" || !UUID.test(draftId))) return send(open, 400, "Bad request.");
       if (draftId !== undefined && (await d.drafts.get(draftId)) === undefined) return send(open, 404, "No such draft.");
 
+      // Over the day's cap, nothing is called: the owner is told when it resets (J-707).
+      if (d.meter !== undefined && !(await d.meter.canSpend(dayOf(now)))) {
+        d.log(JSON.stringify({ fn: "front", outcome: "refused", reason: "spend_cap" }));
+        return send(open, 429, capReached().message);
+      }
+
       const id = draftId ?? d.newId();
+      const model = d.meter === undefined ? d.model : meteredModel({ model: d.model, meter: d.meter, draftId: id, now: d.now, log: d.log });
       const w = open({ statusCode: 200, headers: { "content-type": "text/plain; charset=utf-8", ...NO_STORE, "x-draft-id": id } });
       try {
         const args: Parameters<typeof chat>[0] = {
-          text, drafts: d.drafts, model: d.model, modelId: d.config.modelId, write: (c) => w.write(c), now, newId: () => id, log: d.log,
+          text, drafts: d.drafts, model, modelId: d.config.modelId, write: (c) => w.write(c), now, newId: () => id, log: d.log,
         };
         if (draftId !== undefined) args.draftId = draftId;
         await chat(args);
       } catch (e) {
+        if (e instanceof Error && e.name === SPEND_CAP_REACHED) {
+          d.log(JSON.stringify({ fn: "front", outcome: "refused", reason: "spend_cap" }));
+          await w.write(`\n[${e.message}]`);
+          return w.end();
+        }
         // The status is already sent; say so in the reply, and log the error's name only.
         d.log(JSON.stringify({ fn: "front", outcome: "error", reason: "chat_failed", error: e instanceof Error ? e.name : "unknown" }));
         await w.write("\n[The reply stopped: the model call failed. Try again.]");
