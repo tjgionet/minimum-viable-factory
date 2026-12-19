@@ -1,0 +1,189 @@
+# J-106 slice (PRD-001 J-104, J-106; ADR-0004, ADR-0005, ADR-0012, ADR-0022, ADR-0023): one frontier job of a
+# product is built, tests first, then code, through the gate. Started only by the owner, for one product repository.
+#   tests (factory-agents): picks the top job of the product's frontier, and makes the testing agent's one model
+#     call. Skipped, with no call, if the job's tests are already on the product's main. It writes nothing.
+#   merge-tests (factory-gate): checks the tests patch again, opens it as a pull request in the product repository,
+#     and merges it without waiting for the product's checks, which fail until the job's code exists.
+#   implementation (factory-agents): reads the product's main again, with the job's tests on it, and makes the
+#     implementation worker's one model call. It writes nothing.
+#   merge-implementation (factory-gate): checks the code patch again, opens it as a pull request, and merges it only
+#     once every check on it has passed, including one named test.
+# No job can write to this repository. Nothing secret is in GitHub: AWS credentials come from GitHub OIDC and expire
+# within the hour.
+name: Build a job
+
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: "The product repository, owner/name, for example tjgionet/tictactoe"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: factory-agents
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      job: ${{ steps.propose.outputs.job }}
+      patch: ${{ steps.propose.outputs.patch }}
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: tests-${{ github.run_id }}
+      FACTORY_MODEL_ID: ${{ vars.FACTORY_MODEL_ID }}
+      FACTORY_CAP_CALLS: ${{ vars.FACTORY_CAP_CALLS }}
+      FACTORY_CAP_TOKENS: ${{ vars.FACTORY_CAP_TOKENS }}
+      FACTORY_CAP_COST_USD: ${{ vars.FACTORY_CAP_COST_USD }}
+      FACTORY_CAP_MINUTES: ${{ vars.FACTORY_CAP_MINUTES }}
+      PRODUCT: ${{ inputs.product }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Propose the job's tests
+        id: propose
+        run: node src/build-job/build-cli.ts tests
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  merge-tests:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.tests.outputs.patch != ''
+    needs: tests
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      PATCH: ${{ needs.tests.outputs.patch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Open the tests as a pull request in the product repository, and merge it
+        run: node src/gate/job-apply-cli.ts
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  implementation:
+    if: ${{ !cancelled() && github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.tests.result == 'success' && needs.merge-tests.result != 'failure' }}
+    needs: [tests, merge-tests]
+    runs-on: ubuntu-latest
+    environment: factory-agents
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      job: ${{ steps.propose.outputs.job }}
+      patch: ${{ steps.propose.outputs.patch }}
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: implementation-${{ github.run_id }}
+      FACTORY_MODEL_ID: ${{ vars.FACTORY_MODEL_ID }}
+      FACTORY_CAP_CALLS: ${{ vars.FACTORY_CAP_CALLS }}
+      FACTORY_CAP_TOKENS: ${{ vars.FACTORY_CAP_TOKENS }}
+      FACTORY_CAP_COST_USD: ${{ vars.FACTORY_CAP_COST_USD }}
+      FACTORY_CAP_MINUTES: ${{ vars.FACTORY_CAP_MINUTES }}
+      PRODUCT: ${{ inputs.product }}
+      JOB: ${{ needs.tests.outputs.job }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Propose the job's implementation
+        id: propose
+        run: node src/build-job/build-cli.ts implementation
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  merge-implementation:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.implementation.outputs.patch != ''
+    needs: implementation
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      PATCH: ${{ needs.implementation.outputs.patch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Open the code as a pull request in the product repository, and merge it once its checks pass
+        run: node src/gate/job-apply-cli.ts
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
