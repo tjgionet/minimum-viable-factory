@@ -6,7 +6,7 @@
 import { appendFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
 import { bedrockCliModel } from "../run/bedrock-cli.ts";
-import { proposeStage } from "./build-job.ts";
+import { FILES_TOOL, proposeStage } from "./build-job.ts";
 import { gitSnapshot } from "./git-snapshot.ts";
 import { encodeJobPatch } from "./job-patch.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
@@ -32,7 +32,7 @@ try {
     factoryRepository: need("GITHUB_REPOSITORY"),
     snapshot: { ...snapshot, records: (f) => records.texts.get(f) },
     ...(expected ? { job: expected } : {}),
-    model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 32000 }),
+    model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 32000, tool: FILES_TOOL }),
     caps: capsFromEnv(env, now()),
     now,
   });

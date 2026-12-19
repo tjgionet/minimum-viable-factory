@@ -62,6 +62,28 @@ const COMMON_RULES = [
   '{"files": [{"path": "<repository-relative path>", "content": "<the whole file>"}]}',
 ];
 
+/** The tool both build stages answer through (Bedrock forces the call), so the reply is the files, never prose. */
+export const FILES_TOOL = Object.freeze({
+  name: "write_files",
+  description: "Write the stage's files: each is a repository-relative path and the whole new content of that file.",
+  schema: {
+    type: "object",
+    properties: {
+      files: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { path: { type: "string" }, content: { type: "string" } },
+          required: ["path", "content"],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ["files"],
+    additionalProperties: false,
+  } as Record<string, unknown>,
+});
+
 export const TEST_WRITER_INSTRUCTIONS = [
   "You are the factory's testing agent for one job of a product. Write the tests that prove the job's acceptance",
   "criteria, before any code for the job exists. Code is written later, by another agent, to pass them.",
