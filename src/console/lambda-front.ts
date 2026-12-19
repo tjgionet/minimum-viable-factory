@@ -2,7 +2,9 @@
 // (ADR-0011: no packages of our own). The runtime's pieces are passed in, so the bundle's tests can fake them.
 // Tests: tests/J-702/package.test.ts, which load the bundle the stack deploys.
 import { randomUUID } from "node:crypto";
-import { frontApp } from "./front.ts";
+import { frontApp, type FrontDeps } from "./front.ts";
+import { CHECK_TYPES, githubStatusSource } from "./status.ts";
+import type { CheckType } from "../store/graph-store.ts";
 import { bedrockModel } from "./chat.ts";
 import { githubApi } from "./github-app.ts";
 import { STATE_TTL_SECONDS } from "./session.ts";
@@ -134,8 +136,25 @@ export function makeHandler(rt: Runtime) {
     return JSON.parse(new TextDecoder().decode(out.Payload));
   };
 
+  // The status (J-705): a public product repository's records, read with the runtime's fetch and no credential.
+  // Set up only when the repository and the required check types are both configured and valid.
+  let status: FrontDeps["status"];
+  const statusRepository = env["STATUS_REPOSITORY"];
+  const requiredChecks = (env["REQUIRED_CHECKS"] ?? "").split(",").map((c) => c.trim()).filter((c) => c !== "");
+  if (statusRepository !== undefined && statusRepository !== "" && requiredChecks.length > 0) {
+    try {
+      if (!requiredChecks.every((c) => (CHECK_TYPES as readonly string[]).includes(c))) throw new Error("REQUIRED_CHECKS names an unknown check type");
+      const ref = env["STATUS_REF"];
+      const source = githubStatusSource({ fetch: rt.fetch, repository: statusRepository, ...(ref === undefined || ref === "" ? {} : { ref }) });
+      status = { source, repository: statusRepository, requiredChecks: requiredChecks as CheckType[] };
+    } catch (e) {
+      rt.log(JSON.stringify({ fn: "front", outcome: "error", reason: "status_config", error: e instanceof Error ? e.message : "unknown" }));
+    }
+  }
+
   const handle = frontApp({
     ...(approve === undefined ? {} : { approve }),
+    ...(status === undefined ? {} : { status }),
     meter,
     config,
     secrets: loadSecrets,

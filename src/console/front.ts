@@ -1,13 +1,16 @@
 // front: the console's one public address (PRD-007, ADR-0021). It serves the page, the GitHub sign-in and the
 // chat. Everything but sign-in needs the owner's session (J-701); the chat streams (J-702); the Run button is a
-// link to GitHub's Run page (J-704). Every outside service is passed in, so this file makes no call of its own.
-// Tests: tests/J-702/front.test.ts.
+// link to GitHub's Run page (J-704); the page and GET /status show the factory's status from its records (J-705).
+// Every outside service is passed in, so this file makes no call of its own.
+// Tests: tests/J-702/front.test.ts, tests/J-705/front-status.test.ts.
 import { randomBytes } from "node:crypto";
 import { COOKIE_NAME, STATE_COOKIE_NAME, completeSignIn, guard, startSignIn, type GitHubApi } from "./session.ts";
 import { newFileDiff, sha256Hex } from "./diff.ts";
 import { chat, type DraftStore, type Model } from "./chat.ts";
 import { runButton } from "./run-link.ts";
 import { SPEND_CAP_REACHED, capReached, dayOf, meteredModel, type Meter } from "./spend.ts";
+import { renderStatus, statusFromRecords, statusUnavailable, type StatusSource } from "./status.ts";
+import type { CheckType } from "../store/graph-store.ts";
 
 /** The largest chat request body front accepts. */
 export const MAX_MESSAGE_BYTES = 16 * 1024;
@@ -31,6 +34,8 @@ export interface FrontDeps {
   meter?: Meter;
   /** Passes an approval to pusher (J-703). Without it, approval is not set up. */
   approve?(request: { session: string; draftId: string; sha256: string }): Promise<{ ok: boolean; pr?: string; reason?: string }>;
+  /** The product repository whose records the page shows (J-705). Without it, the status is not set up. */
+  status?: { source: StatusSource; repository: string; requiredChecks: readonly CheckType[] };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -59,7 +64,7 @@ function signedInPage(): string {
 }
 
 // The page: the Run button and the chat. Its one script streams the reply from POST /chat into the page.
-function consolePage(repository: string, nonce: string): string {
+function consolePage(repository: string, nonce: string, status: string): string {
   const script = `
 const form = document.getElementById("chat"), log = document.getElementById("log"), box = document.getElementById("text");
 let draftId = null;
@@ -105,6 +110,7 @@ approve.addEventListener("click", async () => {
     `<form id="chat"><textarea id="text" rows="4" cols="60" aria-label="Message to the product owner"></textarea>` +
     `<button type="submit">Send</button></form>` +
     `<section id="draft" hidden><h2>Draft</h2><pre id="diff"></pre><button id="approve" type="button">Approve</button> <span id="result"></span></section>` +
+    status +
     `<script nonce="${escape(nonce)}">${script}</script></body></html>`;
 }
 
@@ -161,10 +167,32 @@ export function frontApp(d: FrontDeps) {
     const g = guard("front", event, { signingKey, ownerId: d.config.ownerId, now, log: d.log });
     if (!g.ok) return send(open, 401, signInPage(), { "content-type": "text/html; charset=utf-8" });
 
+    // The factory's status, computed from the product's records (J-705). The error's text is not logged: it may
+    // name a URL or carry text from the records.
+    const readStatus = async () => {
+      if (d.status === undefined) return undefined;
+      try {
+        return await statusFromRecords(d.status.source, { repository: d.status.repository, requiredChecks: d.status.requiredChecks, now });
+      } catch (e) {
+        d.log(JSON.stringify({ fn: "front", outcome: "error", reason: "status_failed", error: e instanceof Error ? e.name : "unknown" }));
+        return null;
+      }
+    };
+
+    if (path === "/status") {
+      if (method !== "GET") return send(open, 405, "Method not allowed.", { allow: "GET" });
+      if (d.status === undefined) return send(open, 503, JSON.stringify({ ok: false, reason: "status_not_set_up" }), JSON_TYPE);
+      const s = await readStatus();
+      if (!s) return send(open, 502, JSON.stringify({ ok: false, reason: "status_unavailable" }), JSON_TYPE);
+      return send(open, 200, JSON.stringify(s), JSON_TYPE);
+    }
+
     if (path === "/") {
       if (method !== "GET") return send(open, 405, "Method not allowed.", { allow: "GET" });
       const nonce = randomBytes(18).toString("base64");
-      return send(open, 200, consolePage(d.config.repository, nonce), {
+      const s = await readStatus();
+      const status = s === undefined ? "" : s === null ? statusUnavailable() : renderStatus(s);
+      return send(open, 200, consolePage(d.config.repository, nonce, status), {
         "content-type": "text/html; charset=utf-8",
         "content-security-policy":
           `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; style-src 'self'; ` +
