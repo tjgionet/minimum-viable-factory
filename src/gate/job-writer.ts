@@ -15,7 +15,7 @@
 // to the one product repository. Tests: tests/J-106/job-writer.test.ts.
 import { createHash } from "node:crypto";
 import {
-  gateAppClient, mergePull, readPullFiles, readPullMetadata, type GateAppOptions, type MergeResult, type RepositoryClient,
+  gateAppClient, mergePull, readCheckRuns, readPullFiles, readPullMetadata, type GateAppOptions, type MergeResult, type RepositoryClient,
 } from "./product-writer.ts";
 import { checkJobPatch, jobBranch, type JobPatch } from "../build-job/job-patch.ts";
 import { nextProductJob, parseProductJobs, prdFiles } from "../build-job/product-jobs.ts";
@@ -159,9 +159,9 @@ export function jobWriter(o: GateAppOptions) {
     }
 
     if (patch.stage === "implementation") {
-      const checksRes = await c.call(`/commits/${head}/check-runs?per_page=100`);
-      if (!checksRes.ok) throw new Error(`GitHub refused reading the checks (${checksRes.status})`);
-      const runs = ((await checksRes.json()) as { check_runs: { name: string; status: string; conclusion: string | null }[] }).check_runs;
+      const checks = await readCheckRuns((path) => c.call(path), head);
+      if (!checks.ok) return { status: "pending", detail: checks.detail };
+      const runs = checks.runs;
       const failed = runs.find((r) => r.status === "completed" && !PASSED.has(r.conclusion ?? ""));
       if (failed) return refused(JOB_WRITER_REFUSALS.checkFailed, `check ${failed.name} ended ${failed.conclusion}`);
       const running = runs.filter((r) => r.status !== "completed");

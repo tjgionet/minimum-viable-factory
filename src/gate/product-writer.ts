@@ -253,9 +253,9 @@ export function productWriter(o: GateAppOptions) {
       throw e;
     }
 
-    const checksRes = await c.call(`/commits/${head}/check-runs?per_page=100`);
-    if (!checksRes.ok) throw new Error(`GitHub refused reading the checks (${checksRes.status})`);
-    const runs = ((await checksRes.json()) as { check_runs: { name: string; status: string; conclusion: string | null }[] }).check_runs;
+    const checks = await readCheckRuns((path) => c.call(path), head);
+    if (!checks.ok) return { status: "pending", detail: checks.detail };
+    const runs = checks.runs;
     const failed = runs.find((r) => r.status === "completed" && !PASSED.has(r.conclusion ?? ""));
     if (failed) return refused(WRITER_REFUSALS.checkFailed, `check ${failed.name} ended ${failed.conclusion}`);
     const running = runs.filter((r) => r.status !== "completed");
@@ -267,4 +267,16 @@ export function productWriter(o: GateAppOptions) {
   }
 
   return { granted, apply, merge };
+}
+
+/**
+ * Reads the check runs at a commit. GitHub's temporary errors (5xx, 429) mean "ask again later": the caller keeps the
+ * merge pending and polls again (live run 50516066530 failed on one 500). Any other refusal stops the run.
+ */
+export async function readCheckRuns(call: (path: string) => Promise<Response>, head: string):
+  Promise<{ ok: true; runs: { name: string; status: string; conclusion: string | null }[] } | { ok: false; detail: string }> {
+  const res = await call(`/commits/${head}/check-runs?per_page=100`);
+  if (res.status >= 500 || res.status === 429) return { ok: false, detail: `GitHub answered ${res.status} reading the checks; asking again` };
+  if (!res.ok) throw new Error(`GitHub refused reading the checks (${res.status})`);
+  return { ok: true, runs: ((await res.json()) as { check_runs: { name: string; status: string; conclusion: string | null }[] }).check_runs };
 }

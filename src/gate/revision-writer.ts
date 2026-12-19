@@ -15,7 +15,7 @@
 // request's title or body: the pull request reads are src/gate/product-writer.ts's (tests/J-101/outcomes.test.ts).
 // Tests: tests/J-103/revision-writer.test.ts.
 import {
-  gateAppClient, mergePull, readPullFiles, readPullMetadata, type GateAppOptions, type MergeResult, type RepositoryClient,
+  gateAppClient, mergePull, readCheckRuns, readPullFiles, readPullMetadata, type GateAppOptions, type MergeResult, type RepositoryClient,
 } from "./product-writer.ts";
 import { REQUIRED_CHECK } from "./job-writer.ts";
 import { parseProductJobs, prdFiles, productStore, PRODUCT_CHECKS } from "../build-job/product-jobs.ts";
@@ -170,9 +170,9 @@ export function revisionWriter(o: GateAppOptions) {
     const at = await c.read(patch.prd, head);
     if (at?.text !== patch.content) return not(`${patch.prd} at ${head} is not the revision's`);
 
-    const checksRes = await c.call(`/commits/${head}/check-runs?per_page=100`);
-    if (!checksRes.ok) throw new Error(`GitHub refused reading the checks (${checksRes.status})`);
-    const runs = ((await checksRes.json()) as { check_runs: { name: string; status: string; conclusion: string | null }[] }).check_runs;
+    const checks = await readCheckRuns((path) => c.call(path), head);
+    if (!checks.ok) return { status: "pending", detail: checks.detail };
+    const runs = checks.runs;
     const failed = runs.find((r) => r.status === "completed" && !PASSED.has(r.conclusion ?? ""));
     if (failed) return refused(REVISION_WRITER_REFUSALS.checkFailed, `check ${failed.name} ended ${failed.conclusion}`);
     const running = runs.filter((r) => r.status !== "completed");
