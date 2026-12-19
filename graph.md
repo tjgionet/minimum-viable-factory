@@ -85,6 +85,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0022](adr/ADR-0022-each-product-has-its-own-repository.md) | Each product has its own repository, and its graph lives there | Accepted |
 | [ADR-0023](adr/ADR-0023-the-gate-signs-in-to-aws-for-its-key-only.md) | The gate signs in to AWS for its key and nothing else; amends ADR-0012 | Accepted |
 | [ADR-0024](adr/ADR-0024-products-with-a-ui-are-tested-in-a-browser.md) | Products with a user interface are tested in a real browser, with Playwright | Accepted |
+| [ADR-0025](adr/ADR-0025-review-rounds-are-limited-then-the-owner-decides.md) | The reviewer reviews only untested jobs, for at most two rounds; then the owner decides | Accepted |
 
 Edges: ADR-0014 limits `pusher` to opening pull requests.
 
