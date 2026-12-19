@@ -3,13 +3,15 @@
 //   tests:           the testing agent proposes files under tests/<job>/, before any code for the job exists.
 //   implementation:  the implementation worker proposes code under the job's anchors, once the job's tests are on
 //                    the product's main.
-// The job is the top of the product's frontier, chosen by the coordinator's code; its brief is assembled by code.
+// The job is the top of the product's frontier, chosen by the coordinator's code from the product's graph and its
+// records (so a proven job is not built again); its brief is assembled by code.
 // Everything read from the product repository reaches the model only as marked data. The model's output is untrusted:
 // it is parsed strictly and checked here (checkJobPatch), and the gate checks it again before it writes anything.
 // Nothing here writes anywhere. Tests: tests/J-106/build-job.test.ts.
 import { buildPrompt, newMarker, type OutsideContent } from "../untrusted/marked-data.ts";
 import { CapReached, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
+import type { ReadState } from "../store/records.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
 import { nextProductJob, parseProductJobs, type ProductJob } from "./product-jobs.ts";
 import { checkJobPatch, JOB_PATCH_REFUSALS, type JobPatch, type JobPatchRefusal, type Stage } from "./job-patch.ts";
@@ -20,6 +22,8 @@ export interface ProductSnapshot {
   /** Every file path in the tree. */
   paths: string[];
   read(path: string): string | undefined;
+  /** The product's records (src/store/github-records.ts), read at the records branch's head; none if absent. */
+  records?: ReadState;
 }
 
 /** The reason codes (ADR-0015). */
@@ -171,7 +175,12 @@ export async function proposeStage(o: {
   } catch (e) {
     return refused(BUILD_REFUSALS.badProductGraph, (e as Error).message);
   }
-  const next = await nextProductJob(jobs, o.now());
+  let next;
+  try {
+    next = await nextProductJob(jobs, o.now(), o.snapshot.records);
+  } catch (e) {
+    return refused(BUILD_REFUSALS.badProductGraph, `the product's records: ${(e as Error).message}`);
+  }
   if (next === undefined) return refused(BUILD_REFUSALS.noFrontier, `${o.repository} has no job on its frontier`);
   const job = next.job;
   if (o.job !== undefined && o.job !== job.id) {

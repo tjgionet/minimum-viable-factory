@@ -1,7 +1,8 @@
 // J-106 slice: the gate writes one job's tests, then its implementation, into the product repository through the gate
 // GitHub App (ADR-0022 point 6, ADR-0023 point 5, ADR-0004, ADR-0005, H3). It trusts nothing the agent job hands it:
 // before it writes, and again before it merges, it checks the patch against what it reads itself from the product's
-// main: main is still the commit the patch was built on; the job is in graph.md and on top of the frontier; every
+// main: main is still the commit the patch was built on; the job is in graph.md and on top of the frontier, computed
+// from the graph and the product's records (src/store/github-records.ts), so a proven job is never built again; every
 // path is one the stage may change, under the anchors graph.md gives the job; and the job's tests are not on main yet
 // (tests stage, so locked tests are never replaced) or are already there (implementation stage, so tests come first).
 // Each patch is one pull request on its own factory/ branch. The gate merges only that pull request, opened by its own
@@ -18,6 +19,7 @@ import {
 } from "./product-writer.ts";
 import { checkJobPatch, jobBranch, type JobPatch } from "../build-job/job-patch.ts";
 import { nextProductJob, parseProductJobs, prdFiles } from "../build-job/product-jobs.ts";
+import { readRecords } from "../store/github-records.ts";
 
 /** The reason codes (ADR-0015). */
 export const JOB_WRITER_REFUSALS = {
@@ -81,7 +83,13 @@ export function jobWriter(o: GateAppOptions) {
     }
     const job = jobs.find((j) => j.id === patch.job);
     if (!job) throw new Refusal(JOB_WRITER_REFUSALS.unknownJob, `${patch.job} is not in ${patch.repository}'s graph.md`);
-    const top = (await nextProductJob(jobs, o.now()))?.job.id;
+    const records = await readRecords(c.call);
+    let top: string | undefined;
+    try {
+      top = (await nextProductJob(jobs, o.now(), (f) => records.texts.get(f)))?.job.id;
+    } catch (e) {
+      throw new Refusal(JOB_WRITER_REFUSALS.badProductGraph, `the product's records: ${(e as Error).message}`);
+    }
     if (top !== patch.job) throw new Refusal(JOB_WRITER_REFUSALS.notOnFrontier, `${patch.job} is not the top of the frontier (${top ?? "none"} is)`);
 
     const checked = checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: g.repositories, anchors: job.anchors });

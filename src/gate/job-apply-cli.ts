@@ -2,13 +2,17 @@
 // The gate jobs of .github/workflows/build-job.yml (J-106 slice; ADR-0022, ADR-0023). Run in factory-gate with the
 // gate's AWS credentials, which can read the gate app's key and nothing else. Reads the patch an agent job handed over
 // (PATCH), checks it again against the product's main, applies it as one pull request, and merges it: a tests patch
-// at once, an implementation patch once its checks, including `test`, have passed.
+// at once, an implementation patch once its checks, including `test`, have passed. Once it merges an implementation,
+// it records the job's evidence in the product's records (src/gate/job-evidence.ts), verifying the merge again from
+// GitHub; if that fails, the merge stands and the job fails, and the owner can record it later with
+// src/gate/records-cli.ts evidence.
 // The key is read into memory from Secrets Manager and never printed or written.
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { decodeJobPatch } from "../build-job/job-patch.ts";
 import { jobWriter } from "./job-writer.ts";
 import { applyAndMerge } from "./product-apply.ts";
+import { jobEvidence } from "./job-evidence.ts";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 
 const env = process.env;
@@ -26,7 +30,8 @@ const r = spawnSync("aws", ["secretsmanager", "get-secret-value", "--secret-id",
 if (r.status !== 0) throw new Error(`reading ${GATE_SECRET_ID} failed: ${(r.stderr || "").trim().split("\n")[0]}`);
 const privateKey = r.stdout;
 
-const writer = jobWriter({ fetch: globalThis.fetch as any, appId, privateKey, factoryRepository: need("GITHUB_REPOSITORY"), now: () => new Date() });
+const app = { fetch: globalThis.fetch as any, appId, privateKey, factoryRepository: need("GITHUB_REPOSITORY"), now: () => new Date() };
+const writer = jobWriter(app);
 const result = await applyAndMerge({
   writer, patch, attempts: 40, pollMs: 15_000,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -37,4 +42,15 @@ const line = result.status === "merged" ? `Merged ${what}: ${result.pr} as ${res
   : `Refused ${what}${result.reason ? ` (${result.reason})` : ""}: ${result.detail}${result.pr ? ` (${result.pr})` : ""}`;
 console.log(line);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### Gate: ${patch.repository}\n\n${line}\n`);
-process.exit(result.status === "merged" ? 0 : 1);
+if (result.status !== "merged") process.exit(1);
+
+if (patch.stage === "implementation") {
+  const pr = /\/pull\/([0-9]+)$/.exec(result.pr)?.[1] ?? "";
+  const ev = await jobEvidence(app).record({ repository: patch.repository, pr, job: patch.job });
+  const said = ev.ok
+    ? `Recorded ${patch.job}'s evidence: ${ev.recorded.length} record(s) at ${ev.head}${ev.commit ? ` (records commit ${ev.commit})` : ""}.`
+    : `Merged, but did not record ${patch.job}'s evidence (${ev.reason}): ${ev.detail}. Record it with the records workflow's evidence action, pull request ${pr}.`;
+  console.log(said);
+  if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${said}\n`);
+  if (!ev.ok) process.exit(1);
+}

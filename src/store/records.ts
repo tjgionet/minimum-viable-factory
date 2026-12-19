@@ -57,20 +57,49 @@ export async function applyRecord(store: GraphStore, op: StateRecord): Promise<v
   }
 }
 
-/** Replays every state file into an in-memory store. read returns a file's text, or undefined if there is none. */
-export async function replayState(read: (file: StateFile) => Promise<string | undefined> | string | undefined): Promise<MemoryGraphStore> {
-  const store = new MemoryGraphStore();
+/** The state file a record is appended to. */
+export function fileOf(op: StateRecord): StateFile {
+  switch (op.op) {
+    case "node": case "status": return "nodes.jsonl";
+    case "edge": return "edges.jsonl";
+    case "evidence": return "evidence.jsonl";
+    case "waiver": return "waivers.jsonl";
+    case "dependency": return "dependency-changes.jsonl";
+    case "anchor": return "anchors.jsonl";
+    case "run": return "runs.jsonl";
+    case "outcomes": return "outcomes.jsonl";
+    case "claim": case "release-claim": return "claims.jsonl";
+    case "escalation": case "resolve-escalation": return "escalations.jsonl";
+    default: throw new Error(`unknown record ${JSON.stringify(op)}`);
+  }
+}
+
+export type ReadState = (file: StateFile) => Promise<string | undefined> | string | undefined;
+
+/**
+ * Replays every state file into a store that may already hold nodes (a product's jobs, read from its graph). Each
+ * record goes through `admit` first, which throws to refuse it, then through the store's own rules.
+ */
+export async function replayInto(store: GraphStore, read: ReadState, admit?: (op: StateRecord) => Promise<void> | void): Promise<void> {
   const texts = await Promise.all(STATE_FILES.map(async (file) => [file, await read(file)] as const));
   for (const [file, text] of texts) {
     if (text === undefined) continue;
     for (const [i, line] of text.split("\n").entries()) {
       if (line.trim() === "") continue;
       try {
-        await applyRecord(store, parseRecord(line));
+        const op = parseRecord(line);
+        if (admit) await admit(op);
+        await applyRecord(store, op);
       } catch (err) {
         throw new Error(`${file}:${i + 1}: ${(err as Error).message}`);
       }
     }
   }
+}
+
+/** Replays every state file into an in-memory store. read returns a file's text, or undefined if there is none. */
+export async function replayState(read: ReadState): Promise<MemoryGraphStore> {
+  const store = new MemoryGraphStore();
+  await replayInto(store, read);
   return store;
 }
