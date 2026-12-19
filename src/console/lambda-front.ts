@@ -1,9 +1,11 @@
 // front's Lambda entry: connects frontApp to the AWS SDK and the streaming API that the Lambda runtime provides
 // (ADR-0011: no packages of our own). The runtime's pieces are passed in, so the bundle's tests can fake them.
-// Tests: tests/J-702/package.test.ts, which load the bundle the stack deploys.
+// Tests: tests/J-702/package.test.ts, tests/J-705/github-source.test.ts and tests/J-706/github-source.test.ts, which
+// load the bundle the stack deploys.
 import { randomUUID } from "node:crypto";
 import { frontApp, type FrontDeps } from "./front.ts";
 import { CHECK_TYPES, githubStatusSource } from "./status.ts";
+import { githubResultSource } from "./result.ts";
 import type { CheckType } from "../store/graph-store.ts";
 import { bedrockModel } from "./chat.ts";
 import { githubApi } from "./github-app.ts";
@@ -138,7 +140,9 @@ export function makeHandler(rt: Runtime) {
 
   // The status (J-705): a public product repository's records, read with the runtime's fetch and no credential.
   // Set up only when the repository and the required check types are both configured and valid.
+  // The results (J-706) come with the status: the product's graph from the same repository, its outcomes from this one.
   let status: FrontDeps["status"];
+  let results: FrontDeps["results"];
   const statusRepository = env["STATUS_REPOSITORY"];
   const requiredChecks = (env["REQUIRED_CHECKS"] ?? "").split(",").map((c) => c.trim()).filter((c) => c !== "");
   if (statusRepository !== undefined && statusRepository !== "" && requiredChecks.length > 0) {
@@ -147,6 +151,7 @@ export function makeHandler(rt: Runtime) {
       const ref = env["STATUS_REF"];
       const source = githubStatusSource({ fetch: rt.fetch, repository: statusRepository, ...(ref === undefined || ref === "" ? {} : { ref }) });
       status = { source, repository: statusRepository, requiredChecks: requiredChecks as CheckType[] };
+      results = { source: githubResultSource({ fetch: rt.fetch, repository: statusRepository, factoryRepository: config.repository }) };
     } catch (e) {
       rt.log(JSON.stringify({ fn: "front", outcome: "error", reason: "status_config", error: e instanceof Error ? e.message : "unknown" }));
     }
@@ -155,6 +160,7 @@ export function makeHandler(rt: Runtime) {
   const handle = frontApp({
     ...(approve === undefined ? {} : { approve }),
     ...(status === undefined ? {} : { status }),
+    ...(results === undefined ? {} : { results }),
     meter,
     config,
     secrets: loadSecrets,
