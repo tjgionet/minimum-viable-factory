@@ -151,6 +151,21 @@ export async function sendBack(store: GraphStore, jobId: string, d: { by: string
   return { ok: true, id };
 }
 
+/**
+ * The reason of the owner's latest send-back of each of the given jobs, read from the product's records. A job never
+ * sent back is not in the map. The revision reads it, so the owner's decision reaches the model (ADR-0025).
+ */
+export async function sendBackReasons(store: GraphStore, jobIds: readonly string[]): Promise<Map<string, string>> {
+  const latest = new Map<string, { at: string; reason: string }>();
+  for (const n of await store.listNodes({ graph: "exploration" })) {
+    const p = n.payload ?? {};
+    if (n.kind !== SEND_BACK_RECORD || !str(p["jobId"]) || !jobIds.includes(p["jobId"]) || !str(p["reason"]) || !str(p["at"])) continue;
+    const seen = latest.get(p["jobId"]);
+    if (seen === undefined || p["at"] >= seen.at) latest.set(p["jobId"], { at: p["at"], reason: p["reason"] });
+  }
+  return new Map(jobIds.filter((j) => latest.has(j)).map((j) => [j, latest.get(j)!.reason]));
+}
+
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
 
 /** The step summary's lines on the jobs not reviewed or revised, and the challenges waiting for the owner, by ID. */
