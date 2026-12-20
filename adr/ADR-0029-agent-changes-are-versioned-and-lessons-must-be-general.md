@@ -1,6 +1,6 @@
 # ADR-0029: An agent's version is recorded on all its work; a lesson in a prompt must hold for any product of its kind
 
-Status: Proposed, 2026-12-20. Only the owner accepts it.
+Status: Accepted by the owner, 2026-12-20.
 
 Kit lineage: [SPEC section 6 V7, section 5 (facts)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-001 deferrals](../prd/PRD-001-outcome-to-proven-software.md), [ADR-0012](ADR-0012-bedrock-through-oidc.md), [ADR-0017](ADR-0017-sonnet-4-6-until-5x-opens.md).
 

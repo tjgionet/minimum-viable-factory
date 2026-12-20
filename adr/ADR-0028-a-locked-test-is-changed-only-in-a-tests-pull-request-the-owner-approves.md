@@ -1,6 +1,6 @@
 # ADR-0028: A locked test is changed only in a tests pull request the owner approves, which says why
 
-Status: Proposed, 2026-12-20. Only the owner accepts it.
+Status: Accepted by the owner, 2026-12-20.
 
 Kit lineage: [SPEC section 6 ("tests change only through a testing intent")](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0005](ADR-0005-locked-tests-and-required-checks.md).
 
