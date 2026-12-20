@@ -36,6 +36,11 @@ const PRD_LINK = /^\[(PRD-[0-9]{3,6})\]\((prd\/[A-Za-z0-9][A-Za-z0-9._-]*\.md)\)
 export const PRODUCT_CHECKS: readonly CheckType[] = ["integration"];
 /** Each required check of a product's CI, by its name, and the check type its passing run is recorded as. */
 export const PRODUCT_CHECK_TYPES: Readonly<Record<string, CheckType>> = { test: "integration" };
+/**
+ * Checks recorded when a product has them, not yet required (ADR-0027, J-108): `typecheck` as `type_check`. It becomes
+ * required once the product has the check and its proven jobs are backfilled, so no proven job becomes unproven.
+ */
+export const PRODUCT_OPTIONAL_CHECK_TYPES: Readonly<Record<string, CheckType>> = { typecheck: "type_check" };
 
 function cells(line: string): string[] {
   return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
