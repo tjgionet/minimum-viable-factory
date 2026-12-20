@@ -42,7 +42,7 @@ test("with a tool, the request offers only that tool and forces the model to cal
   const model = bedrockCliModel({ modelId: MODEL, region: "us-east-1", maxTokens: 32000, tool: FILES_TOOL, exec: a.exec });
   const r = await model({ intentId: "i", prompt: "p" });
   const req = a.requests[0];
-  assert.deepEqual(req.toolConfig.tools, [{ toolSpec: { name: "write_files", description: FILES_TOOL.description, inputSchema: { json: FILES_TOOL.schema } } }]);
+  assert.deepEqual(req.toolConfig.tools, [{ toolSpec: { name: "write_files", description: FILES_TOOL.description, inputSchema: { json: FILES_TOOL.schema }, strict: true } }]);
   assert.deepEqual(req.toolConfig.toolChoice, { tool: { name: "write_files" } });
   assert.deepEqual(JSON.parse(r.output), FILES, "the output is the tool's input, as JSON");
   assert.deepEqual(parseFilesOutput(r.output), { ok: true, files: FILES.files }, "and the strict parser reads it");
