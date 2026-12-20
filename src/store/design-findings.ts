@@ -88,12 +88,21 @@ export async function recordDesignReview(store: GraphStore, r: { job: string; ru
 }
 
 /** The design findings waiting for the owner, in the order recorded. */
-export async function openDesignFindings(store: GraphStore): Promise<{ id: string; job: string; what: string; why: string; runLink: string }[]> {
-  const out: { id: string; job: string; what: string; why: string; runLink: string }[] = [];
-  for (const n of await store.listNodes({ graph: "exploration", kind: DESIGN_FINDING_RECORD })) {
+export async function openDesignFindings(store: GraphStore): Promise<{ id: string; job: string; jobs: string[]; what: string; why: string; runLink: string }[]> {
+  const out: { id: string; job: string; jobs: string[]; what: string; why: string; runLink: string }[] = [];
+  const all = await store.listNodes({ graph: "exploration", kind: DESIGN_FINDING_RECORD });
+  const jobOf = new Map(all.map((n) => [n.id, String(n.payload?.["jobId"])]));
+  // Its own job, then those of the findings merged into it (J-110), each once.
+  const jobsOf = async (id: string, acc: string[]): Promise<string[]> => {
+    const j = jobOf.get(id);
+    if (j !== undefined && !acc.includes(j)) acc.push(j);
+    for (const e of await store.listEdges({ kind: "supersedes", src: id })) if (jobOf.has(e.dst)) await jobsOf(e.dst, acc);
+    return acc;
+  };
+  for (const n of all) {
     if (n.status !== "open") continue;
     const p = n.payload ?? {};
-    out.push({ id: n.id, job: String(p["jobId"]), what: String(p["what"]), why: String(p["why"]), runLink: String(p["runLink"]) });
+    out.push({ id: n.id, job: String(p["jobId"]), jobs: await jobsOf(n.id, []), what: String(p["what"]), why: String(p["why"]), runLink: String(p["runLink"]) });
   }
   return out;
 }
@@ -113,4 +122,67 @@ export async function dismissDesignFinding(store: GraphStore, id: string, d: { b
   await store.addEdge({ src: rid, dst: id, kind: "supersedes" });
   await store.setStatus(id, "superseded");
   return { ok: true };
+}
+
+// ---- merging (J-110, ADR-0030; kit SPEC section 5, "Duplicates") ----
+
+export const DESIGN_MERGE_RECORD = "design-finding-merge";
+export const DESIGN_MERGE_REFUSALS = { badGroup: "bad_group" } as const;
+
+/** A finding's text for comparing: lower case, every run of characters that are not letters or digits one space. */
+export function normalizeFinding(text: string): string {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/** The open design findings, in the order recorded. */
+async function openFindingIds(store: GraphStore): Promise<string[]> {
+  return (await store.listNodes({ graph: "exploration", kind: DESIGN_FINDING_RECORD })).filter((n) => n.status === "open").map((n) => n.id);
+}
+
+/** Keeps the earliest of each group and links the others to it with `supersedes`. Groups must already be checked. */
+async function merge(store: GraphStore, groups: readonly string[][], by: "code" | "reporter", at: Date): Promise<{ kept: string; merged: string[] }[]> {
+  const order = await openFindingIds(store);
+  const out: { kept: string; merged: string[] }[] = [];
+  for (const g of groups) {
+    const sorted = [...g].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    const [kept, ...merged] = sorted as [string, ...string[]];
+    await store.addNode({
+      id: randomUUID(), graph: "exploration", kind: DESIGN_MERGE_RECORD, title: `merge into ${kept}`,
+      payload: { kept, merged, by, at: at.toISOString() },
+    });
+    for (const m of merged) {
+      await store.addEdge({ src: kept, dst: m, kind: "supersedes" });
+      await store.setStatus(m, "superseded");
+    }
+    out.push({ kept, merged });
+  }
+  return out;
+}
+
+/** Code's merge: open findings whose `what` is the same once normalized. */
+export async function mergeExactDuplicates(store: GraphStore, at: Date): Promise<{ kept: string; merged: string[] }[]> {
+  const byText = new Map<string, string[]>();
+  for (const n of await store.listNodes({ graph: "exploration", kind: DESIGN_FINDING_RECORD })) {
+    if (n.status !== "open") continue;
+    const key = normalizeFinding(String(n.payload?.["what"] ?? ""));
+    byText.set(key, [...(byText.get(key) ?? []), n.id]);
+  }
+  return merge(store, [...byText.values()].filter((g) => g.length > 1), "code", at);
+}
+
+/** The reporter's merge: each group checked by code first; one bad group refuses them all, and nothing is written. */
+export async function mergeDesignFindings(store: GraphStore, groups: readonly (readonly string[])[], at: Date):
+  Promise<{ ok: true; merges: { kept: string; merged: string[] }[] } | { ok: false; reason: (typeof DESIGN_MERGE_REFUSALS)["badGroup"]; detail: string }> {
+  const open = new Set(await openFindingIds(store));
+  const seen = new Set<string>();
+  const bad = (detail: string) => ({ ok: false as const, reason: DESIGN_MERGE_REFUSALS.badGroup, detail });
+  for (const g of groups) {
+    if (g.length < 2) return bad("a group has fewer than two findings");
+    for (const id of g) {
+      if (!open.has(id)) return bad(`${id} is not an open design finding of this product`);
+      if (seen.has(id)) return bad(`${id} is named twice`);
+      seen.add(id);
+    }
+  }
+  return { ok: true, merges: await merge(store, groups.map((g) => [...g]), "reporter", at) };
 }

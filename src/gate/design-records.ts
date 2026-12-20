@@ -6,7 +6,8 @@
 import type { GateAppOptions } from "./product-writer.ts";
 import { productRecords, RecordsRefusal } from "./product-records.ts";
 import { PRODUCT_CHECKS } from "../build-job/product-jobs.ts";
-import { designReviewTargets, dismissDesignFinding, recordDesignReview } from "../store/design-findings.ts";
+import { designReviewTargets, dismissDesignFinding, mergeDesignFindings, mergeExactDuplicates, recordDesignReview } from "../store/design-findings.ts";
+import type { MergePatch } from "../reviewer/merge-patch.ts";
 import type { DesignReviewPatch } from "../reviewer/design-patch.ts";
 
 export const DESIGN_RECORD_REFUSALS = { badRequest: "bad_request", notATarget: "not_a_target" } as const;
@@ -68,5 +69,26 @@ export function designRecords(o: GateAppOptions) {
     }
   }
 
-  return { record, dismiss };
+  /**
+   * J-110 (ADR-0030): in one records commit, code's exact merge, then the reporter's groups, checked again. A bad group
+   * refuses the whole merge, and nothing is written.
+   */
+  async function merge(patch: MergePatch): Promise<{ ok: true; exact: { kept: string; merged: string[] }[]; reporter: { kept: string; merged: string[] }[]; commit?: string } | Refused> {
+    try {
+      const ctx = await records.open(patch.repository);
+      const appended = await records.append(ctx, `merge of ${patch.repository}'s design findings`, async (store) => {
+        const exact = await mergeExactDuplicates(store, o.now());
+        const r = await mergeDesignFindings(store, patch.groups, o.now());
+        // Thrown, not returned: the exact merge above is not committed either.
+        if (!r.ok) throw new RecordsRefusal(r.reason, r.detail);
+        return { ok: true as const, exact, reporter: r.merges };
+      });
+      return { ok: true, exact: appended.result.exact, reporter: appended.result.reporter, ...(appended.commit ? { commit: appended.commit } : {}) };
+    } catch (e) {
+      if (e instanceof RecordsRefusal) return refused(e.reason, e.message);
+      throw e;
+    }
+  }
+
+  return { record, dismiss, merge };
 }
