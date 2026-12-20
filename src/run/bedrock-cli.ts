@@ -67,7 +67,11 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
   return async (request) => {
     const input = JSON.stringify({
       modelId: o.modelId,
-      messages: [{ role: "user", content: [{ text: request.prompt }] }],
+      messages: [{ role: "user", content: [
+        { text: request.prompt },
+        // Images follow the text, in order; the CLI's JSON input carries their bytes as base64 (J-109).
+        ...(request.images ?? []).map((i) => ({ image: { format: i.format, source: { bytes: Buffer.from(i.bytes).toString("base64") } } })),
+      ] }],
       inferenceConfig: { maxTokens: o.maxTokens },
       ...(o.tool === undefined ? {} : {
         toolConfig: {
