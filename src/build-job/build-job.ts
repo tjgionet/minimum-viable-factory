@@ -123,6 +123,9 @@ export const IMPLEMENTER_INSTRUCTIONS = [
   "Call Math.random only where the criteria ask for randomness, and nowhere else (not for delays): tests may control",
   "its values in order. When the criteria give a time as a range (for example no sooner than 100 ms and no later",
   "than 500 ms), use one fixed value inside it, such as 200 ms, not a random one.",
+  "When a job changes how something looks, read earlier jobs' tests first: they still run, and they read the page's",
+  "text, attributes and test IDs. Keep the text an element had (for example the letter X in a cell) and add to it",
+  "alongside, with a shape, icon, style or picture; never replace text or attributes a test reads.",
   ...COMMON_RULES,
 ].join("\n");
 
