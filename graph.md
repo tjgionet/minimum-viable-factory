@@ -64,6 +64,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-107 | Every agent's work records its version | J-102, J-103 | ADR-0029 | open |
 | J-108 | A product job is proven by its tests and its type check | J-202 | ADR-0027, ADR-0024 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/50671204049), [\#194](https://github.com/tjgionet/minimum-viable-factory/pull/194), [\#195](https://github.com/tjgionet/minimum-viable-factory/pull/195), [\#198](https://github.com/tjgionet/minimum-viable-factory/pull/198), [\#199](https://github.com/tjgionet/minimum-viable-factory/pull/199); tictactoe J-1 to J-6 backfilled, [run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/50671034545)) |
 | J-109 | A design reviewer reads a proven UI job's screenshots | J-108, J-103 | ADR-0026, ADR-0024, ADR-0025 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/50671978261), [\#200](https://github.com/tjgionet/minimum-viable-factory/pull/200)–[\#208](https://github.com/tjgionet/minimum-viable-factory/pull/208); live: [run 50671994725](https://github.com/tjgionet/minimum-viable-factory/actions/runs/50671994725), 28 findings on tictactoe) |
+| J-110 | Design findings are merged, by code then by a reporter | J-109 | ADR-0030, ADR-0026, ADR-0029 | open |
 | J-106 | A first real outcome is proven end to end | every other job | all | open |
 
 The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (PRD-001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.
@@ -93,6 +94,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0027](adr/ADR-0027-a-product-job-is-proven-by-its-tests-and-its-type-check.md) | A product job is proven by its tests and its type check | Accepted |
 | [ADR-0028](adr/ADR-0028-a-locked-test-is-changed-only-in-a-tests-pull-request-the-owner-approves.md) | A locked test changes only in a tests pull request the owner approves | Accepted |
 | [ADR-0029](adr/ADR-0029-agent-changes-are-versioned-and-lessons-must-be-general.md) | An agent's version is recorded on its work; prompt lessons must be general | Accepted |
+| [ADR-0030](adr/ADR-0030-design-findings-are-merged-by-code-then-by-a-reporter.md) | Design findings are merged, by code then by a reporter; the owner still decides each | Accepted |
 
 Edges: ADR-0014 limits `pusher` to opening pull requests.
 
