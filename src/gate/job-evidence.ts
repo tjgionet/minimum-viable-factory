@@ -10,7 +10,7 @@
 //     graph gives it (src/build-job/job-patch.ts), so it changed no test;
 //   - the job's tests (tests/<job>/*.test.ts or *.spec.ts) are in the head commit it was merged at;
 //   - on that head commit every check run completed and none failed, and each of the product's required checks
-//     (PRODUCT_CHECK_TYPES: the CI job named `test`) has a successful run;
+//     (PRODUCT_CHECK_TYPES: the CI jobs named `test` and `typecheck`, ADR-0027) has a successful run;
 //   - every job it requires is already proven by the proof query over the product's records.
 // Then it records, as one append to the product's records: a "test" node for each of the job's test files, proving
 // the job, and for each one an evidence record of the required check's type (integration), passed, with the head
@@ -22,7 +22,7 @@
 import { readPullFiles, readPullMetadata, type GateAppOptions } from "./product-writer.ts";
 import { productRecords, RecordsRefusal } from "./product-records.ts";
 import { allowedPath, MAX_FILES, TEST_FILE } from "../build-job/job-patch.ts";
-import { PRODUCT_CHECKS, PRODUCT_CHECK_TYPES, PRODUCT_OPTIONAL_CHECK_TYPES } from "../build-job/product-jobs.ts";
+import { PRODUCT_CHECKS, PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.ts";
 import { provenJobIds } from "../proof/proven.ts";
 import type { Evidence } from "../store/graph-store.ts";
 
@@ -120,11 +120,8 @@ export function jobEvidence(o: GateAppOptions) {
       if (failed) return refused(EVIDENCE_REFUSALS.checkFailed, `check ${failed.name} ended ${failed.conclusion} on ${head}`);
 
       const evidence: Evidence[] = [];
-      const checks = [...Object.entries(PRODUCT_CHECK_TYPES).map(([n, t]) => [n, t, true] as const),
-        ...Object.entries(PRODUCT_OPTIONAL_CHECK_TYPES).map(([n, t]) => [n, t, false] as const)];
-      for (const [name, checkType, required] of checks) {
+      for (const [name, checkType] of Object.entries(PRODUCT_CHECK_TYPES)) {
         const passing = latestSuccess(runs, name);
-        if (!passing && !required) continue;
         if (!passing) return refused(EVIDENCE_REFUSALS.checkMissing, `no successful check named ${name} on ${head}`);
         for (const path of tests) {
           evidence.push({
@@ -170,7 +167,7 @@ export function jobEvidence(o: GateAppOptions) {
     Promise<{ ok: true; job: string; recorded: Evidence[]; head: string; commit?: string } | { ok: false; reason: string; detail: string }> {
     const refused = (reason: string, detail: string) => ({ ok: false as const, reason, detail });
     if (!JOB_ID.test(req.job)) return refused(EVIDENCE_REFUSALS.badRequest, `${JSON.stringify(req.job)} is not a job ID`);
-    const [name, checkType] = Object.entries(PRODUCT_OPTIONAL_CHECK_TYPES)[0]!;
+    const [name, checkType] = Object.entries(PRODUCT_CHECK_TYPES).find(([, t]) => t === "type_check")!;
     try {
       const ctx = await records.open(req.repository);
       const { c } = ctx;

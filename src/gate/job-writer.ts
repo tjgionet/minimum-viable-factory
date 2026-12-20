@@ -18,7 +18,7 @@ import {
   gateAppClient, mergePull, readCheckRuns, readPullFiles, readPullMetadata, type GateAppOptions, type MergeResult, type RepositoryClient,
 } from "./product-writer.ts";
 import { checkJobPatch, jobBranch, type JobPatch } from "../build-job/job-patch.ts";
-import { nextProductJob, parseProductJobs, prdFiles } from "../build-job/product-jobs.ts";
+import { nextProductJob, parseProductJobs, prdFiles, PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.ts";
 import { readRecords } from "../store/github-records.ts";
 
 /** The reason codes (ADR-0015). */
@@ -170,8 +170,9 @@ export function jobWriter(o: GateAppOptions) {
       if (failed) return refused(JOB_WRITER_REFUSALS.checkFailed, `check ${failed.name} ended ${failed.conclusion}`);
       const running = runs.filter((r) => r.status !== "completed");
       if (running.length > 0) return { status: "pending", detail: `waiting for ${running.map((r) => r.name).join(", ")}` };
-      if (!runs.some((r) => r.name === REQUIRED_CHECK && r.conclusion === "success")) {
-        return { status: "pending", detail: `waiting for a passing check named ${REQUIRED_CHECK}` };
+      // Every check the proof query needs (ADR-0027, J-108): `test`, and `typecheck`.
+      for (const name of [REQUIRED_CHECK, ...Object.keys(PRODUCT_CHECK_TYPES).filter((n) => n !== REQUIRED_CHECK)]) {
+        if (!runs.some((r) => r.name === name && r.conclusion === "success")) return { status: "pending", detail: `waiting for a passing check named ${name}` };
       }
     }
 
