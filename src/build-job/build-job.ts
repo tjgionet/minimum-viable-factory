@@ -126,6 +126,9 @@ export const IMPLEMENTER_INSTRUCTIONS = [
   "When a job changes how something looks, read earlier jobs' tests first: they still run, and they read the page's",
   "text, attributes and test IDs. Keep the text an element had (for example the letter X in a cell) and add to it",
   "alongside, with a shape, icon, style or picture; never replace text or attributes a test reads.",
+  "The product's CI also runs a `typecheck` check: its compiler, with its tsconfig.json (strict), over src/ and tests/.",
+  "Your code must compile with no error, as well as pass the tests. DOM lookups, firstChild, closest() and the like can",
+  "return null: check for null before using the value, never pass a value that may be null where one is required.",
   ...COMMON_RULES,
 ].join("\n");
 
