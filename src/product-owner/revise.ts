@@ -69,6 +69,8 @@ export const REVISER_INSTRUCTIONS = [
   "Revise only jobs named in the challenges. You may change only their criteria: not their IDs, titles, requires or",
   "anchors, and nothing else in the PRD. Give each revised job its whole new list of criteria, at least one, each one",
   "testable line. Keep the criteria that still hold.",
+  "When the owner sent a job back, the owner's reason for it is given too: it is the owner's decision on how to close",
+  "that job's challenges, so follow it, within that job's criteria.",
   "Reply with one JSON object and nothing else, of exactly this shape:",
   '{"jobs": [{"id": "J-n", "criteria": ["<one testable line>", ...]}]}',
 ].join("\n");
@@ -290,6 +292,8 @@ export interface ReviseOptions {
   challenges: readonly OpenCriteriaChallenge[];
   /** The jobs the proof query says are proven. */
   proven: readonly string[];
+  /** The owner's reasons for sending jobs back (src/reviewer/rounds.ts sendBackReasons); only a revisable job's is sent. */
+  ownerReasons?: readonly { job: string; reason: string }[];
   /** The run's metered model call (src/run/run.ts): it refuses a call at a cap with CapReached. */
   call: MeteredCall;
   marker?: string;
@@ -298,6 +302,7 @@ export interface ReviseOptions {
 /** Asks the model once to revise the challenged jobs' criteria, checks its answer, and returns the patch as data. */
 export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: RevisionPatch } | ReviseRefused> {
   const challenged = [...new Set(o.challenges.map((c) => c.job))].filter((j) => !o.proven.includes(j));
+  const reasons = (o.ownerReasons ?? []).filter((r) => challenged.includes(r.job)).map((r) => ({ job: r.job, reason: r.reason }));
   const prompt = buildPrompt(REVISER_INSTRUCTIONS, [
     { label: `the outcome ${o.outcome.file}`, content: o.outcome.text },
     { label: `${o.prd.path} in ${o.repository}`, content: o.prd.text },
@@ -305,6 +310,7 @@ export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: R
       label: "the reviewer's open challenges",
       content: JSON.stringify(o.challenges.filter((c) => challenged.includes(c.job)).map((c) => ({ job: c.job, missing: c.missing, why: c.why })), null, 2),
     },
+    ...(reasons.length === 0 ? [] : [{ label: "the owner's reasons for sending jobs back", content: JSON.stringify(reasons, null, 2) }]),
   ], o.marker ?? newMarker());
   const response = await o.call({ intentId: o.intentId, prompt });
   const checked = checkRevisionOutput(response.output, { prd: o.prd.text, challenged, proven: o.proven });
