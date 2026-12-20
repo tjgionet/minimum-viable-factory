@@ -34,6 +34,12 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - A worker that cannot finish within its claim records what it learned as facts, releases the claim, and the coordinator asks the product owner to split the job.
 - Test: a fixture intent that exceeds the turn cap ends with facts written and a split request, not a partial merge.
 
+### J-110 Design findings are merged, by code then by a reporter (ADR-0030)
+- Code merges a product's open design findings that say the same thing word for word (ignoring case, whitespace and punctuation): it keeps the earliest and links each later one to it with `supersedes`.
+- A reporter reads the remaining open design findings as marked data, in one metered model call, and proposes groups that say the same thing; code checks each group (open findings of that product, each in at most one group, at least two in a group) and merges it the same way. The reporter never rewords, dismisses or ranks a finding.
+- A kept finding lists every job its merged findings were on; a merge is not a dismissal, and the owner decides each kept finding.
+- Test: five findings saying "no turn indicator" in different words on five jobs become one, listing the five jobs; a group naming a closed finding, or one finding twice, is refused and nothing is merged.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
@@ -68,7 +74,7 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 | Ensembles for stuck jobs | E9 | Needs failure history. | After three failed attempts, escalate to the owner. |
 | Variant search after escaped defects | E10 | Needs escaped defects. | An escaped defect reopens its job and is escalated. |
 | Retrieval scope and index | E11 | Small repositories fit a brief. | The brief is computed by code and capped; the worker may read the repository at its branch, nothing else. |
-| Duplicate merging and reporter role | E8 | Low volume. | Findings are listed as they come. |
+| Duplicate merging and reporter role, for findings other than design findings | E8 | Low volume. Design findings are merged (ADR-0030, J-110). | Findings are listed as they come. |
 | Ranked, batched escalations | E13 | One owner, low volume. | Escalations go to one open issue, newest first. |
 | Mutation testing as a required check | V4 | Tooling per language is unproven (kit roadmap item 3). | Advisory: run where a tool works, recorded, not blocking. |
 | Agent evaluation sets per role | V7 | Needs past intents with known results. | Each role's model is pinned. Agent versions are not yet recorded on its work; ADR-0029 records them, so a later evaluation can find what each version did. |
