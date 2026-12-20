@@ -1,7 +1,9 @@
 // npm run infra:deploy -- FactoryAgentAccess --email you@example.com --monthly-budget-usd 50 --model-id <arn> [--region us-east-1] [--apply]
 // npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency]
 //   [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn> [--github-app-id <id>]] [--region us-east-1] [--apply]
+//   [--status-repository <owner/name> --required-checks <type,type> [--status-ref <branch>]]
 // Without the four front flags, front refuses every request (as J-700 deployed it); with them, it runs the console.
+// With --status-repository and --required-checks (and the front flags), the page shows that product's status (J-705).
 // npm run infra:deploy -- FactoryArtifacts [--region us-east-1] [--apply]   (the bucket for templates over the inline limit)
 // npm run infra:deploy -- FactoryGate [--region us-east-1] [--apply]   (the gate GitHub App's key and the gate's role, J-102)
 // (ADR-0019, ADR-0021, SETUP.md 3.2). Generates the template and deploys it with the AWS CLI.
@@ -15,6 +17,7 @@ import { factoryArtifacts } from "./stacks/factory-artifacts.ts";
 import { factoryGate, gateSubject } from "./stacks/factory-gate.ts";
 import { INLINE_TEMPLATE_LIMIT, deployArgs } from "./deploy-args.ts";
 import { OUT_DIR, parseFlags, run } from "./setup/cli.ts";
+import type { CheckType } from "../src/store/graph-store.ts";
 
 const flags = parseFlags(process.argv.slice(2));
 const stackName = flags.positional[0];
@@ -24,6 +27,7 @@ const USAGE = [
   "       npm run infra:deploy -- FactoryAgentAccess --email <address> --monthly-budget-usd <n> --model-id <arn> [--region <r>] [--apply]",
   "       npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency]",
   "         [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn>] [--region <r>] [--apply]",
+  "         [--status-repository <owner/name> --required-checks <type,type> [--status-ref <branch>]]",
 ].join("\n");
 const STACKS = ["FactoryAgentAccess", "FactoryConsole", "FactoryArtifacts", "FactoryGate"];
 if (stackName === undefined || !STACKS.includes(stackName)) throw new Error(USAGE);
@@ -78,6 +82,18 @@ if (stackName === "FactoryArtifacts") {
   }
   // pusher opens outcome pull requests only with the console app's ID (J-703); without it, it refuses everything.
   const appId = flags.one("github-app-id");
+  // The status (J-705) needs the product repository and its required check types; the stack checks their values.
+  const statusRepository = flags.one("status-repository");
+  const requiredChecks = flags.one("required-checks");
+  const statusRef = flags.one("status-ref");
+  if ((statusRepository === undefined) !== (requiredChecks === undefined)) throw new Error("give both --status-repository and --required-checks, or neither");
+  if (statusRef !== undefined && statusRepository === undefined) throw new Error("--status-ref needs --status-repository");
+  if (statusRepository !== undefined && given.length === 0) throw new Error("--status-repository needs the four front flags");
+  const status = statusRepository === undefined ? undefined : {
+    repository: statusRepository,
+    requiredChecks: requiredChecks!.split(",").map((c) => c.trim()).filter((c) => c !== "") as CheckType[],
+    ...(statusRef === undefined ? {} : { ref: statusRef }),
+  };
   template = factoryConsole({
     region, accountId, modelIds, frontReservedConcurrency: concurrency,
     ...(given.length === 0 ? {} : {
@@ -86,6 +102,7 @@ if (stackName === "FactoryArtifacts") {
         clientId: flags.one("github-client-id")!,
         repository: flags.one("repository")!,
         chatModelId: flags.one("chat-model-id")!,
+        ...(status === undefined ? {} : { status }),
       },
     }),
     ...(appId === undefined ? {} : { pusher: { appId: Number(appId) } }),
