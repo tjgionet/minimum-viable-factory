@@ -7,6 +7,7 @@ import type { GateAppOptions } from "./product-writer.ts";
 import { productRecords, RecordsRefusal } from "./product-records.ts";
 import { isAgentRole, roleVersion, type AgentRole } from "../run/agent-version.ts";
 import { recordAgentWork } from "../store/agent-work.ts";
+import { prdJobs } from "../reviewer/reviewer.ts";
 
 export const AGENT_WORK_REFUSALS = { badRequest: "bad_request" } as const;
 type Refused = { ok: false; reason: string; detail: string };
@@ -53,4 +54,9 @@ export async function recordWorkLine(o: GateAppOptions, modelId: string | undefi
   return w.ok
     ? `Recorded the ${r.role}'s work, agent version ${w.agentVersion.slice(0, 12)}${w.commit ? ` (records commit ${w.commit})` : ""}.`
     : `Agent version not recorded (${w.reason}): ${w.detail}`;
+}
+
+/** The jobs a product owner's proposal defines: those of each prd/*.md file in it (not the whole graph's). */
+export function proposedJobIds(files: readonly { path: string; content: string }[]): string[] {
+  return files.filter((f) => /^prd\/[^/]+\.md$/.test(f.path)).flatMap((f) => prdJobs(f.content).map((j) => j.id));
 }
