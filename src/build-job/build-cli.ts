@@ -22,7 +22,7 @@ if (stage !== "tests" && stage !== "implementation") throw new Error("the stage 
 const repository = need("PRODUCT");
 const expected = env["JOB"]?.trim();
 const now = () => new Date();
-const records = await readRecords(githubApiCall(globalThis.fetch as any, repository));
+const records = await readRecords(githubApiCall(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"]));
 const snapshot = gitSnapshot(repository);
 let result;
 try {

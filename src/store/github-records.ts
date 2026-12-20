@@ -36,13 +36,15 @@ export interface RecordsSnapshot {
 }
 
 /** Reads a product repository's records at its records branch's head, through GitHub's API, with no credential. */
-export function githubApiCall(fetch: (url: string, init?: any) => Promise<Response>, repository: string): RepoCall {
+export function githubApiCall(fetch: (url: string, init?: any) => Promise<Response>, repository: string, token?: string): RepoCall {
+  // The run's own read-only token, when given, so reads count against its limit, not the shared anonymous one.
+  const auth: Record<string, string> = token !== undefined && token.trim() !== "" ? { authorization: `Bearer ${token.trim()}` } : {};
   if (!REPOSITORY.test(repository) || repository.split("/").some((p) => p === "." || p === "..")) throw new Error(`not owner/name: ${JSON.stringify(repository)}`);
   return (path, init = {}) => {
     if ((init.method ?? "GET") !== "GET") throw new Error("a reader only reads");
     return fetch(`https://api.github.com/repos/${repository}${path}`, {
       method: "GET",
-      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-records" },
+      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-records", ...auth },
     });
   };
 }

@@ -30,7 +30,7 @@ const result = await reviseForOutcome({
   factoryRepository: need("GITHUB_REPOSITORY"),
   readFile: githubFileReader(fetch),
   readRecords: async (repository) => {
-    const snap = await readRecords(githubApiCall(fetch, repository));
+    const snap = await readRecords(githubApiCall(fetch, repository, process.env["RECORDS_READ_TOKEN"]));
     return (f) => snap.texts.get(f);
   },
   hasTests: githubTestsReader(fetch),

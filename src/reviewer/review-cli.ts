@@ -28,7 +28,7 @@ const result = await reviewForOutcome({
   factoryRepository: need("GITHUB_REPOSITORY"),
   readFile: githubFileReader(globalThis.fetch as any),
   readRecords: async (repository) => {
-    const snap = await readRecords(githubApiCall(globalThis.fetch as any, repository));
+    const snap = await readRecords(githubApiCall(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"]));
     return (f) => snap.texts.get(f);
   },
   hasTests: githubTestsReader(globalThis.fetch as any),
