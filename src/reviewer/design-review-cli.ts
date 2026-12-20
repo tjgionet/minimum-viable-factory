@@ -39,7 +39,7 @@ const result = await designReviewForOutcome({
 const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };
 const cell = (s: string) => s.replace(/\|/g, "\\|");
-const skipped = result.skipped.length > 0 ? [`Skipped, no screenshots of their own: ${result.skipped.map((s) => s.job).join(", ")}`, ""] : [];
+const skipped = result.skipped.length > 0 ? [`Skipped: ${result.skipped.map((s) => `${s.job} (${s.reason})`).join(", ")}`, ""] : [];
 if (!result.ok) {
   console.log(`Refused: ${result.reason}: ${result.detail} (${usage})`);
   summary([`### Design reviewer: ${result.reason === DESIGN_RUN_REFUSALS.nothingToReview ? "nothing to review" : "refused"}`, "",

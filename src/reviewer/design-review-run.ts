@@ -1,6 +1,7 @@
 // J-109 (ADR-0026): the design reviewer's run for one outcome. It reads the outcome from this repository's outcomes/,
 // the product's graph and PRD from its main, and its records; it reviews each proven job that no design review has
-// read with its latest run (src/store/design-findings.ts designReviewTargets), with that run's screenshots of the job
+// read with its latest run (src/store/design-findings.ts designReviewTargets) and that has browser tests (a UI job;
+// one proven only by unit tests is skipped and its run never read), with that run's screenshots of the job
 // (src/reviewer/screenshots.ts). Every target's screenshots are read before any model call, so a refused read costs
 // nothing. One metered call per job, under the run's caps. It returns the reviews as data for the gate and writes
 // nothing. Tests: tests/J-109/design-run.test.ts.
@@ -33,7 +34,8 @@ type RunRefusal = (typeof DESIGN_RUN_REFUSALS)[keyof typeof DESIGN_RUN_REFUSALS]
 const OUTCOME_FILE = /^outcomes\/[a-z0-9][a-z0-9-]{0,99}\.md$/;
 const PRD_PATH = /^prd\/[A-Za-z0-9][A-Za-z0-9._-]*\.md$/;
 
-type Skipped = { job: string; reason: "no_screenshots" };
+/** no_browser_tests: proven only by unit tests, so not a UI job; no_screenshots: none of its own in its run. */
+type Skipped = { job: string; reason: "no_screenshots" | "no_browser_tests" };
 export type DesignRunResult =
   | { ok: true; patch: DesignReviewPatch; skipped: Skipped[]; usage: RunUsage }
   | { ok: false; reason: RunRefusal | DesignReviewRefusal; detail: string; skipped: Skipped[]; usage: RunUsage };
@@ -78,7 +80,14 @@ export async function designReviewForOutcome(o: {
     if (prdText === undefined) return refused(DESIGN_RUN_REFUSALS.notProposed, `${repository} has no ${prd}`);
     jobs = prdJobs(prdText);
     const store = await productStore(parseProductJobs(graph, (p) => prds.get(p)), await o.readRecords(repository));
-    targets = await designReviewTargets(store, jobs.map((j) => j.id), PRODUCT_CHECKS, o.now());
+    const due = await designReviewTargets(store, jobs.map((j) => j.id), PRODUCT_CHECKS, o.now());
+    // Only a UI job: one with browser tests (tests/<job>/*.spec.ts, ADR-0024) among the tests that prove it.
+    targets = [];
+    for (const t of due) {
+      const tests = (await store.listEdges({ kind: "proves", dst: t.job })).map((e) => e.src);
+      if (tests.some((id) => id.endsWith(".spec.ts"))) targets.push(t);
+      else skipped.push({ job: t.job, reason: "no_browser_tests" });
+    }
   } catch (e) {
     return refused(DESIGN_RUN_REFUSALS.badProductGraph, (e as Error).message);
   }
