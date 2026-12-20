@@ -146,7 +146,14 @@ export function parseFilesOutput(output: string): { ok: true; files: { path: str
     // The refusal says how long the reply was and how it starts, so a failed run explains itself (run 50519290613).
     return { ok: false, detail: `the output is not one JSON object (${Buffer.byteLength(output, "utf8")} bytes, starting ${JSON.stringify(start)})` };
   }
-  if (!exactKeys(v, ["files"]) || !Array.isArray(v["files"])) return { ok: false, detail: "the output must have exactly files, a list" };
+  if (!exactKeys(v, ["files"]) || !Array.isArray(v["files"])) {
+    // Names the keys and the type of files, never any content (run 50562692351 refused without saying why).
+    const keys = typeof v === "object" && v !== null && !Array.isArray(v) ? Object.keys(v) : [];
+    const f = keys.includes("files") ? (v as Record<string, unknown>)["files"] : undefined;
+    const kind = !keys.includes("files") ? "missing" : Array.isArray(f) ? "a list" : f === null ? "null" : typeof f === "object" ? "an object" : `a ${typeof f}`;
+    const shape = Array.isArray(v) ? "a list" : `keys: ${keys.map((k) => JSON.stringify(k).slice(1, -1).slice(0, 40)).join(", ") || "none"}`;
+    return { ok: false, detail: `the output must have exactly files, a list (${shape}; files is ${kind})` };
+  }
   const files: { path: string; content: string }[] = [];
   for (const [n, f] of (v["files"] as unknown[]).entries()) {
     if (!exactKeys(f, ["path", "content"]) || typeof f["path"] !== "string" || typeof f["content"] !== "string") {
