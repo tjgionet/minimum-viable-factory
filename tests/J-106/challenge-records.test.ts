@@ -39,7 +39,9 @@ const REVIEW: ReviewPatch = {
 const J1_PROVEN = {
   "state/nodes.jsonl": line({ op: "node", node: { id: "tests/J-1/a.test.ts", graph: "exploration", kind: "test", title: "a", status: "open" } }),
   "state/edges.jsonl": line({ op: "edge", edge: { src: "tests/J-1/a.test.ts", dst: "J-1", kind: "proves" } }),
-  "state/evidence.jsonl": line({ op: "evidence", evidence: { testNode: "tests/J-1/a.test.ts", checkType: "integration", runAt: "2026-12-19T16:07:32.000Z", passed: true, commit: "c".repeat(40), runLink: "https://example.invalid/r" } }),
+  "state/evidence.jsonl": line({ op: "evidence", evidence: { testNode: "tests/J-1/a.test.ts", checkType: "integration", runAt: "2026-12-19T16:07:32.000Z", passed: true, commit: "c".repeat(40), runLink: "https://example.invalid/r" } }) +
+    // The type check, required beside the tests (ADR-0027, J-108).
+    line({ op: "evidence", evidence: { testNode: "tests/J-1/a.test.ts", checkType: "type_check", runAt: "2026-12-19T16:07:32.000Z", passed: true, commit: "c".repeat(40), runLink: "https://example.invalid/t" } }),
 };
 const OWNER = FACTORY.split("/")[0]!;
 const gate = (g: ReturnType<typeof github>) => challengeRecords(appOptions(g));
