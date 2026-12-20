@@ -10,6 +10,7 @@ import { githubFileReader } from "./review-run.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
 import { DESIGN_RUN_REFUSALS, designReviewForOutcome } from "./design-review-run.ts";
 import { readScreenshots } from "./screenshots.ts";
+import { DESIGN_TOOL } from "./design-review.ts";
 import { encodeDesignPatch } from "./design-patch.ts";
 
 const env = process.env;
@@ -31,7 +32,7 @@ const result = await designReviewForOutcome({
     return (f) => snap.texts.get(f);
   },
   readScreenshots: (runLink) => readScreenshots({ fetch: globalThis.fetch as any, runLink, ...(token ? { token } : {}) }),
-  model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 4000 }),
+  model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 4000, tool: DESIGN_TOOL }),
   caps: capsFromEnv(env, now()),
   now,
 });
