@@ -55,7 +55,8 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 | Duplicate merging and reporter role | E8 | Low volume. | Findings are listed as they come. |
 | Ranked, batched escalations | E13 | One owner, low volume. | Escalations go to one open issue, newest first. |
 | Mutation testing as a required check | V4 | Tooling per language is unproven (kit roadmap item 3). | Advisory: run where a tool works, recorded, not blocking. |
-| Agent evaluation sets per role | V7 | Needs past intents with known results. | Agent versions are pinned and recorded on every claim, so a later evaluation can find what each version did. |
+| Agent evaluation sets per role | V7 | Needs past intents with known results. | Each role's model is pinned. Agent versions are not yet recorded on its work; ADR-0029 records them, so a later evaluation can find what each version did. |
+| Static analysis and proof review for product jobs | V1, V5 | The type check (ADR-0027) catches what product code gets wrong today; a proof reviewer needs a first rule set. | A product job is proven by its tests (and, under ADR-0027, its type check). |
 
 Owner of every deferral: the repository owner. Each one is revisited when the factory has proven ten jobs, or sooner if its sign of a gap (kit SPEC section 12) appears.
 
