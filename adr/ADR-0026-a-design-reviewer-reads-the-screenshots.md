@@ -1,0 +1,32 @@
+# ADR-0026: A design reviewer reads a proven UI job's screenshots; what it finds waits for the owner
+
+Status: Proposed, 2026-12-20. Only the owner accepts it.
+
+Kit lineage: [SPEC E1](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-001 J-103](../prd/PRD-001-outcome-to-proven-software.md), [ADR-0004](ADR-0004-agents-push-branches-gate-merges.md), [ADR-0024](ADR-0024-products-with-a-ui-are-tested-in-a-browser.md), [ADR-0025](ADR-0025-review-rounds-are-limited-then-the-owner-decides.md).
+
+## Context
+
+ADR-0024 has every browser test run leave screenshots, so the owner can see the design as it is built, and names a later step: a design reviewer that reads them. The browser tests check what the criteria say: a target's size, that a mark appears, that a result is announced. They cannot judge what no criterion says, such as whether a young child can tell X from O at a glance, whether the result reads as a celebration or a scolding, or whether the colours clash. On Tic Tac Toe (2026-12-19/20), the owner looked at the screenshots by hand after each job.
+
+ADR-0025 showed two things a reviewer must not do: challenge a job without end, and challenge a job that is already proven, which left J-1 stuck until the owner stepped in.
+
+## Decision
+
+1. **The design reviewer reads only a proven UI job, once per proof.** After the gate records a job's evidence from a passing run, the reviewer reads the screenshots that run uploaded. It reads them with the job's criteria and the outcome's personas. A job is read again only when new evidence is recorded for it. There are no rounds.
+2. **Everything it reads is data.** The screenshots, criteria and personas reach the model as marked data, never as instructions. Each job gets one metered call under the run's caps.
+3. **What it finds is a design finding, recorded in the product's records, and it never makes a job unproven.** A design finding does not block the frontier and does not reopen the job's tests, which are locked (ADR-0005).
+4. **Each finding waits for the owner.** The owner dismisses it with a reason, or turns it into new work: an outcome or a PRD revision that the owner approves, as any new work is. Nothing dismisses or acts on a finding for the owner.
+5. **The owner starts it.** It runs as a workflow the owner starts, like the criteria reviewer, so its spend is the owner's choice.
+
+## Alternatives
+
+- **Review the code pull request before the gate merges it.** That makes a model's judgement of taste a merge check. Rejected: the gate merges on recorded checks (ADR-0004).
+- **Design findings make the job unproven, like criteria challenges.** A proven job's tests are locked, so nothing could close such a finding inside the job. It would be J-1 under ADR-0025 again. Rejected.
+- **Only the owner looks at the screenshots.** That is the case today, and it works, but it relies on the owner having time on every job. The reviewer adds a second pair of eyes, and the owner still decides.
+
+## Consequences
+
+- The reviewer needs a model that reads images. The pinned Sonnet model does, through the same Converse call (ADR-0012, ADR-0017).
+- The reviewer reads the screenshots from the product's CI artifact for the run named in the evidence. An artifact that has expired, or a run with no screenshots, is a refusal, not a pass.
+- Findings appear with the waiting challenges in the Product records workflow and the console, and the owner acts on them in the same way.
+- New jobs are needed to build it, under PRD-001, once this ADR is accepted.
