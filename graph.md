@@ -61,6 +61,9 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-705 | The page shows the factory's status from its records | J-701, J-403, J-502 | ADR-0021 | open |
 | J-706 | The result is presented when an outcome is proven | J-705 | ADR-0021 | open |
 | J-707 | Console spend is capped and every call is traced | J-702 | ADR-0012, ADR-0021 | proven ([CI run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/50427507116/job/155592593838), [\#102](https://github.com/tjgionet/minimum-viable-factory/pull/102), [\#103](https://github.com/tjgionet/minimum-viable-factory/pull/103), [\#104](https://github.com/tjgionet/minimum-viable-factory/pull/104), [\#105](https://github.com/tjgionet/minimum-viable-factory/pull/105); live 2026-12-19: four calls each left a complete trace line and the day's count matched their tokens; at the cap, a chat was refused with spend_cap and no model call) |
+| J-107 | Every agent's work records its version | J-102, J-103 | ADR-0029 | open |
+| J-108 | A product job is proven by its tests and its type check | J-202 | ADR-0027, ADR-0024 | open |
+| J-109 | A design reviewer reads a proven UI job's screenshots | J-108, J-103 | ADR-0026, ADR-0024, ADR-0025 | open |
 | J-106 | A first real outcome is proven end to end | every other job | all | open |
 
 The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (PRD-001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.
@@ -86,6 +89,10 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0023](adr/ADR-0023-the-gate-signs-in-to-aws-for-its-key-only.md) | The gate signs in to AWS for its key and nothing else; amends ADR-0012 | Accepted |
 | [ADR-0024](adr/ADR-0024-products-with-a-ui-are-tested-in-a-browser.md) | Products with a user interface are tested in a real browser, with Playwright | Accepted |
 | [ADR-0025](adr/ADR-0025-review-rounds-are-limited-then-the-owner-decides.md) | The reviewer reviews only untested jobs, for at most two rounds; then the owner decides | Accepted |
+| [ADR-0026](adr/ADR-0026-a-design-reviewer-reads-the-screenshots.md) | A design reviewer reads a proven UI job's screenshots; its findings wait for the owner | Accepted |
+| [ADR-0027](adr/ADR-0027-a-product-job-is-proven-by-its-tests-and-its-type-check.md) | A product job is proven by its tests and its type check | Accepted |
+| [ADR-0028](adr/ADR-0028-a-locked-test-is-changed-only-in-a-tests-pull-request-the-owner-approves.md) | A locked test changes only in a tests pull request the owner approves | Accepted |
+| [ADR-0029](adr/ADR-0029-agent-changes-are-versioned-and-lessons-must-be-general.md) | An agent's version is recorded on its work; prompt lessons must be general | Accepted |
 
 Edges: ADR-0014 limits `pusher` to opening pull requests.
 
