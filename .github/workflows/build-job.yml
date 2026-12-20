@@ -32,6 +32,8 @@ jobs:
       contents: read
       id-token: write
     outputs:
+      # The model this job used, for the gate to compute the agent's version (ADR-0029, J-107).
+      model: ${{ vars.FACTORY_MODEL_ID }}
       job: ${{ steps.propose.outputs.job }}
       patch: ${{ steps.propose.outputs.patch }}
     env:
@@ -81,6 +83,8 @@ jobs:
       AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
       AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
       GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      # The agent's model, from its job's output: the gate computes the agent's version (ADR-0029, J-107) and calls no model.
+      AGENT_MODEL: ${{ needs.tests.outputs.model }}
       PATCH: ${{ needs.tests.outputs.patch }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -114,6 +118,8 @@ jobs:
       contents: read
       id-token: write
     outputs:
+      # The model this job used, for the gate to compute the agent's version (ADR-0029, J-107).
+      model: ${{ vars.FACTORY_MODEL_ID }}
       job: ${{ steps.propose.outputs.job }}
       patch: ${{ steps.propose.outputs.patch }}
     env:
@@ -164,6 +170,8 @@ jobs:
       AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
       AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
       GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      # The agent's model, from its job's output: the gate computes the agent's version (ADR-0029, J-107) and calls no model.
+      AGENT_MODEL: ${{ needs.implementation.outputs.model }}
       PATCH: ${{ needs.implementation.outputs.patch }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
