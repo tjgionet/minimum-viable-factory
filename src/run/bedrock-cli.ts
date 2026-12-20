@@ -59,7 +59,7 @@ function decodeStringFields(input: Record<string, unknown>, schema: Record<strin
 }
 
 /** A tool the model is forced to call: its reply is then the tool's input, as JSON, never prose. */
-export interface ForcedTool { name: string; description: string; schema: Record<string, unknown> }
+export interface ForcedTool { name: string; description: string; schema: Record<string, unknown>; strict?: boolean }
 
 export function bedrockCliModel(o: { modelId: string; region: string; maxTokens: number; tool?: ForcedTool; exec?: Exec }): Model {
   costUsd(o.modelId, 0, 0); // throws now, before any call, if the model has no price
@@ -71,7 +71,7 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
       inferenceConfig: { maxTokens: o.maxTokens },
       ...(o.tool === undefined ? {} : {
         toolConfig: {
-          tools: [{ toolSpec: { name: o.tool.name, description: o.tool.description, inputSchema: { json: o.tool.schema } } }],
+          tools: [{ toolSpec: { name: o.tool.name, description: o.tool.description, inputSchema: { json: o.tool.schema }, ...(o.tool.strict === true ? { strict: true } : {}) } }],
           toolChoice: { tool: { name: o.tool.name } },
         },
       }),

@@ -66,6 +66,8 @@ const COMMON_RULES = [
 export const FILES_TOOL = Object.freeze({
   name: "write_files",
   description: "Write the stage's files: each is a repository-relative path and the whole new content of that file.",
+  // Strict tool use: the input matches the schema (J-5's tests stage sent files as a malformed string, twice).
+  strict: true,
   schema: {
     type: "object",
     properties: {
