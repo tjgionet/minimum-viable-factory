@@ -116,7 +116,8 @@ export const IMPLEMENTER_INSTRUCTIONS = [
   "your handler checks. Do not use pointer-events: none or the disabled attribute for that: browser tests wait for an",
   "element to accept input, so their tap lands later instead of being ignored.",
   "Call Math.random only where the criteria ask for randomness, and nowhere else (not for delays): tests may control",
-  "its values in order.",
+  "its values in order. When the criteria give a time as a range (for example no sooner than 100 ms and no later",
+  "than 500 ms), use one fixed value inside it, such as 200 ms, not a random one.",
   ...COMMON_RULES,
 ].join("\n");
 
