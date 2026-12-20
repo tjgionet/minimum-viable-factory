@@ -23,3 +23,11 @@ test("the implementer is told to call Math.random only where the criteria ask fo
   assert.match(i, /only where the criteria/i);
   assert.match(i, /control/i);
 });
+
+// Live run 50555724234 (tictactoe#23): with the line above in place, the code still picked the bot's delay with
+// Math.random, reading the criterion's "no sooner than 100 ms and no later than 500 ms" as a range to randomize.
+test("the implementer is told to use one fixed value when the criteria give a time as a range", () => {
+  const i = IMPLEMENTER_INSTRUCTIONS;
+  assert.match(i, /range/i);
+  assert.match(i, /one fixed value/i);
+});
