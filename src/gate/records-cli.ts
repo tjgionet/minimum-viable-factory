@@ -53,7 +53,7 @@ if (action === "evidence") {
       result.opened.map((id) => `\n- opened ${id}`).join("")
     : `Refused (${result.reason}): ${result.detail}`;
   // The agent's version (ADR-0029, J-107), computed by the gate from the role and the pinned model.
-  if (result.ok) line += "\n" + await recordWorkLine(app, env["FACTORY_MODEL_ID"], {
+  if (result.ok) line += "\n" + await recordWorkLine(app, env["AGENT_MODEL"], {
     repository: review!.repository, role: "reviewer", jobs: review!.jobs.map((j) => j.id), what: `review of ${review!.outcome} (${review!.prd})`,
   });
 } else if (action === "send-back") {

@@ -44,6 +44,6 @@ if (result.status !== "merged") process.exit(1);
 const file = (path: string) => patch.files.find((f) => f.path === path)?.content;
 let jobs: string[] = [];
 try { jobs = parseProductJobs(file("graph.md") ?? "", file).map((j) => j.id); } catch { jobs = []; }
-const work = await recordWorkLine(app, env["FACTORY_MODEL_ID"], { repository: patch.repository, role: "product-owner", jobs, what: `proposal pull request ${result.pr}` });
+const work = await recordWorkLine(app, env["AGENT_MODEL"], { repository: patch.repository, role: "product-owner", jobs, what: `proposal pull request ${result.pr}` });
 console.log(work);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${work}\n`);

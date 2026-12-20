@@ -44,11 +44,11 @@ export function agentWorkRecords(o: GateAppOptions) {
 }
 
 /**
- * For the gate's CLIs: records the work after a merge or a recorded review, with the model from FACTORY_MODEL_ID.
+ * For the gate's CLIs: records the work after a merge or a recorded review, with the model the agent job used (AGENT_MODEL, from its job output).
  * Returns the line to show. A failure to record never undoes the merge; the line says what to do.
  */
 export async function recordWorkLine(o: GateAppOptions, modelId: string | undefined, r: Omit<Parameters<ReturnType<typeof agentWorkRecords>["record"]>[0], "modelId">): Promise<string> {
-  if (modelId === undefined || modelId.trim() === "") return `Agent version not recorded: FACTORY_MODEL_ID is not set for the gate (ADR-0029).`;
+  if (modelId === undefined || modelId.trim() === "") return `Agent version not recorded: AGENT_MODEL is not set for the gate (ADR-0029).`;
   const w = await agentWorkRecords(o).record({ ...r, modelId: modelId.trim() });
   return w.ok
     ? `Recorded the ${r.role}'s work, agent version ${w.agentVersion.slice(0, 12)}${w.commit ? ` (records commit ${w.commit})` : ""}.`
