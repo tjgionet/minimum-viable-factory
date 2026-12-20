@@ -12,6 +12,8 @@ export type { RunCaps } from "../store/graph-store.ts";
 export interface ModelRequest {
   intentId: string;
   prompt: string;
+  /** Images shown after the prompt's text, in order (J-109, the design reviewer's screenshots). */
+  images?: readonly { format: "png"; bytes: Uint8Array }[];
 }
 
 export interface ModelResponse {
