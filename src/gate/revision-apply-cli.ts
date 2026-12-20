@@ -40,6 +40,6 @@ console.log(line);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### Gate: revision of ${patch.prd} in ${patch.repository}\n\n${line}\n`);
 if (result.status !== "merged") process.exit(1);
 // The agent's version (ADR-0029, J-107), computed by the gate from the role and the pinned model.
-const work = await recordWorkLine(app, env["FACTORY_MODEL_ID"], { repository: patch.repository, role: "reviser", jobs: patch.jobs, what: `revision pull request ${result.pr}` });
+const work = await recordWorkLine(app, env["AGENT_MODEL"], { repository: patch.repository, role: "reviser", jobs: patch.jobs, what: `revision pull request ${result.pr}` });
 console.log(work);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${work}\n`);

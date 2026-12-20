@@ -46,7 +46,7 @@ if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### 
 if (result.status !== "merged") process.exit(1);
 
 // The agent's version (ADR-0029, J-107), computed by the gate from the role and the pinned model.
-const work = await recordWorkLine(app, env["FACTORY_MODEL_ID"], {
+const work = await recordWorkLine(app, env["AGENT_MODEL"], {
   repository: patch.repository, role: patch.stage === "tests" ? "test-writer" : "implementer", jobs: [patch.job],
   what: `${patch.stage === "tests" ? "tests" : "code"} pull request ${result.pr}`,
 });
