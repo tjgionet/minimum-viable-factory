@@ -35,6 +35,29 @@ export const awsExec = (aws = "aws"): Exec => (args, request) => {
   }
 };
 
+/**
+ * A model may send a tool's list or object field as a string holding JSON (live run 50562692351). Each top-level field
+ * the schema declares an array or object, sent as a string that parses to exactly that type, is decoded once. Anything
+ * else is left as it came, for the stage's strict parser to judge.
+ */
+function decodeStringFields(input: Record<string, unknown>, schema: Record<string, unknown>): Record<string, unknown> {
+  const props = (schema["properties"] ?? {}) as Record<string, { type?: unknown }>;
+  const out: Record<string, unknown> = { ...input };
+  for (const [key, value] of Object.entries(input)) {
+    const type = Object.hasOwn(props, key) ? props[key]?.type : undefined;
+    if ((type !== "array" && type !== "object") || typeof value !== "string") continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      continue;
+    }
+    const isArray = Array.isArray(parsed);
+    if (type === "array" ? isArray : typeof parsed === "object" && parsed !== null && !isArray) out[key] = parsed;
+  }
+  return out;
+}
+
 /** A tool the model is forced to call: its reply is then the tool's input, as JSON, never prose. */
 export interface ForcedTool { name: string; description: string; schema: Record<string, unknown> }
 
@@ -76,7 +99,7 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
       if (calls.length !== 1 || calls[0]?.name !== o.tool.name) throw new Error(`Bedrock's reply did not call ${o.tool.name} exactly once`);
       const input = calls[0].input;
       if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Error(`${o.tool.name}'s input is not an object`);
-      text = JSON.stringify(input);
+      text = JSON.stringify(decodeStringFields(input, o.tool.schema));
     }
     const inputTokens = Number(reply?.usage?.inputTokens);
     const outputTokens = Number(reply?.usage?.outputTokens);
