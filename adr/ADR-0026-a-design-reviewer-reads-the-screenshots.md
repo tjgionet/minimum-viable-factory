@@ -2,7 +2,7 @@
 
 Status: Proposed, 2026-12-20. Only the owner accepts it.
 
-Kit lineage: [SPEC E1](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-001 J-103](../prd/PRD-001-outcome-to-proven-software.md), [ADR-0004](ADR-0004-agents-push-branches-gate-merges.md), [ADR-0024](ADR-0024-products-with-a-ui-are-tested-in-a-browser.md), [ADR-0025](ADR-0025-review-rounds-are-limited-then-the-owner-decides.md).
+Kit lineage: [SPEC E1, section 6 (review and human checks)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-001 J-103](../prd/PRD-001-outcome-to-proven-software.md), [ADR-0004](ADR-0004-agents-push-branches-gate-merges.md), [ADR-0024](ADR-0024-products-with-a-ui-are-tested-in-a-browser.md), [ADR-0025](ADR-0025-review-rounds-are-limited-then-the-owner-decides.md).
 
 ## Context
 
@@ -18,10 +18,15 @@ ADR-0025 showed two things a reviewer must not do: challenge a job without end, 
 4. **Each finding waits for the owner.** The owner dismisses it with a reason, or turns it into new work: an outcome or a PRD revision that the owner approves, as any new work is. Nothing dismisses or acts on a finding for the owner.
 5. **The owner starts it.** It runs as a workflow the owner starts, like the criteria reviewer, so its spend is the owner's choice.
 
+## Where this departs from the kit
+
+The kit's reviewer challenges a proof, and an open challenge blocks it (SPEC section 2, section 6 "review"). For what only a person can judge, such as visual layout, the kit's answer is a `human` check on a list of human-verified jobs (section 6). This ADR does neither: a design finding never blocks proof, and no human check is required. The reason is ADR-0025's lesson: a proven job's tests are locked, so nothing inside the job can close a blocking finding, and a required human check on every UI job would be a merge check the gate cannot record by code (ADR-0004). The kit's intent, that what tests cannot judge is still looked at and decided by a person, is kept: every finding waits for the owner.
+
 ## Alternatives
 
 - **Review the code pull request before the gate merges it.** That makes a model's judgement of taste a merge check. Rejected: the gate merges on recorded checks (ADR-0004).
 - **Design findings make the job unproven, like criteria challenges.** A proven job's tests are locked, so nothing could close such a finding inside the job. It would be J-1 under ADR-0025 again. Rejected.
+- **The kit's way: a required `human` check on each UI job.** The owner signs off each job's look before it is proven. Faithful to the kit, but it puts the owner in every job's path again, and the gate merges before the look is judged. Kept as the fallback if findings are ignored in practice.
 - **Only the owner looks at the screenshots.** That is the case today, and it works, but it relies on the owner having time on every job. The reviewer adds a second pair of eyes, and the owner still decides.
 
 ## Consequences
