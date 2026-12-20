@@ -47,6 +47,11 @@ Do not restate a fact in a second place. Link to it.
 
 The repository holds only the current ADRs and the implementation. A decision that changes is replaced by a new ADR, and the old file is deleted. There are no superseded or retired records, no errata, and no review documents: git history is the record of the past. Only a person accepts an ADR.
 
+## Changing a locked test or an agent
+
+- A locked test changes only in a pull request that touches nothing but tests, approved by the owner before it merges. The pull request names each locked test it changes and why: the test is wrong (how), or a deliberate harness change requires it (which). Prefer adding a new test file to changing a locked one (ADR-0028).
+- A change to an agent's instructions or tools is its own pull request. It names the failure that led to it, with a link to the run, and adds a test that the instructions say it. A lesson in a prompt holds for any product of its kind; know-how about one product belongs in that product's repository (ADR-0029).
+
 ## Bootstrapping
 
 Until the factory can run itself (PRD-001), its jobs are built by a person working with an agent, in pull requests. The same rules apply by hand: tests for a job are written and merged before its implementation, the implementation's pull request may not touch them, and a job is marked proven in `graph.md` only with a link to the passing check run.
