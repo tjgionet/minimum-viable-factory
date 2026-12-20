@@ -58,7 +58,7 @@ test("the role trusts exactly the factory-agents subject, with no wildcard", () 
   const role = agentRole();
   const statements = asList(role.Properties.AssumeRolePolicyDocument.Statement);
   assert.equal(statements.length, 1);
-  assert.deepEqual(statements[0].Condition, {
+  assert.deepEqual((statements[0] as any).Condition, {
     StringEquals: {
       "token.actions.githubusercontent.com:sub": SUBJECT,
       "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
