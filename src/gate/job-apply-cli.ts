@@ -13,6 +13,7 @@ import { decodeJobPatch } from "../build-job/job-patch.ts";
 import { jobWriter } from "./job-writer.ts";
 import { applyAndMerge } from "./product-apply.ts";
 import { jobEvidence } from "./job-evidence.ts";
+import { recordWorkLine } from "./agent-work-records.ts";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 
 const env = process.env;
@@ -43,6 +44,14 @@ const line = result.status === "merged" ? `Merged ${what}: ${result.pr} as ${res
 console.log(line);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### Gate: ${patch.repository}\n\n${line}\n`);
 if (result.status !== "merged") process.exit(1);
+
+// The agent's version (ADR-0029, J-107), computed by the gate from the role and the pinned model.
+const work = await recordWorkLine(app, env["FACTORY_MODEL_ID"], {
+  repository: patch.repository, role: patch.stage === "tests" ? "test-writer" : "implementer", jobs: [patch.job],
+  what: `${patch.stage === "tests" ? "tests" : "code"} pull request ${result.pr}`,
+});
+console.log(work);
+if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${work}\n`);
 
 if (patch.stage === "implementation") {
   const pr = /\/pull\/([0-9]+)$/.exec(result.pr)?.[1] ?? "";

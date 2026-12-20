@@ -9,6 +9,7 @@ import { appendFileSync } from "node:fs";
 import { decodeRevisionPatch } from "../product-owner/revise.ts";
 import { revisionWriter } from "./revision-writer.ts";
 import { applyAndMerge } from "./product-apply.ts";
+import { recordWorkLine } from "./agent-work-records.ts";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 
 const env = process.env;
@@ -26,7 +27,8 @@ const r = spawnSync("aws", ["secretsmanager", "get-secret-value", "--secret-id",
 if (r.status !== 0) throw new Error(`reading ${GATE_SECRET_ID} failed: ${(r.stderr || "").trim().split("\n")[0]}`);
 const privateKey = r.stdout;
 
-const writer = revisionWriter({ fetch: globalThis.fetch as any, appId, privateKey, factoryRepository: need("GITHUB_REPOSITORY"), now: () => new Date() });
+const app = { fetch: globalThis.fetch as any, appId, privateKey, factoryRepository: need("GITHUB_REPOSITORY"), now: () => new Date() };
+const writer = revisionWriter(app);
 const result = await applyAndMerge({
   writer, patch, attempts: 40, pollMs: 15_000,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -36,4 +38,8 @@ const line = result.status === "merged" ? `Merged ${result.pr} as ${result.sha}:
   : `Refused${result.reason ? ` (${result.reason})` : ""}: ${result.detail}${result.pr ? ` (${result.pr})` : ""}`;
 console.log(line);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### Gate: revision of ${patch.prd} in ${patch.repository}\n\n${line}\n`);
-process.exit(result.status === "merged" ? 0 : 1);
+if (result.status !== "merged") process.exit(1);
+// The agent's version (ADR-0029, J-107), computed by the gate from the role and the pinned model.
+const work = await recordWorkLine(app, env["FACTORY_MODEL_ID"], { repository: patch.repository, role: "reviser", jobs: patch.jobs, what: `revision pull request ${result.pr}` });
+console.log(work);
+if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${work}\n`);
