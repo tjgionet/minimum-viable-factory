@@ -8,8 +8,7 @@ import { appendFileSync } from "node:fs";
 import { decodePatch } from "../product-owner/propose-run.ts";
 import { productWriter } from "./product-writer.ts";
 import { applyAndMerge } from "./product-apply.ts";
-import { recordWorkLine } from "./agent-work-records.ts";
-import { parseProductJobs } from "../build-job/product-jobs.ts";
+import { proposedJobIds, recordWorkLine } from "./agent-work-records.ts";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 
 const env = process.env;
@@ -41,9 +40,7 @@ if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### 
 if (result.status !== "merged") process.exit(1);
 // The agent's version (ADR-0029, J-107), computed by the gate from the role and the pinned model. Its work is the
 // jobs in the graph it proposed.
-const file = (path: string) => patch.files.find((f) => f.path === path)?.content;
-let jobs: string[] = [];
-try { jobs = parseProductJobs(file("graph.md") ?? "", file).map((j) => j.id); } catch { jobs = []; }
+const jobs = proposedJobIds(patch.files);
 const work = await recordWorkLine(app, env["AGENT_MODEL"], { repository: patch.repository, role: "product-owner", jobs, what: `proposal pull request ${result.pr}` });
 console.log(work);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${work}\n`);
