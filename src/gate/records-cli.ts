@@ -14,6 +14,7 @@ import { appendFileSync } from "node:fs";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 import { jobEvidence } from "./job-evidence.ts";
 import { challengeRecords } from "./challenge-records.ts";
+import { recordWorkLine } from "./agent-work-records.ts";
 import { decodeReviewPatch } from "../reviewer/review-patch.ts";
 
 const env = process.env;
@@ -51,6 +52,10 @@ if (action === "evidence") {
     ? `Recorded the review of ${review!.repository}: ${result.opened.length} challenge(s) opened, ${result.resolved.length} resolved${result.commit ? `, records commit ${result.commit}` : ""}.` +
       result.opened.map((id) => `\n- opened ${id}`).join("")
     : `Refused (${result.reason}): ${result.detail}`;
+  // The agent's version (ADR-0029, J-107), computed by the gate from the role and the pinned model.
+  if (result.ok) line += "\n" + await recordWorkLine(app, env["FACTORY_MODEL_ID"], {
+    repository: review!.repository, role: "reviewer", jobs: review!.jobs.map((j) => j.id), what: `review of ${review!.outcome} (${review!.prd})`,
+  });
 } else if (action === "send-back") {
   const product = need("PRODUCT");
   const job = need("JOB");
