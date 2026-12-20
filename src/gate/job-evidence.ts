@@ -22,7 +22,7 @@
 import { readPullFiles, readPullMetadata, type GateAppOptions } from "./product-writer.ts";
 import { productRecords, RecordsRefusal } from "./product-records.ts";
 import { allowedPath, MAX_FILES, TEST_FILE } from "../build-job/job-patch.ts";
-import { PRODUCT_CHECKS, PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.ts";
+import { PRODUCT_CHECKS, PRODUCT_CHECK_TYPES, PRODUCT_OPTIONAL_CHECK_TYPES } from "../build-job/product-jobs.ts";
 import { provenJobIds } from "../proof/proven.ts";
 import type { Evidence } from "../store/graph-store.ts";
 
@@ -37,6 +37,7 @@ export const EVIDENCE_REFUSALS = {
   checkFailed: "check_failed",
   checkMissing: "check_missing",
   requiresUnproven: "requires_unproven",
+  noEvidence: "no_evidence",
 } as const;
 
 const JOB_ID = /^J-[0-9]{1,6}$/;
@@ -50,6 +51,13 @@ export type EvidenceResult =
   | { ok: false; reason: string; detail: string };
 
 interface CheckRun { name: string; status: string; conclusion: string | null; html_url?: string; completed_at?: string | null }
+
+/** The latest successful run of the check with that name that has a link and a completion time. */
+function latestSuccess(runs: readonly CheckRun[], name: string): CheckRun | undefined {
+  return runs
+    .filter((r) => r.name === name && r.conclusion === "success" && typeof r.html_url === "string" && !Number.isNaN(Date.parse(r.completed_at ?? "")))
+    .sort((a, b) => Date.parse(b.completed_at!) - Date.parse(a.completed_at!))[0];
+}
 
 /** The test node for one of a job's test files. */
 export const testNodeId = (path: string) => path;
@@ -112,10 +120,11 @@ export function jobEvidence(o: GateAppOptions) {
       if (failed) return refused(EVIDENCE_REFUSALS.checkFailed, `check ${failed.name} ended ${failed.conclusion} on ${head}`);
 
       const evidence: Evidence[] = [];
-      for (const [name, checkType] of Object.entries(PRODUCT_CHECK_TYPES)) {
-        const passing = runs
-          .filter((r) => r.name === name && r.conclusion === "success" && typeof r.html_url === "string" && !Number.isNaN(Date.parse(r.completed_at ?? "")))
-          .sort((a, b) => Date.parse(b.completed_at!) - Date.parse(a.completed_at!))[0];
+      const checks = [...Object.entries(PRODUCT_CHECK_TYPES).map(([n, t]) => [n, t, true] as const),
+        ...Object.entries(PRODUCT_OPTIONAL_CHECK_TYPES).map(([n, t]) => [n, t, false] as const)];
+      for (const [name, checkType, required] of checks) {
+        const passing = latestSuccess(runs, name);
+        if (!passing && !required) continue;
         if (!passing) return refused(EVIDENCE_REFUSALS.checkMissing, `no successful check named ${name} on ${head}`);
         for (const path of tests) {
           evidence.push({
@@ -153,5 +162,68 @@ export function jobEvidence(o: GateAppOptions) {
     }
   }
 
-  return { record };
+  /**
+   * Backfill (ADR-0027, J-108): records a passing `typecheck` run on main's head as `type_check` evidence for a job
+   * the gate already recorded evidence for, one record per test file of the job there.
+   */
+  async function recordMainTypecheck(req: { repository: string; job: string }):
+    Promise<{ ok: true; job: string; recorded: Evidence[]; head: string; commit?: string } | { ok: false; reason: string; detail: string }> {
+    const refused = (reason: string, detail: string) => ({ ok: false as const, reason, detail });
+    if (!JOB_ID.test(req.job)) return refused(EVIDENCE_REFUSALS.badRequest, `${JSON.stringify(req.job)} is not a job ID`);
+    const [name, checkType] = Object.entries(PRODUCT_OPTIONAL_CHECK_TYPES)[0]!;
+    try {
+      const ctx = await records.open(req.repository);
+      const { c } = ctx;
+      const job = ctx.jobs.find((j) => j.id === req.job);
+      if (!job) return refused(EVIDENCE_REFUSALS.unknownJob, `${req.job} is not in ${req.repository}'s graph.md`);
+      const head = ctx.mainSha;
+
+      const tree = await c.call(`/git/trees/${head}?recursive=1`);
+      if (!tree.ok) throw new Error(`GitHub refused reading main's files (${tree.status})`);
+      const listing = (await tree.json()) as { tree: { path: string; type: string }[]; truncated?: boolean };
+      if (listing.truncated) throw new Error("main has too many files to list whole");
+      const tests = listing.tree.filter((e) => e.type === "blob" && e.path.startsWith(`tests/${job.id}/`) && TEST_FILE.test(e.path)).map((e) => e.path).sort();
+      if (tests.length === 0) return refused(EVIDENCE_REFUSALS.noTests, `tests/${job.id}/ has no test file on main at ${head}`);
+
+      const checksRes = await c.call(`/commits/${head}/check-runs?per_page=100`);
+      if (!checksRes.ok) throw new Error(`GitHub refused reading the checks (${checksRes.status})`);
+      const runs = ((await checksRes.json()) as { check_runs: CheckRun[] }).check_runs;
+      const unfinished = runs.find((r) => r.status !== "completed");
+      if (unfinished) return refused(EVIDENCE_REFUSALS.checkMissing, `check ${unfinished.name} has not finished on ${head}`);
+      const failed = runs.find((r) => !PASSED.has(r.conclusion ?? ""));
+      if (failed) return refused(EVIDENCE_REFUSALS.checkFailed, `check ${failed.name} ended ${failed.conclusion} on ${head}`);
+      const passing = latestSuccess(runs, name!);
+      if (!passing) return refused(EVIDENCE_REFUSALS.checkMissing, `no successful check named ${name} on main at ${head}`);
+
+      const appended = await records.append(ctx, `${job.id}: ${checkType} evidence from main at ${head}`, async (store) => {
+        const merged = await Promise.all(tests.map(async (t) => (await store.listEvidence(testNodeId(t))).some((e) => e.checkType === "integration" && e.passed)));
+        if (!merged.some(Boolean)) return refused(EVIDENCE_REFUSALS.noEvidence, `${job.id} has no evidence from a merge by the gate yet; record that first`);
+        const recorded: Evidence[] = [];
+        for (const path of tests) {
+          const node = await store.getNode(testNodeId(path));
+          if (!node) {
+            await store.addNode({ id: testNodeId(path), graph: "exploration", kind: "test", title: path, payload: { job: job.id } });
+          } else if (node.kind !== "test") {
+            throw new RecordsRefusal(EVIDENCE_REFUSALS.notTheJobsCode, `${path} is already a ${node.kind} in the records`);
+          }
+          if (!(await store.listEdges({ kind: "proves", src: testNodeId(path), dst: job.id })).length) await store.addEdge({ src: testNodeId(path), dst: job.id, kind: "proves" });
+          const ev: Evidence = {
+            testNode: testNodeId(path), checkType: checkType!, passed: true, runAt: new Date(passing.completed_at!), commit: head, runLink: passing.html_url!,
+            summary: `${name} passed on main at ${head}`,
+          };
+          if ((await store.listEvidence(ev.testNode)).some((e) => e.checkType === ev.checkType && e.runLink === ev.runLink && e.commit === ev.commit)) continue;
+          await store.recordEvidence(ev);
+          recorded.push(ev);
+        }
+        return { ok: true as const, recorded };
+      });
+      if (!appended.result.ok) return appended.result;
+      return { ok: true, job: job.id, recorded: appended.result.recorded, head, ...(appended.commit ? { commit: appended.commit } : {}) };
+    } catch (e) {
+      if (e instanceof RecordsRefusal) return refused(e.reason, e.message);
+      throw e;
+    }
+  }
+
+  return { record, recordMainTypecheck };
 }
