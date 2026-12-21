@@ -9,7 +9,7 @@
 // The key is read into memory from Secrets Manager and never printed or written.
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { decodeJobPatch } from "../build-job/job-patch.ts";
+import { decodeReads, decodeJobPatch } from "../build-job/job-patch.ts";
 import { jobWriter } from "./job-writer.ts";
 import { applyAndMerge } from "./product-apply.ts";
 import { jobEvidence } from "./job-evidence.ts";
@@ -61,9 +61,17 @@ if (result.status !== "merged") {
 }
 
 // The agent's version (ADR-0029, J-107), computed by the gate from the role and the pinned model.
+// The paths the builder read (J-113, ADR-0031 point 7), from the agent job's output. A bad list is reported, never
+// fatal: the pull request is already merged, and its evidence is still to be recorded.
+let reads: string[] = [];
+try {
+  reads = decodeReads(env["READS"] ?? "");
+} catch (e) {
+  console.log(`The paths read are not recorded: ${(e as Error).message}.`);
+}
 const work = await recordWorkLine(app, env["AGENT_MODEL"], {
   repository: patch.repository, role: patch.stage === "tests" ? "test-writer" : "implementer", jobs: [patch.job],
-  what: `${patch.stage === "tests" ? "tests" : "code"} pull request ${result.pr}`,
+  what: `${patch.stage === "tests" ? "tests" : "code"} pull request ${result.pr}`, ...(reads.length > 0 ? { reads } : {}),
 });
 console.log(work);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${work}\n`);

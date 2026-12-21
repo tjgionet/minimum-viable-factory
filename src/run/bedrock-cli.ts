@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { costUsd } from "../console/spend.ts";
-import type { Model } from "./run.ts";
+import type { Model, ModelTool, ToolCall } from "./run.ts";
 
 export type Exec = (args: string[], request: string) => { status: number | null; stdout: string; stderr: string };
 
@@ -59,26 +59,32 @@ function decodeStringFields(input: Record<string, unknown>, schema: Record<strin
 }
 
 /** A tool the model is forced to call: its reply is then the tool's input, as JSON, never prose. */
-export interface ForcedTool { name: string; description: string; schema: Record<string, unknown>; strict?: boolean }
+export type ForcedTool = ModelTool;
+
+const toolSpec = (t: ModelTool) => ({ toolSpec: { name: t.name, description: t.description, inputSchema: { json: t.schema }, ...(t.strict === true ? { strict: true } : {}) } });
 
 export function bedrockCliModel(o: { modelId: string; region: string; maxTokens: number; tool?: ForcedTool; exec?: Exec }): Model {
   costUsd(o.modelId, 0, 0); // throws now, before any call, if the model has no price
   const exec = o.exec ?? awsExec();
   return async (request) => {
+    // J-113 (ADR-0031): a request with tools is one turn of a tool-use conversation; the turns so far follow the prompt.
+    const tools = request.tools;
+    const turns = request.turns ?? [];
+    const toolConfig = tools !== undefined
+      ? { tools: tools.map(toolSpec), toolChoice: request.choice === undefined || request.choice === "any" ? { any: {} } : { tool: { name: request.choice } } }
+      : o.tool === undefined ? undefined : { tools: [toolSpec(o.tool)], toolChoice: { tool: { name: o.tool.name } } };
     const input = JSON.stringify({
       modelId: o.modelId,
       messages: [{ role: "user", content: [
         { text: request.prompt },
         // Images follow the text, in order; the CLI's JSON input carries their bytes as base64 (J-109).
         ...(request.images ?? []).map((i) => ({ image: { format: i.format, source: { bytes: Buffer.from(i.bytes).toString("base64") } } })),
-      ] }],
+      ] }, ...(tools === undefined ? [] : turns.flatMap((t) => [
+        { role: "assistant", content: t.calls.map((c) => ({ toolUse: { toolUseId: c.id, name: c.name, input: c.input } })) },
+        { role: "user", content: t.results.map((r) => ({ toolResult: { toolUseId: r.id, content: [{ text: r.text }], ...(r.error === true ? { status: "error" } : {}) } })) },
+      ]))],
       inferenceConfig: { maxTokens: o.maxTokens },
-      ...(o.tool === undefined ? {} : {
-        toolConfig: {
-          tools: [{ toolSpec: { name: o.tool.name, description: o.tool.description, inputSchema: { json: o.tool.schema }, ...(o.tool.strict === true ? { strict: true } : {}) } }],
-          toolChoice: { tool: { name: o.tool.name } },
-        },
-      }),
+      ...(toolConfig === undefined ? {} : { toolConfig }),
     });
     const r = exec(converseArgs(o.region), input);
     if (r.status !== 0) {
@@ -90,24 +96,37 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
     } catch {
       throw new Error("Bedrock's reply was not JSON");
     }
-    const expected = o.tool === undefined ? "end_turn" : "tool_use";
+    const expected = toolConfig === undefined ? "end_turn" : "tool_use";
     if (reply?.stopReason !== expected) throw new Error(`Bedrock's reply stopped with ${String(reply?.stopReason)}, not ${expected}`);
     const content: unknown[] = Array.isArray(reply?.output?.message?.content) ? reply.output.message.content : [];
     let text: string;
-    if (o.tool === undefined) {
+    let calls: ToolCall[] | undefined;
+    if (tools !== undefined) {
+      // Every call is read, in order; each must name a tool offered and carry an object. Any text beside them is ignored.
+      calls = [];
+      for (const u of content.map((c: any) => c?.toolUse).filter((u: any) => u !== undefined)) {
+        const tool = tools.find((t) => t.name === u?.name);
+        if (tool === undefined) throw new Error(`Bedrock's reply called ${JSON.stringify(String(u?.name)).slice(0, 80)}, which was not offered`);
+        if (typeof u.toolUseId !== "string" || u.toolUseId === "") throw new Error(`a call to ${tool.name} has no ID`);
+        if (typeof u.input !== "object" || u.input === null || Array.isArray(u.input)) throw new Error(`${tool.name}'s input is not an object`);
+        calls.push({ id: u.toolUseId, name: tool.name, input: decodeStringFields(u.input, tool.schema) });
+      }
+      if (calls.length === 0) throw new Error("Bedrock's reply called no tool");
+      text = "";
+    } else if (o.tool === undefined) {
       text = content.map((c: any) => (typeof c?.text === "string" ? c.text : "")).join("");
       if (text === "") throw new Error("Bedrock's reply had no text");
     } else {
       // Only the one call to the forced tool is read; any text beside it is ignored.
-      const calls = content.map((c: any) => c?.toolUse).filter((u: any) => u !== undefined);
-      if (calls.length !== 1 || calls[0]?.name !== o.tool.name) throw new Error(`Bedrock's reply did not call ${o.tool.name} exactly once`);
-      const input = calls[0].input;
+      const forced = content.map((c: any) => c?.toolUse).filter((u: any) => u !== undefined);
+      if (forced.length !== 1 || forced[0]?.name !== o.tool.name) throw new Error(`Bedrock's reply did not call ${o.tool.name} exactly once`);
+      const input = forced[0].input;
       if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Error(`${o.tool.name}'s input is not an object`);
       text = JSON.stringify(decodeStringFields(input, o.tool.schema));
     }
     const inputTokens = Number(reply?.usage?.inputTokens);
     const outputTokens = Number(reply?.usage?.outputTokens);
     if (!Number.isFinite(inputTokens) || !Number.isFinite(outputTokens)) throw new Error("Bedrock's reply had no usage");
-    return { output: text, tokens: inputTokens + outputTokens, costUsd: costUsd(o.modelId, inputTokens, outputTokens) };
+    return { output: text, ...(calls === undefined ? {} : { calls }), tokens: inputTokens + outputTokens, costUsd: costUsd(o.modelId, inputTokens, outputTokens) };
   };
 }
