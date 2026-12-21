@@ -74,6 +74,11 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - The stage's log line shows the tokens read from cache.
 - Test: a three-turn conversation's requests carry one, two and two cache points in those places; a forced-tool request carries none; a reply with 1,000 input, 2,000 cache-write, 50,000 cache-read and 500 output tokens costs exactly what the price table says and counts 53,500 tokens.
 
+### J-117 A refused attempt leaves a fact, and the next attempt at the job reads it (ADR-0035, kit E9 sign)
+- When the gate refuses an implementation for failed checks, it records with the refused attempt a fact computed from CI's test report: the files changed and the diff (at most 8,000 characters), up to 10 failing tests with file, title, project and the first 600 characters of the error (colour codes removed), failing unit test files, and the type check's first 2,000 characters when it failed. An unreadable report is recorded as such.
+- The implementer's brief includes the latest fact for its job since the owner's last send-back, as marked data after the criteria, within `BRIEF_CHARS`; the test writer's brief does not. The implementer's instructions gain the general rule to find each failure's cause and not repeat the change (ADR-0029).
+- Test: a refusal whose report has a failing Playwright test records its title and message; the next implementation brief for that job shows them and the previous diff, and the one after an owner's send-back does not; a test-writer brief never does.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
