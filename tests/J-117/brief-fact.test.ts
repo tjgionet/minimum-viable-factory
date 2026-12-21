@@ -62,7 +62,8 @@ test("the implementer's brief shows the latest refused attempt's failures and di
 });
 
 test("after the owner sends the job back, the brief shows no previous attempt", async () => {
-  const g = await recordsWith(1);
+  // A send-back is the owner's answer to an escalated job (J-115): three refusals first.
+  const g = await recordsWith(1, 1, 1);
   const owner = FACTORY.split("/")[0]!;
   assert.ok((await challengeRecords(appOptions(g)).sendBack({ repository: PRODUCT, job: "J-1", by: owner, reason: "try again" })).ok);
   const prompt = await firstPrompt("implementation", reader(g.recordsFiles()));
