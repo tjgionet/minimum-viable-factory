@@ -117,5 +117,9 @@ test("job-apply-cli gathers the fact with the workflow's token, and records the 
   assert.match(cli, /attemptFactFromGitHub\(/);
   assert.match(cli, /readRunArtifact\(/);
   assert.match(cli, /env\["GITHUB_TOKEN"\]/);
-  assert.match(cli, /catch[\s\S]{0,400}attemptRecords\(app\)\.refused\(|attemptRecords\(app\)\.refused\(\{[\s\S]{0,400}fact/);
+  const call = /attemptRecords\(app\)\.refused\(\{([\s\S]*?)\}\);/.exec(cli);
+  assert.ok(call, "job-apply-cli records the refusal");
+  assert.match(call[1]!, /\bfact\b/, "and passes the fact it gathered");
+  assert.ok(cli.indexOf("attemptFactFromGitHub(") < call.index, "gathered before the refusal is recorded");
+  assert.match(cli.slice(cli.indexOf("attemptFactFromGitHub("), call.index), /catch/, "a failure to gather is caught, so the refusal is still recorded");
 });
