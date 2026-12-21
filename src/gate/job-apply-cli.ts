@@ -14,7 +14,9 @@ import { jobWriter } from "./job-writer.ts";
 import { applyAndMerge } from "./product-apply.ts";
 import { jobEvidence } from "./job-evidence.ts";
 import { recordWorkLine } from "./agent-work-records.ts";
-import { attemptRecords } from "./attempt-records.ts";
+import { attemptRecords, attemptFactFromGitHub } from "./attempt-records.ts";
+import type { AttemptFact } from "./attempt-fact.ts";
+import { readRunArtifact } from "../reviewer/screenshots.ts";
 import { COUNTED_REFUSALS } from "../store/attempts.ts";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 
@@ -49,9 +51,27 @@ if (result.status !== "merged") {
   // A refusal of the agent's own work counts toward the job's escalation (J-115, kit E9 interim): after three, the
   // frontier stops picking it until the owner sends it back.
   if (result.status === "refused" && patch.stage === "implementation" && result.reason !== undefined && COUNTED_REFUSALS.includes(result.reason)) {
+    // What the attempt learned, from its pull request's own checks (J-117, ADR-0035): the next attempt is shown it.
+    // The reports are read with the workflow's own token, as for evidence; a fact that cannot be gathered is left out.
+    let fact: AttemptFact | undefined;
+    if (result.pr) {
+      const token = env["GITHUB_TOKEN"]?.trim();
+      const NAMES = { "test-report": ["unit.txt", "playwright.json"], "typecheck-report": ["typecheck.txt"] } as const;
+      try {
+        fact = await attemptFactFromGitHub(app, {
+          repository: patch.repository, pr: result.pr, patch,
+          readReports: async (runLink, artifact) => {
+            const a = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact, names: NAMES[artifact], ...(token ? { token } : {}) });
+            return a.ok ? a : { ok: false, detail: `${a.reason}: ${a.detail}`.slice(0, 1000) };
+          },
+        });
+      } catch (e) {
+        console.log(`The refused attempt's fact was not gathered: ${(e as Error).message}.`);
+      }
+    }
     const rec = await attemptRecords(app).refused({
       repository: patch.repository, job: patch.job, reason: result.reason, detail: result.detail.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 1000),
-      ...(result.pr ? { pr: result.pr } : {}),
+      ...(result.pr ? { pr: result.pr } : {}), ...(fact !== undefined ? { fact } : {}),
     });
     const said = rec.ok ? `Recorded the refused attempt at ${patch.job}${rec.commit ? ` (records commit ${rec.commit})` : ""}.` : `Did not record the refused attempt (${rec.reason}): ${rec.detail}`;
     console.log(said);

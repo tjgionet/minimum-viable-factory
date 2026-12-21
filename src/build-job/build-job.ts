@@ -15,7 +15,9 @@ import { CapReached, type Model, type ModelResponse, type RunCaps, type ToolCall
 import type { RunUsage } from "../store/graph-store.ts";
 import type { ReadState } from "../store/records.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
-import { nextProductJob, parseProductJobs, type ProductJob } from "./product-jobs.ts";
+import { nextProductJob, parseProductJobs, productStore, type ProductJob } from "./product-jobs.ts";
+import { refusedAttempts } from "../store/attempts.ts";
+import { factText, type AttemptFact } from "../gate/attempt-fact.ts";
 import { checkJobPatch, JOB_PATCH_REFUSALS, plainPath, type JobPatch, type JobPatchRefusal, type Stage } from "./job-patch.ts";
 
 /** The product's main branch at one commit, as the agent job reads it. */
@@ -181,6 +183,7 @@ export const IMPLEMENTER_INSTRUCTIONS = [
   "The product's CI also runs a `typecheck` check: its compiler, with its tsconfig.json (strict), over src/ and tests/.",
   "Your code must compile with no error, as well as pass the tests. DOM lookups, firstChild, closest() and the like can",
   "return null: check for null before using the value, never pass a value that may be null where one is required.",
+  "When a previous attempt is shown, find the cause of each failure in it before writing; do not propose the same change again.",
   ...RETRIEVAL_RULES,
   ...COMMON_RULES,
 ].join("\n");
@@ -248,7 +251,7 @@ const fileItem = (path: string, content: string): OutsideContent =>
   ({ label: "a file in the product repository (its path is the first line)", content: `${path}\n\n${content}` });
 
 /** The first prompt: instructions, the job, the brief's files and the index, within BRIEF_CHARS (ADR-0031 points 2, 3). */
-function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; snapshot: ProductSnapshot; scope: readonly string[]; brief: unknown; marker: string }): string {
+function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; snapshot: ProductSnapshot; scope: readonly string[]; brief: unknown; marker: string; previous?: AttemptFact }): string {
   const sizes = new Map<string, string>();
   for (const p of o.scope) {
     const c = o.snapshot.read(p);
@@ -264,6 +267,11 @@ function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; sna
     const index = present.filter((p) => !files.includes(p));
     return buildPrompt(instructions, [
       { label: `the job's brief, from ${o.repository}'s graph`, content: JSON.stringify(o.brief, null, 2) },
+      // J-117 (ADR-0035): what the job's last refused attempt learned, from the product's own CI report.
+      ...(o.previous !== undefined ? [{
+        label: "Your previous attempt at this job was refused: what the product's CI reported, and the change it made",
+        content: factText(o.previous),
+      }] : []),
       ...files.map((p) => fileItem(p, sizes.get(p)!)),
       {
         label: `the index: every other file of ${o.repository} at ${o.snapshot.sha} you may read with read_files, one per line (path, characters, the job whose tests it is)`,
@@ -358,7 +366,12 @@ export async function proposeStage(o: {
   const brief = { job: job.id, title: next.brief.title, criteria: next.brief.criteria, anchors: next.brief.anchors, requires: job.requires };
   const marker = o.marker ?? newMarker();
   const scope = readScope(job, jobs, o.snapshot.paths);
-  const prompt = briefPrompt({ stage: o.stage, job, repository: o.repository, snapshot: o.snapshot, scope, brief, marker });
+  // J-117 (ADR-0035 point 2): the implementer sees its job's latest refused attempt since the owner's last send-back.
+  let previous: AttemptFact | undefined;
+  if (o.stage === "implementation") {
+    previous = (await refusedAttempts(await productStore(jobs, o.snapshot.records), job.id)).at(-1)?.fact;
+  }
+  const prompt = briefPrompt({ stage: o.stage, job, repository: o.repository, snapshot: o.snapshot, scope, brief, marker, ...(previous !== undefined ? { previous } : {}) });
 
   // The conversation (ADR-0031 point 6): each turn is one metered call; write_files ends it; the last turn must write.
   const reads: string[] = [];

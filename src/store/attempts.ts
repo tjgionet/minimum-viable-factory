@@ -6,6 +6,7 @@
 // Tests: tests/J-115.
 import { randomUUID } from "node:crypto";
 import type { GraphStore } from "./graph-store.ts";
+import { checkFact, type AttemptFact } from "../gate/attempt-fact.ts";
 
 export const REFUSED_ATTEMPT = "refused-attempt";
 /** The gate's refusals of the agent's own work. A main that moved, or a check still running, is not an attempt. */
@@ -15,19 +16,21 @@ export const ATTEMPT_LIMIT = 3;
 // The owner's send-back record (src/reviewer/rounds.ts SEND_BACK_RECORD), named here so the store does not import the reviewer.
 const SEND_BACK_RECORD = "send-back";
 
-export interface RefusedAttempt { id: string; reason: string; detail: string; pr?: string; at: string }
+/** fact: what the attempt learned, from CI's own report (J-117, ADR-0035), when the gate could gather it. */
+export interface RefusedAttempt { id: string; reason: string; detail: string; pr?: string; at: string; fact?: AttemptFact }
 
 const str = (v: unknown): v is string => typeof v === "string" && v !== "";
 
 /** Records one refused attempt. Throws, writing nothing, for a job not in the graph or a reason not counted. */
-export async function recordRefusedAttempt(store: GraphStore, r: { job: string; reason: string; detail: string; pr?: string; at: Date }): Promise<string> {
+export async function recordRefusedAttempt(store: GraphStore, r: { job: string; reason: string; detail: string; pr?: string; at: Date; fact?: AttemptFact }): Promise<string> {
   const job = await store.getNode(r.job);
   if (job?.graph !== "prd" || job.kind !== "job") throw new Error(`${r.job} is not a job in the product's graph`);
   if (!COUNTED_REFUSALS.includes(r.reason)) throw new Error(`${r.reason} is not a refusal of the agent's work (${COUNTED_REFUSALS.join(", ")})`);
+  if (r.fact !== undefined) checkFact(r.fact);
   const id = randomUUID();
   await store.addNode({
     id, graph: "exploration", kind: REFUSED_ATTEMPT, title: `refused attempt at ${r.job}`.slice(0, 200),
-    payload: { jobId: r.job, reason: r.reason, detail: r.detail, ...(r.pr !== undefined ? { pr: r.pr } : {}), at: r.at.toISOString() },
+    payload: { jobId: r.job, reason: r.reason, detail: r.detail, ...(r.pr !== undefined ? { pr: r.pr } : {}), at: r.at.toISOString(), ...(r.fact !== undefined ? { fact: r.fact } : {}) },
   });
   return id;
 }
@@ -44,7 +47,13 @@ export async function refusedAttempts(store: GraphStore, job: string): Promise<R
   for (const n of nodes) {
     const p = n.payload ?? {};
     if (n.kind !== REFUSED_ATTEMPT || p["jobId"] !== job || !str(p["at"]) || p["at"] <= reset) continue;
-    out.push({ id: n.id, reason: String(p["reason"]), detail: String(p["detail"]), ...(str(p["pr"]) ? { pr: p["pr"] } : {}), at: p["at"] });
+    let fact: AttemptFact | undefined;
+    try {
+      if (p["fact"] !== undefined) fact = checkFact(p["fact"]);
+    } catch {
+      fact = undefined; // a fact that is not one is ignored, never shown to a builder
+    }
+    out.push({ id: n.id, reason: String(p["reason"]), detail: String(p["detail"]), ...(str(p["pr"]) ? { pr: p["pr"] } : {}), at: p["at"], ...(fact !== undefined ? { fact } : {}) });
   }
   return out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }

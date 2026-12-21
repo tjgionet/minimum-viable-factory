@@ -1,0 +1,139 @@
+// J-117 (ADR-0035 point 1; kit SPEC section 5, facts; E9's sign of a gap): what a refused implementation attempt
+// learned, computed by code from the patch and the product's own CI reports, never by a model. The gate records it
+// with the refused attempt (src/gate/attempt-records.ts), and the job's next implementer brief shows the latest one
+// (src/build-job/build-job.ts). Tests: tests/J-117/attempt-fact.test.ts.
+
+export const FACT_CAPS = Object.freeze({ diffChars: 8000, tests: 10, messageChars: 600, typecheckChars: 2000 });
+
+export interface FailingTest { file: string; title: string; project: string; message: string }
+export interface AttemptFact {
+  /** The product's main commit the attempt was built on. */
+  base: string;
+  changed: string[];
+  diff: string;
+  tests: FailingTest[];
+  unitFiles: string[];
+  typecheck?: string;
+  unreadable?: string[];
+}
+/** What reading a check's report artifact gave (src/gate/job-evidence.ts ReadReports). */
+export type ReportRead = { ok: true; files: Record<string, string> } | { ok: false; detail: string };
+
+const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
+const CUT = "… (cut)";
+const lines = (text: string) => {
+  const out = text.split("\n");
+  if (out.at(-1) === "") out.pop();
+  return out;
+};
+
+/** The lines between before's and after's common start and end: removed ones, then added ones. */
+function fileDiff(path: string, before: string | undefined, after: string): string[] {
+  const a = before === undefined ? [] : lines(before);
+  const b = lines(after);
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  return [
+    `--- ${path}${before === undefined ? " (new)" : ""}`,
+    ...a.slice(start, a.length - end).map((l) => `-${l}`),
+    ...b.slice(start, b.length - end).map((l) => `+${l}`),
+  ];
+}
+
+function failingTests(json: string): FailingTest[] | undefined {
+  let report: any;
+  try {
+    report = JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+  const out: FailingTest[] = [];
+  const path = (file: string) => (file.startsWith("tests/") ? file : `tests/${file}`);
+  const walk = (suite: any, titles: string[], file: string | undefined, top: boolean) => {
+    const here = typeof suite?.file === "string" ? path(suite.file) : file;
+    // The file's own suite is not a describe: its title is the file's name.
+    const named = top || typeof suite?.title !== "string" || suite.title === "" ? titles : [...titles, suite.title];
+    for (const spec of Array.isArray(suite?.specs) ? suite.specs : []) {
+      const f = typeof spec?.file === "string" ? path(spec.file) : here;
+      for (const t of Array.isArray(spec?.tests) ? spec.tests : []) {
+        if (t?.status !== "unexpected") continue;
+        const results = Array.isArray(t.results) ? t.results : [];
+        const last = results.at(-1);
+        const raw = typeof last?.error?.message === "string" ? last.error.message
+          : typeof last?.errors?.[0]?.message === "string" ? last.errors[0].message : "";
+        out.push({
+          file: f ?? "", title: [...named, String(spec?.title ?? "")].join(" › "), project: String(t.projectName ?? ""),
+          message: raw.replace(ANSI, "").slice(0, FACT_CAPS.messageChars),
+        });
+      }
+    }
+    for (const child of Array.isArray(suite?.suites) ? suite.suites : []) walk(child, named, here, false);
+  };
+  for (const s of Array.isArray(report?.suites) ? report.suites : []) walk(s, [], undefined, true);
+  return out;
+}
+
+export function attemptFact(o: { base: string; files: readonly { path: string; before?: string; after: string }[]; test?: ReportRead; typecheck?: ReportRead }): AttemptFact {
+  const files = [...o.files].sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
+  let diff = files.flatMap((f) => fileDiff(f.path, f.before, f.after)).join("\n");
+  if (diff.length > FACT_CAPS.diffChars) diff = diff.slice(0, FACT_CAPS.diffChars - CUT.length - 1) + "\n" + CUT;
+
+  const unreadable: string[] = [];
+  let tests: FailingTest[] = [];
+  let unitFiles: string[] = [];
+  if (o.test !== undefined) {
+    if (!o.test.ok) unreadable.push(`test report: ${o.test.detail}`);
+    else {
+      const pw = o.test.files["playwright.json"];
+      if (pw !== undefined) {
+        const found = failingTests(pw);
+        if (found === undefined) unreadable.push("test report: playwright.json is not JSON");
+        else tests = found.slice(0, FACT_CAPS.tests);
+      }
+      const unit = o.test.files["unit.txt"];
+      if (unit !== undefined) unitFiles = unit.split("\n").map((l) => /^fail (\S+)$/.exec(l.trim())?.[1]).filter((p): p is string => p !== undefined);
+    }
+  }
+  let typecheck: string | undefined;
+  if (o.typecheck !== undefined) {
+    if (!o.typecheck.ok) unreadable.push(`typecheck report: ${o.typecheck.detail}`);
+    else if (o.typecheck.files["typecheck.txt"] !== undefined) typecheck = o.typecheck.files["typecheck.txt"].slice(0, FACT_CAPS.typecheckChars);
+  }
+  return {
+    base: o.base, changed: files.map((f) => f.path), diff, tests, unitFiles,
+    ...(typecheck !== undefined ? { typecheck } : {}), ...(unreadable.length > 0 ? { unreadable } : {}),
+  };
+}
+
+/** Throws unless v is a fact within the caps: the records hold nothing else under `fact`. */
+export function checkFact(v: unknown): AttemptFact {
+  const str = (x: unknown, max = 100_000): x is string => typeof x === "string" && x.length <= max;
+  const list = (x: unknown, each: (y: unknown) => boolean, max: number) => Array.isArray(x) && x.length <= max && x.every(each);
+  const f = v as AttemptFact;
+  const ok = typeof v === "object" && v !== null && !Array.isArray(v)
+    && str(f.base) && f.base !== ""
+    && list(f.changed, (p) => str(p, 500), 200)
+    && str(f.diff, FACT_CAPS.diffChars)
+    && list(f.tests, (t: any) => typeof t === "object" && t !== null && str(t.file, 500) && str(t.title, 2000) && str(t.project, 200) && str(t.message, FACT_CAPS.messageChars), FACT_CAPS.tests)
+    && list(f.unitFiles, (p) => str(p, 500), 200)
+    && (f.typecheck === undefined || str(f.typecheck, FACT_CAPS.typecheckChars))
+    && (f.unreadable === undefined || list(f.unreadable, (u) => str(u, 1200), 2));
+  if (!ok) throw new Error("a refused attempt's fact is not a fact within its caps (ADR-0035)");
+  return f;
+}
+
+/** The fact as the implementer's brief shows it. */
+export function factText(f: AttemptFact): string {
+  const out: string[] = [`It was built on ${f.base} and changed: ${f.changed.join(", ") || "(nothing)"}.`];
+  if (f.tests.length > 0) {
+    out.push("", "Failing tests:");
+    for (const t of f.tests) out.push(`- ${t.file} [${t.project}] ${t.title}`, ...t.message.split("\n").map((l) => `    ${l}`));
+  }
+  if (f.unitFiles.length > 0) out.push("", "Failing unit test files:", ...f.unitFiles.map((p) => `- ${p}`));
+  if (f.typecheck !== undefined) out.push("", "The type check's output:", f.typecheck);
+  if (f.unreadable !== undefined) out.push("", "Reports that could not be read:", ...f.unreadable.map((u) => `- ${u}`));
+  out.push("", "The change it made:", f.diff || "(none)");
+  return out.join("\n");
+}
