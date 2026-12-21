@@ -1,5 +1,6 @@
-# Runs the tests and the workflow consistency check on every push to main and every pull request.
-# Read-only, no secrets, no model, no AWS: a stranger's pull request can run the tests and nothing more.
+# Runs the tests and the consistency checks on every push to main and every pull request.
+# Read-only, no secrets, no model, no AWS: a stranger's pull request can run the tests and nothing more. The deferral
+# check reads products' public records with plain GETs and no credential.
 name: CI
 
 on:
@@ -24,3 +25,5 @@ jobs:
         run: npm test
       - name: Every workflow follows ADR-0002
         run: npm run check:workflows
+      - name: Every deferral has been revisited within ten proven jobs (ADR-0033)
+        run: npm run check:deferrals
