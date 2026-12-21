@@ -1,6 +1,6 @@
 # ADR-0034: Model conversations use prompt caching, and the meter prices cached tokens
 
-Status: Proposed, 2026-12-21. The owner directed it the same day: "turn on prompt caching first. This is critical for streaming conversations on bedrock."
+Status: Accepted by the owner, 2026-12-21. The owner directed it the same day: "turn on prompt caching first. This is critical for streaming conversations on bedrock."
 
 Kit lineage: [SPEC section 8 (budgets: token and cost caps) and E7](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [SPEC section 5 (E11: context costs tokens)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [WO5 (affordable results: cost per proven job)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0031](ADR-0031-builders-get-a-brief-an-index-and-scoped-retrieval.md), [ADR-0012](ADR-0012-bedrock-through-oidc.md), [ADR-0029](ADR-0029-agent-changes-are-versioned-and-lessons-must-be-general.md).
 
