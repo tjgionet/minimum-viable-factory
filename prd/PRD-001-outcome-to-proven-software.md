@@ -68,6 +68,12 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - An owner's action (a test fix, a send-back with a reason, or a dismissal of the escalation) resets the count.
 - Test: a job with three recorded refusals is not on the frontier and is on the owner's list; after the owner records a send-back it is picked again.
 
+### J-116 Model conversations use prompt caching, and the meter prices cached tokens (ADR-0034)
+- A request that is one turn of a conversation (it offers `tools`) carries a Bedrock `cachePoint` after the last block of the last user message and after the last block of the user message before it, if any; a request that forces one tool, or offers none, carries none. The last turn, which forces `write_files`, carries none: nothing follows it, and its changed `toolChoice` misses the messages cache anyway.
+- A call's cost prices input, cache writes, cache reads and output at their own prices; its tokens are all four added together. A missing cache count is zero; a present one that is not a number is an error.
+- The stage's log line shows the tokens read from cache.
+- Test: a three-turn conversation's requests carry one, two and two cache points in those places; a forced-tool request carries none; a reply with 1,000 input, 2,000 cache-write, 50,000 cache-read and 500 output tokens costs exactly what the price table says and counts 53,500 tokens.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
