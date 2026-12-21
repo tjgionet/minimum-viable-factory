@@ -4,6 +4,7 @@
 // same frontier without the coordinator's git access.
 import type { CheckType, GraphNode, GraphStore } from "../store/graph-store.ts";
 import { provenJobIds } from "../proof/proven.ts";
+import { isEscalated } from "../store/attempts.ts";
 
 export const ATTEMPT_LIMIT = 3;
 
@@ -30,6 +31,8 @@ export async function frontierJobs(store: GraphStore, requiredChecks: readonly C
     if (!(requires.get(j.id) ?? []).every((r) => proven.has(r))) continue;
     if (await openChallenge(store, j.id)) continue;
     if ((await failedAttempts(store, j.id)) >= ATTEMPT_LIMIT) continue;
+    // A product job the gate refused three times waits for the owner (J-115, kit E9 interim).
+    if (await isEscalated(store, j.id)) continue;
     eligible.push(j);
   }
   const priority = (j: GraphNode) => {

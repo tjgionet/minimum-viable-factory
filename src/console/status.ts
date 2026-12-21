@@ -11,6 +11,7 @@ import { githubStateReader } from "../store/github-raw.ts";
 import { provenJobIds } from "../proof/proven.ts";
 import { frontierJobs } from "../coordinator/frontier.ts";
 import { builtOnUnproven } from "../proof/stale.ts";
+import { ATTEMPT_LIMIT, refusedAttempts, type RefusedAttempt } from "../store/attempts.ts";
 
 /** Every check type the proof query knows (graph-store.ts), for checking configuration. */
 export const CHECK_TYPES: readonly CheckType[] = [
@@ -51,6 +52,8 @@ export interface JobStatus {
   frontier: boolean;
   /** The once-proven, now unproven jobs it transitively requires (J-112); empty when none. */
   builtOnUnproven: string[];
+  /** The gate's refusals of its implementation since the owner last sent it back (J-115); ATTEMPT_LIMIT escalates it. */
+  refusedAttempts: RefusedAttempt[];
   evidence: EvidenceStatus[];
 }
 
@@ -105,7 +108,7 @@ export async function statusFromRecords(
     for (const e of await store.listEdges({ kind: "proves", dst: job.id })) evidence.push(...latestRuns(e.src, await store.listEvidence(e.src)));
     jobs.push({
       id: job.id, title: job.title ?? "", proven: proven.has(job.id), frontier: frontier.includes(job.id),
-      builtOnUnproven: resting.get(job.id) ?? [], evidence,
+      builtOnUnproven: resting.get(job.id) ?? [], refusedAttempts: await refusedAttempts(store, job.id), evidence,
     });
   }
 
@@ -144,10 +147,13 @@ export function renderStatus(s: FactoryStatus): string {
       `${escape(e.test)} ${escape(e.checkType)} ${e.passed ? "passed" : "failed"} ${escape(e.runAt)}` +
       `${e.commit !== undefined ? ` at ${escape(e.commit)}` : ""}${e.runLink !== undefined ? ` (${link(e.runLink, e.runLink)})` : ""}`).join("<br>");
     const resting = j.builtOnUnproven.length > 0 ? j.builtOnUnproven.join(",") : undefined;
-    return `<tr data-job="${escape(j.id)}" data-state="${j.proven ? "proven" : "unproven"}"${resting !== undefined ? ` data-built-on="${escape(resting)}"` : ""}>` +
+    const escalated = j.refusedAttempts.length >= ATTEMPT_LIMIT;
+    const refusals = j.refusedAttempts.length === 0 ? "" : `<br>${escalated ? `Refused ${j.refusedAttempts.length} times; waiting for the owner:` : "Refused:"}<ul>` +
+      j.refusedAttempts.map((r) => `<li>${escape(r.at)} ${escape(r.reason)}: ${escape(r.detail)}${r.pr !== undefined ? ` (${link(r.pr, r.pr)})` : ""}</li>`).join("") + "</ul>";
+    return `<tr data-job="${escape(j.id)}" data-state="${j.proven ? "proven" : "unproven"}"${resting !== undefined ? ` data-built-on="${escape(resting)}"` : ""}${escalated ? ` data-escalated="true"` : ""}>` +
       `<td>${escape(j.id)}</td><td>${escape(j.title)}</td>` +
       `<td>${j.proven ? "proven" : "not proven"}${j.frontier ? ", on the frontier" : ""}` +
-      `${resting !== undefined ? `, built on unproven work: ${escape(j.builtOnUnproven.join(", "))}` : ""}</td><td>${evidence}</td></tr>`;
+      `${resting !== undefined ? `, built on unproven work: ${escape(j.builtOnUnproven.join(", "))}` : ""}${refusals}</td><td>${evidence}</td></tr>`;
   }).join("");
   const frontier = s.frontier.map((id) => `<li data-frontier="${escape(id)}">${escape(id)}</li>`).join("");
   const escalations = s.escalations.map((e) =>
