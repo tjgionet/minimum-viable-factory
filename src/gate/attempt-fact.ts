@@ -1,7 +1,8 @@
 // J-117 (ADR-0035 point 1; kit SPEC section 5, facts; E9's sign of a gap): what a refused implementation attempt
 // learned, computed by code from the patch and the product's own CI reports, never by a model. The gate records it
 // with the refused attempt (src/gate/attempt-records.ts), and the job's next implementer brief shows the latest one
-// (src/build-job/build-job.ts). Tests: tests/J-117/attempt-fact.test.ts.
+// (src/build-job/build-job.ts). Tests: tests/J-117/attempt-fact.test.ts, tests/J-118.
+import { createHash } from "node:crypto";
 
 export const FACT_CAPS = Object.freeze({ diffChars: 8000, tests: 10, messageChars: 600, typecheckChars: 2000 });
 
@@ -15,6 +16,14 @@ export interface AttemptFact {
   unitFiles: string[];
   typecheck?: string;
   unreadable?: string[];
+  /** testsHash of the job's own tests at base (ADR-0036): a fact whose tests changed since is not shown. */
+  testsSha256?: string;
+}
+
+/** The SHA-256, in hex, of JSON.stringify of the files' [path, content] pairs in path order (ADR-0036). */
+export function testsHash(files: readonly { path: string; content: string }[]): string {
+  const pairs = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)).map((f) => [f.path, f.content]);
+  return createHash("sha256").update(JSON.stringify(pairs)).digest("hex");
 }
 /** What reading a check's report artifact gave (src/gate/job-evidence.ts ReadReports). */
 export type ReportRead = { ok: true; files: Record<string, string> } | { ok: false; detail: string };
@@ -75,7 +84,11 @@ function failingTests(json: string): FailingTest[] | undefined {
   return out;
 }
 
-export function attemptFact(o: { base: string; files: readonly { path: string; before?: string; after: string }[]; test?: ReportRead; typecheck?: ReportRead }): AttemptFact {
+export function attemptFact(o: {
+  base: string; files: readonly { path: string; before?: string; after: string }[]; test?: ReportRead; typecheck?: ReportRead;
+  /** The job's own test files at base (ADR-0036). */
+  tests?: readonly { path: string; content: string }[];
+}): AttemptFact {
   const files = [...o.files].sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
   let diff = files.flatMap((f) => fileDiff(f.path, f.before, f.after)).join("\n");
   if (diff.length > FACT_CAPS.diffChars) diff = diff.slice(0, FACT_CAPS.diffChars - CUT.length - 1) + "\n" + CUT;
@@ -104,6 +117,7 @@ export function attemptFact(o: { base: string; files: readonly { path: string; b
   return {
     base: o.base, changed: files.map((f) => f.path), diff, tests, unitFiles,
     ...(typecheck !== undefined ? { typecheck } : {}), ...(unreadable.length > 0 ? { unreadable } : {}),
+    ...(o.tests !== undefined ? { testsSha256: testsHash(o.tests) } : {}),
   };
 }
 
@@ -119,7 +133,8 @@ export function checkFact(v: unknown): AttemptFact {
     && list(f.tests, (t: any) => typeof t === "object" && t !== null && str(t.file, 500) && str(t.title, 2000) && str(t.project, 200) && str(t.message, FACT_CAPS.messageChars), FACT_CAPS.tests)
     && list(f.unitFiles, (p) => str(p, 500), 200)
     && (f.typecheck === undefined || str(f.typecheck, FACT_CAPS.typecheckChars))
-    && (f.unreadable === undefined || list(f.unreadable, (u) => str(u, 1200), 2));
+    && (f.unreadable === undefined || list(f.unreadable, (u) => str(u, 1200), 2))
+    && (f.testsSha256 === undefined || (typeof f.testsSha256 === "string" && /^[0-9a-f]{64}$/.test(f.testsSha256)));
   if (!ok) throw new Error("a refused attempt's fact is not a fact within its caps (ADR-0035)");
   return f;
 }

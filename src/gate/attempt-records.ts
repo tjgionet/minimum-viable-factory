@@ -77,5 +77,21 @@ export async function attemptFactFromGitHub(o: GateAppOptions, d: { repository: 
     const before = await c.read(f.path, d.patch.baseSha);
     files.push({ path: f.path, after: f.content, ...(before !== undefined ? { before: before.text } : {}) });
   }
-  return attemptFact({ base: d.patch.baseSha, files, ...reports });
+  // The job's own tests at the base (ADR-0036): a later brief hides this fact once they change.
+  const tests: { path: string; content: string }[] = [];
+  const list = async (dir: string): Promise<void> => {
+    const r = await c.call(`${c.contentsPath(dir)}?ref=${encodeURIComponent(d.patch.baseSha)}`);
+    if (r.status === 404) return;
+    if (!r.ok) throw new Error(`GitHub refused listing ${dir} (${r.status})`);
+    const entries = (await r.json()) as { path: string; type: string }[];
+    for (const e of Array.isArray(entries) ? entries : []) {
+      if (e.type === "dir") await list(e.path);
+      else if (e.type === "file") {
+        const f = await c.read(e.path, d.patch.baseSha);
+        if (f !== undefined) tests.push({ path: e.path, content: f.text });
+      }
+    }
+  };
+  await list(`tests/${d.patch.job}`);
+  return attemptFact({ base: d.patch.baseSha, files, ...reports, tests });
 }
