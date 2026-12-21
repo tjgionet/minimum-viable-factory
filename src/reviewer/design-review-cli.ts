@@ -31,7 +31,7 @@ const result = await designReviewForOutcome({
     const snap = await readRecords(githubApiCall(globalThis.fetch as any, repository, env["RECORDS_READ_TOKEN"]));
     return (f) => snap.texts.get(f);
   },
-  readScreenshots: (runLink) => readScreenshots({ fetch: globalThis.fetch as any, runLink, ...(token ? { token } : {}) }),
+  readScreenshots: (runLink, jobs) => readScreenshots({ fetch: globalThis.fetch as any, runLink, jobs, ...(token ? { token } : {}) }),
   model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 4000, tool: DESIGN_TOOL }),
   caps: capsFromEnv(env, now()),
   now,

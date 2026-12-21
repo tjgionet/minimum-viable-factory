@@ -46,7 +46,8 @@ export async function designReviewForOutcome(o: {
   factoryRepository: string;
   readFile: (repository: string, path: string) => Promise<string | undefined>;
   readRecords: (repository: string) => Promise<ReadState>;
-  readScreenshots: (runLink: string) => Promise<{ ok: true; screenshots: Screenshot[] } | { ok: false; reason: ScreenshotRefusal; detail: string }>;
+  /** jobs: the IDs of every job reviewed from that run; only their screenshots need unpacking. */
+  readScreenshots: (runLink: string, jobs: readonly string[]) => Promise<{ ok: true; screenshots: Screenshot[] } | { ok: false; reason: ScreenshotRefusal; detail: string }>;
   model: Model;
   caps: RunCaps;
   now: () => Date;
@@ -97,7 +98,7 @@ export async function designReviewForOutcome(o: {
   const work: { job: { id: string; title: string; criteria: string[] }; runLink: string; screenshots: Screenshot[] }[] = [];
   for (const t of targets) {
     if (!archives.has(t.runLink)) {
-      const read = await o.readScreenshots(t.runLink);
+      const read = await o.readScreenshots(t.runLink, targets.filter((x) => x.runLink === t.runLink).map((x) => x.job));
       if (!read.ok) return refused(DESIGN_RUN_REFUSALS.screenshotsRefused, `${t.job}'s screenshots from ${t.runLink}: ${read.reason}: ${read.detail}`);
       archives.set(t.runLink, read.screenshots);
     }
