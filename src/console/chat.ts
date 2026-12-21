@@ -9,7 +9,7 @@ export interface DraftStore { get(id: string): Promise<Draft | undefined>; put(d
 
 type ContentBlock = { text: string } | { toolUse: { toolUseId: string; name: string; input: unknown } } | {
   toolResult: { toolUseId: string; content: { text: string }[]; status: "success" | "error" };
-};
+} | { cachePoint: { type: "default"; ttl: "1h" } };
 export interface Message { role: "user" | "assistant"; content: ContentBlock[] }
 export interface ModelInput {
   modelId: string;
@@ -56,6 +56,15 @@ const SYSTEM =
   "Repository names the product's own GitHub repository, which the owner creates; never the factory's own. " +
   "Ask the owner for it if they have not said. Keep Done when to results, not implementation steps.";
 
+/**
+ * ADR-0034 point 4: the conversation so far is cached for 1 hour, since the owner often answers more than 5 minutes
+ * later. A cache point ends the last user message (written now) and the one before it (written by the previous call).
+ */
+function withCachePoints(messages: Message[]): Message[] {
+  const users = messages.flatMap((m, i) => (m.role === "user" ? [i] : [])).slice(-2);
+  return messages.map((m, i) => (users.includes(i) ? { ...m, content: [...m.content, { cachePoint: { type: "default", ttl: "1h" } }] } : m));
+}
+
 const refuse = (log: Log, reason: string, extra: Record<string, unknown> = {}) =>
   log(JSON.stringify({ fn: "front", outcome: "refused", reason, ...extra }));
 
@@ -87,7 +96,7 @@ export async function chat(o: {
     let said = "";
     const tools = new Map<number, { toolUseId: string; name: string; json: string }>();
     let stopReason = "";
-    for await (const e of o.model({ modelId: o.modelId, system: [{ text: SYSTEM }], messages, toolConfig: { tools: CHAT_TOOLS } })) {
+    for await (const e of o.model({ modelId: o.modelId, system: [{ text: SYSTEM }], messages: withCachePoints(messages), toolConfig: { tools: CHAT_TOOLS } })) {
       const start = e.contentBlockStart?.start?.toolUse;
       if (start) tools.set(e.contentBlockStart.contentBlockIndex, { toolUseId: start.toolUseId, name: start.name, json: "" });
       const delta = e.contentBlockDelta?.delta;

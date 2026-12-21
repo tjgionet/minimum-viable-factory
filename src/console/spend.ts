@@ -13,8 +13,11 @@ export const DAILY_CAPS: Readonly<{ calls: number; tokens: number }> = Object.fr
  */
 export interface Price { input: number; output: number; cacheWrite: number; cacheRead: number }
 
-/** Tokens a call read from and wrote to Bedrock's prompt cache (ADR-0034). */
-export interface CacheTokens { readTokens: number; writeTokens: number }
+/** Tokens a call read from and wrote to Bedrock's prompt cache (ADR-0034); ttl "1h" when its cache points asked for 1 hour. */
+export interface CacheTokens { readTokens: number; writeTokens: number; ttl?: "1h" }
+
+/** A 1-hour cache write is 2 times the input price (Anthropic's pricing page, 2026-12-21; ADR-0034 point 4). */
+const CACHE_WRITE_1H_TIMES_INPUT = 2;
 export const PRICES_PER_MTOK: Readonly<Record<string, Price>> = Object.freeze({
   // A cache write is 1.25 times the input price and a cache read 0.1 times (Anthropic's pricing page, 2026-12-21;
   // ADR-0034). With caching on, Bedrock's inputTokens counts only tokens neither read from nor written to the cache.
@@ -40,7 +43,8 @@ const modelKey = (modelId: string) => modelId.slice(modelId.lastIndexOf("/") + 1
 export function costUsd(modelId: string, inputTokens: number, outputTokens: number, cache?: CacheTokens): number {
   const p = PRICES_PER_MTOK[modelKey(modelId)];
   if (p === undefined) throw new Error(`no price for model ${modelId}`);
-  const cached = cache === undefined ? 0 : cache.writeTokens * p.cacheWrite + cache.readTokens * p.cacheRead;
+  const writePrice = cache?.ttl === "1h" ? p.input * CACHE_WRITE_1H_TIMES_INPUT : p.cacheWrite;
+  const cached = cache === undefined ? 0 : cache.writeTokens * writePrice + cache.readTokens * p.cacheRead;
   return (inputTokens * p.input + cached + outputTokens * p.output) / 1_000_000;
 }
 
@@ -63,6 +67,8 @@ export function meteredModel(o: { model: Model; meter: Meter; draftId: string; n
     let reply = "";
     let inputTokens = 0;
     let outputTokens = 0;
+    let cacheReadTokens = 0;
+    let cacheWriteTokens = 0;
     let stopReason = "";
     let error: string | undefined;
     try {
@@ -75,6 +81,9 @@ export function meteredModel(o: { model: Model; meter: Meter; draftId: string; n
         if (usage) {
           inputTokens = Number(usage.inputTokens ?? 0);
           outputTokens = Number(usage.outputTokens ?? 0);
+          // With caching on, inputTokens excludes the tokens read from or written to the cache (ADR-0034).
+          cacheReadTokens = Number(usage.cacheReadInputTokens ?? 0);
+          cacheWriteTokens = Number(usage.cacheWriteInputTokens ?? 0);
         }
         yield e;
       }
@@ -82,7 +91,7 @@ export function meteredModel(o: { model: Model; meter: Meter; draftId: string; n
       error = e instanceof Error ? e.name : "unknown";
       throw e;
     } finally {
-      await o.meter.record(day, inputTokens + outputTokens);
+      await o.meter.record(day, inputTokens + cacheReadTokens + cacheWriteTokens + outputTokens);
       o.log(JSON.stringify({
         fn: "front",
         event: "model_call",
@@ -92,7 +101,10 @@ export function meteredModel(o: { model: Model; meter: Meter; draftId: string; n
         replySha256: sha256(reply),
         inputTokens,
         outputTokens,
-        costUsd: costUsd(input.modelId, inputTokens, outputTokens),
+        cacheReadTokens,
+        cacheWriteTokens,
+        // The chat's cache points ask for 1 hour (chat.ts), so its writes are priced at the 1-hour price.
+        costUsd: costUsd(input.modelId, inputTokens, outputTokens, { readTokens: cacheReadTokens, writeTokens: cacheWriteTokens, ttl: "1h" }),
         stopReason,
         ...(error === undefined ? {} : { error }),
       }));
