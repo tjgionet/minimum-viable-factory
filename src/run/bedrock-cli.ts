@@ -73,16 +73,24 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
     const toolConfig = tools !== undefined
       ? { tools: tools.map(toolSpec), toolChoice: request.choice === undefined || request.choice === "any" ? { any: {} } : { tool: { name: request.choice } } }
       : o.tool === undefined ? undefined : { tools: [toolSpec(o.tool)], toolChoice: { tool: { name: o.tool.name } } };
-    const input = JSON.stringify({
-      modelId: o.modelId,
-      messages: [{ role: "user", content: [
+    const messages: { role: string; content: unknown[] }[] = [{ role: "user", content: [
         { text: request.prompt },
         // Images follow the text, in order; the CLI's JSON input carries their bytes as base64 (J-109).
         ...(request.images ?? []).map((i) => ({ image: { format: i.format, source: { bytes: Buffer.from(i.bytes).toString("base64") } } })),
       ] }, ...(tools === undefined ? [] : turns.flatMap((t) => [
         { role: "assistant", content: t.calls.map((c) => ({ toolUse: { toolUseId: c.id, name: c.name, input: c.input } })) },
         { role: "user", content: t.results.map((r) => ({ toolResult: { toolUseId: r.id, content: [{ text: r.text }], ...(r.error === true ? { status: "error" } : {}) } })) },
-      ]))],
+      ]))];
+    // ADR-0034: a turn of a conversation (tools offered, none forced) caches the conversation so far, after the last
+    // block of its last user message, and reads what the previous turn cached, after the user message before it.
+    // A single call, or the forced last turn, would only pay for a write nobody reads.
+    if (tools !== undefined && (request.choice === undefined || request.choice === "any")) {
+      const users = messages.flatMap((m, i) => (m.role === "user" ? [i] : []));
+      for (const i of users.slice(-2)) messages[i] = { ...messages[i]!, content: [...messages[i]!.content, { cachePoint: { type: "default" } }] };
+    }
+    const input = JSON.stringify({
+      modelId: o.modelId,
+      messages,
       inferenceConfig: { maxTokens: o.maxTokens },
       ...(toolConfig === undefined ? {} : { toolConfig }),
     });
@@ -127,6 +135,19 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
     const inputTokens = Number(reply?.usage?.inputTokens);
     const outputTokens = Number(reply?.usage?.outputTokens);
     if (!Number.isFinite(inputTokens) || !Number.isFinite(outputTokens)) throw new Error("Bedrock's reply had no usage");
-    return { output: text, ...(calls === undefined ? {} : { calls }), tokens: inputTokens + outputTokens, costUsd: costUsd(o.modelId, inputTokens, outputTokens) };
+    // With caching on, inputTokens excludes the tokens read from or written to the cache; they are counted and priced too.
+    const cacheCount = (field: string): number => {
+      const v = reply.usage[field];
+      if (v === undefined) return 0;
+      if (typeof v !== "number" || v < 0) throw new Error(`Bedrock's reply had a bad usage ${field}`);
+      return v;
+    };
+    const cache = { readTokens: cacheCount("cacheReadInputTokens"), writeTokens: cacheCount("cacheWriteInputTokens") };
+    return {
+      output: text, ...(calls === undefined ? {} : { calls }),
+      tokens: inputTokens + cache.readTokens + cache.writeTokens + outputTokens,
+      costUsd: costUsd(o.modelId, inputTokens, outputTokens, cache),
+      ...(cache.readTokens > 0 ? { cacheReadTokens: cache.readTokens } : {}),
+    };
   };
 }
