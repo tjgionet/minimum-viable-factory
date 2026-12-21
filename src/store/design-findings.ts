@@ -87,8 +87,8 @@ export async function recordDesignReview(store: GraphStore, r: { job: string; ru
   return ids;
 }
 
-/** The design findings waiting for the owner, in the order recorded. */
-export async function openDesignFindings(store: GraphStore): Promise<{ id: string; job: string; jobs: string[]; what: string; why: string; runLink: string }[]> {
+/** The design findings waiting for the owner, in the order recorded, without the stale ones given (J-112). */
+export async function openDesignFindings(store: GraphStore, o: { stale?: ReadonlySet<string> } = {}): Promise<{ id: string; job: string; jobs: string[]; what: string; why: string; runLink: string }[]> {
   const out: { id: string; job: string; jobs: string[]; what: string; why: string; runLink: string }[] = [];
   const all = await store.listNodes({ graph: "exploration", kind: DESIGN_FINDING_RECORD });
   const jobOf = new Map(all.map((n) => [n.id, String(n.payload?.["jobId"])]));
@@ -100,7 +100,7 @@ export async function openDesignFindings(store: GraphStore): Promise<{ id: strin
     return acc;
   };
   for (const n of all) {
-    if (n.status !== "open") continue;
+    if (n.status !== "open" || o.stale?.has(n.id)) continue;
     const p = n.payload ?? {};
     out.push({ id: n.id, job: String(p["jobId"]), jobs: await jobsOf(n.id, []), what: String(p["what"]), why: String(p["why"]), runLink: String(p["runLink"]) });
   }
@@ -159,11 +159,11 @@ async function merge(store: GraphStore, groups: readonly string[][], by: "code" 
   return out;
 }
 
-/** Code's merge: open findings whose `what` is the same once normalized. */
-export async function mergeExactDuplicates(store: GraphStore, at: Date): Promise<{ kept: string; merged: string[] }[]> {
+/** Code's merge: open findings whose `what` is the same once normalized, leaving out those in o.skip. */
+export async function mergeExactDuplicates(store: GraphStore, at: Date, o: { skip?: ReadonlySet<string> } = {}): Promise<{ kept: string; merged: string[] }[]> {
   const byText = new Map<string, string[]>();
   for (const n of await store.listNodes({ graph: "exploration", kind: DESIGN_FINDING_RECORD })) {
-    if (n.status !== "open") continue;
+    if (n.status !== "open" || o.skip?.has(n.id)) continue;
     const key = normalizeFinding(String(n.payload?.["what"] ?? ""));
     byText.set(key, [...(byText.get(key) ?? []), n.id]);
   }
