@@ -1,0 +1,74 @@
+# J-111 (ADR-0032): evidence follows the code. Records the latest CI run on a product's main as evidence for every
+# job's test files, per file, and opens a regression finding for each job it leaves unproven (closing those of jobs it
+# proves again), through src/gate/main-evidence-cli.ts. Runs every 30 minutes, for changes the gate did not make (an
+# owner's tests pull request, a locked-test fix), or when the owner starts it; after a merge, build-job.yml records
+# main itself. Recording a run twice writes nothing. Not started by workflow_run, which anyone can cause on a public
+# repository.
+# One job, in factory-gate; it calls no model and holds no write access to this repository. It writes the product's
+# records with the gate app's token for that one repository; the per-file reports of a failed check are read from the
+# run's artifacts with this workflow's own token (the gate app has no actions permission; the product is public).
+# Nothing secret is in GitHub: AWS credentials come from GitHub OIDC and expire within the hour.
+name: Product main evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: "The product repository, owner/name, for example tjgionet/tictactoe"
+        required: true
+        type: string
+        default: tjgionet/tictactoe
+  schedule:
+    - cron: "23,53 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: product-main-evidence
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: factory-gate
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      PRODUCT: ${{ inputs.product || 'tjgionet/tictactoe' }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Record main's latest run
+        run: |
+          # Exit 2 means main's checks have not finished; the next sweep records them.
+          status=0
+          node src/gate/main-evidence-cli.ts || status=$?
+          if [ "$status" -eq 2 ]; then echo "Main's checks have not finished; the next sweep records them."; exit 0; fi
+          exit "$status"
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"

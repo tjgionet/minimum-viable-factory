@@ -172,6 +172,10 @@ jobs:
       GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
       # The agent's model, from its job's output: the gate computes the agent's version (ADR-0029, J-107) and calls no model.
       AGENT_MODEL: ${{ needs.implementation.outputs.model }}
+      # For recording main after the merge (ADR-0032, J-111). This job has no actions permission: if main failed and its
+      # reports cannot be read, every file of that check fails (never a false pass); the sweep can read them.
+      PRODUCT: ${{ inputs.product }}
+      GITHUB_TOKEN: ${{ github.token }}
       PATCH: ${{ needs.implementation.outputs.patch }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -192,6 +196,17 @@ jobs:
           printf '%s' "$token" > "$token_file"
       - name: Open the code as a pull request in the product repository, and merge it once its checks pass
         run: node src/gate/job-apply-cli.ts
+      - name: Record every job's evidence from main's run after the merge (ADR-0032, J-111)
+        run: |
+          # Exit 2 means main's checks have not finished: try each minute for 12 minutes, then leave it to the sweep
+          # (product-main-evidence.yml).
+          for i in $(seq 1 12); do
+            status=0
+            node src/gate/main-evidence-cli.ts || status=$?
+            if [ "$status" -ne 2 ]; then exit "$status"; fi
+            sleep 60
+          done
+          echo "Main's checks have not finished; the next sweep records them."
       - name: Remove the token
         if: always()
         run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
