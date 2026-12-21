@@ -41,6 +41,16 @@ export function inJobFolder(name: string, job: string): boolean {
  * pngs counts every PNG the index lists, kept or not.
  */
 export function unzipPngs(archive: Uint8Array, keep?: (name: string) => boolean): Screenshot[] & { pngs?: number } {
+  return unzipWanted(archive, (n) => n.toLowerCase().endsWith(".png") && !n.endsWith("/"), keep);
+}
+
+/** The named files of a ZIP archive, by their path in it, under the same caps and checks as unzipPngs. */
+export function unzipFiles(archive: Uint8Array, names: readonly string[]): Screenshot[] {
+  const wanted = new Set(names);
+  return [...unzipWanted(archive, (n) => wanted.has(n), (n) => wanted.has(n))];
+}
+
+function unzipWanted(archive: Uint8Array, wanted: (name: string) => boolean, keep?: (name: string) => boolean): Screenshot[] & { pngs?: number } {
   const b = Buffer.from(archive.buffer, archive.byteOffset, archive.byteLength);
   let end = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 0xffff); i--) {
@@ -67,7 +77,7 @@ export function unzipPngs(archive: Uint8Array, keep?: (name: string) => boolean)
     const local = b.readUInt32LE(p + 42);
     const name = b.subarray(p + 46, p + 46 + nameLen).toString("utf8");
     p += 46 + nameLen + extra + comment;
-    const png = name.toLowerCase().endsWith(".png") && !name.endsWith("/");
+    const png = wanted(name);
     if (png) pngs++;
     if (keep !== undefined) {
       if (!png || !keep(name)) continue;
@@ -80,7 +90,7 @@ export function unzipPngs(archive: Uint8Array, keep?: (name: string) => boolean)
   const out: Screenshot[] & { pngs?: number } = [];
   out.pngs = pngs;
   for (const e of entries) {
-    if (!e.name.toLowerCase().endsWith(".png") || e.name.endsWith("/")) continue;
+    if (!wanted(e.name)) continue;
     if (e.local + 30 > b.length || b.readUInt32LE(e.local) !== 0x04034b50) throw new ArchiveError(`a bad local header for ${e.name}`);
     const start = e.local + 30 + b.readUInt16LE(e.local + 26) + b.readUInt16LE(e.local + 28);
     if (start + e.packed > b.length) throw new ArchiveError(`${e.name} runs past the archive`);
@@ -117,11 +127,8 @@ export function jobScreenshots(screenshots: readonly Screenshot[], job: string):
   return out;
 }
 
-/**
- * The screenshots of the run a job's evidence names. With jobs, only the PNGs in those jobs' folders are unpacked, and
- * an archive with PNGs but none of theirs gives an empty list.
- */
-export async function readScreenshots(o: { fetch: Fetch; runLink: string; token?: string; jobs?: readonly string[] }): Promise<{ ok: true; screenshots: Screenshot[] } | Refused> {
+/** Downloads one artifact of the run a link names, by name; a missing, expired or refused one is a refusal. */
+async function downloadArtifact(o: { fetch: Fetch; runLink: string; token?: string; artifact: string }): Promise<{ ok: true; archive: Uint8Array; run: string } | Refused> {
   const m = RUN_LINK.exec(o.runLink);
   if (!m) return refuse(SCREENSHOT_REFUSALS.badRunLink, `${JSON.stringify(o.runLink)} is not a GitHub Actions run`);
   const [, owner, name, run] = m;
@@ -135,22 +142,51 @@ export async function readScreenshots(o: { fetch: Fetch; runLink: string; token?
   if (list.status === 401 || list.status === 403) return refuse(SCREENSHOT_REFUSALS.noAccess, `GitHub refused listing run ${run}'s artifacts (${list.status})`);
   if (!list.ok) return refuse(SCREENSHOT_REFUSALS.noArtifact, `GitHub refused listing run ${run}'s artifacts (${list.status})`);
   const artifacts = ((await list.json()) as { artifacts?: { name?: unknown; expired?: unknown; archive_download_url?: unknown }[] }).artifacts ?? [];
-  const a = artifacts.find((x) => x.name === ARTIFACT_NAME);
+  const a = artifacts.find((x) => x.name === o.artifact);
   const zipUrl = typeof a?.archive_download_url === "string" ? a.archive_download_url : "";
-  if (!a || !zipUrl.startsWith(`${API}repos/${owner}/${name}/actions/artifacts/`)) return refuse(SCREENSHOT_REFUSALS.noArtifact, `run ${run} has no ${ARTIFACT_NAME} artifact`);
-  if (a.expired === true) return refuse(SCREENSHOT_REFUSALS.artifactExpired, `run ${run}'s ${ARTIFACT_NAME} artifact has expired`);
+  if (!a || !zipUrl.startsWith(`${API}repos/${owner}/${name}/actions/artifacts/`)) return refuse(SCREENSHOT_REFUSALS.noArtifact, `run ${run} has no ${o.artifact} artifact`);
+  if (a.expired === true) return refuse(SCREENSHOT_REFUSALS.artifactExpired, `run ${run}'s ${o.artifact} artifact has expired`);
   const res = await o.fetch(zipUrl, { headers: headers(zipUrl) });
-  if (res.status === 401 || res.status === 403) return refuse(SCREENSHOT_REFUSALS.noAccess, `GitHub refused the download of run ${run}'s screenshots (${res.status}); the token cannot read ${owner}/${name}'s artifacts`);
-  if (res.status === 404 || res.status === 410) return refuse(SCREENSHOT_REFUSALS.artifactExpired, `run ${run}'s screenshots are gone (${res.status})`);
-  if (!res.ok) return refuse(SCREENSHOT_REFUSALS.noArtifact, `the download of run ${run}'s screenshots failed (${res.status})`);
+  if (res.status === 401 || res.status === 403) return refuse(SCREENSHOT_REFUSALS.noAccess, `GitHub refused the download of run ${run}'s ${o.artifact} (${res.status}); the token cannot read ${owner}/${name}'s artifacts`);
+  if (res.status === 404 || res.status === 410) return refuse(SCREENSHOT_REFUSALS.artifactExpired, `run ${run}'s ${o.artifact} is gone (${res.status})`);
+  if (!res.ok) return refuse(SCREENSHOT_REFUSALS.noArtifact, `the download of run ${run}'s ${o.artifact} failed (${res.status})`);
+  return { ok: true, archive: new Uint8Array(await res.arrayBuffer()), run: run! };
+}
+
+/**
+ * The screenshots of the run a job's evidence names. With jobs, only the PNGs in those jobs' folders are unpacked, and
+ * an archive with PNGs but none of theirs gives an empty list.
+ */
+export async function readScreenshots(o: { fetch: Fetch; runLink: string; token?: string; jobs?: readonly string[] }): Promise<{ ok: true; screenshots: Screenshot[] } | Refused> {
+  const d = await downloadArtifact({ ...o, artifact: ARTIFACT_NAME });
+  if (!d.ok) return d;
+  const run = d.run;
   let screenshots: Screenshot[] & { pngs?: number };
   const jobs = o.jobs;
   try {
-    screenshots = unzipPngs(new Uint8Array(await res.arrayBuffer()), jobs === undefined ? undefined : (n) => jobs.some((j) => inJobFolder(n, j)));
+    screenshots = unzipPngs(d.archive, jobs === undefined ? undefined : (n) => jobs.some((j) => inJobFolder(n, j)));
   } catch (e) {
     if (e instanceof ArchiveError) return refuse(SCREENSHOT_REFUSALS.badArchive, e.message);
     throw e;
   }
   if ((screenshots.pngs ?? screenshots.length) === 0) return refuse(SCREENSHOT_REFUSALS.noArtifact, `run ${run}'s ${ARTIFACT_NAME} artifact has no PNG`);
   return { ok: true, screenshots: [...screenshots] };
+}
+
+/**
+ * J-111 (ADR-0032): the named text files of one artifact of a run, for the gate's per-file reports. The gate app has
+ * no actions permission, so the workflow's own token reads them, for a public product.
+ */
+export async function readRunArtifact(o: { fetch: Fetch; runLink: string; token?: string; artifact: string; names: readonly string[] }):
+  Promise<{ ok: true; files: Record<string, string> } | Refused> {
+  const d = await downloadArtifact(o);
+  if (!d.ok) return d;
+  try {
+    const files: Record<string, string> = {};
+    for (const f of unzipFiles(d.archive, o.names)) files[f.name] = Buffer.from(f.bytes).toString("utf8");
+    return { ok: true, files };
+  } catch (e) {
+    if (e instanceof ArchiveError) return refuse(SCREENSHOT_REFUSALS.badArchive, e.message);
+    throw e;
+  }
 }
