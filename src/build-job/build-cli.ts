@@ -42,7 +42,7 @@ try {
   snapshot.dispose();
 }
 
-const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
+const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, ${result.usage.cacheReadTokens ?? 0} read from cache, $${result.usage.costUsd.toFixed(4)}`;
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };
 // What the builder read, and what it was refused, is shown on every run that called the model (ADR-0031 points 5, 7).
 const reads = "reads" in result ? result.reads ?? [] : [];

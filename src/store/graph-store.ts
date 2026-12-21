@@ -87,6 +87,8 @@ export interface RunUsage {
   calls: number;
   tokens: number;
   costUsd: number;
+  /** Tokens read from the prompt cache, present once a call read from it (ADR-0034); counted in tokens too. */
+  cacheReadTokens?: number;
 }
 
 /** How a run ended, and why (kit budgets table and run endings, E7). */

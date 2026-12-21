@@ -39,6 +39,8 @@ export interface ModelResponse {
   tokens: number;
   /** What the call cost, as the provider's usage prices it. */
   costUsd: number;
+  /** Tokens read from the provider's prompt cache, when any were (ADR-0034). They are counted in tokens too. */
+  cacheReadTokens?: number;
 }
 
 export type Model = (request: ModelRequest) => Promise<ModelResponse>;

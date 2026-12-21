@@ -11,8 +11,14 @@ export const DAILY_CAPS: Readonly<{ calls: number; tokens: number }> = Object.fr
  * 2026-12-19). The `us.` profile is a multi-region endpoint, which costs 10 percent more on Bedrock.
  * Amazon Bedrock's own price list is the bill: https://aws.amazon.com/bedrock/pricing/
  */
-export const PRICES_PER_MTOK: Readonly<Record<string, { input: number; output: number }>> = Object.freeze({
-  "us.anthropic.claude-sonnet-4-6": { input: 3.3, output: 16.5 },
+export interface Price { input: number; output: number; cacheWrite: number; cacheRead: number }
+
+/** Tokens a call read from and wrote to Bedrock's prompt cache (ADR-0034). */
+export interface CacheTokens { readTokens: number; writeTokens: number }
+export const PRICES_PER_MTOK: Readonly<Record<string, Price>> = Object.freeze({
+  // A cache write is 1.25 times the input price and a cache read 0.1 times (Anthropic's pricing page, 2026-12-21;
+  // ADR-0034). With caching on, Bedrock's inputTokens counts only tokens neither read from nor written to the cache.
+  "us.anthropic.claude-sonnet-4-6": { input: 3.3, output: 16.5, cacheWrite: 4.125, cacheRead: 0.33 },
 });
 
 /** The name of the error a call over the day's cap throws. */
@@ -31,10 +37,11 @@ type Log = (line: string) => void;
 
 const modelKey = (modelId: string) => modelId.slice(modelId.lastIndexOf("/") + 1);
 
-export function costUsd(modelId: string, inputTokens: number, outputTokens: number): number {
+export function costUsd(modelId: string, inputTokens: number, outputTokens: number, cache?: CacheTokens): number {
   const p = PRICES_PER_MTOK[modelKey(modelId)];
   if (p === undefined) throw new Error(`no price for model ${modelId}`);
-  return (inputTokens * p.input + outputTokens * p.output) / 1_000_000;
+  const cached = cache === undefined ? 0 : cache.writeTokens * p.cacheWrite + cache.readTokens * p.cacheRead;
+  return (inputTokens * p.input + cached + outputTokens * p.output) / 1_000_000;
 }
 
 export const dayOf = (now: Date) => now.toISOString().slice(0, 10);
