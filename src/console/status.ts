@@ -10,6 +10,7 @@ import { isStateFile, replayState, type StateFile } from "../store/records.ts";
 import { githubStateReader } from "../store/github-raw.ts";
 import { provenJobIds } from "../proof/proven.ts";
 import { frontierJobs } from "../coordinator/frontier.ts";
+import { builtOnUnproven } from "../proof/stale.ts";
 
 /** Every check type the proof query knows (graph-store.ts), for checking configuration. */
 export const CHECK_TYPES: readonly CheckType[] = [
@@ -48,6 +49,8 @@ export interface JobStatus {
   title: string;
   proven: boolean;
   frontier: boolean;
+  /** The once-proven, now unproven jobs it transitively requires (J-112); empty when none. */
+  builtOnUnproven: string[];
   evidence: EvidenceStatus[];
 }
 
@@ -94,12 +97,16 @@ export async function statusFromRecords(
   const [store, actions] = await Promise.all([replayState((file) => source.stateFile(file)), source.actionsRuns()]);
   const proven = new Set(await provenJobIds(store, o.requiredChecks, o.now));
   const frontier = await frontierJobs(store, o.requiredChecks, o.now);
+  const resting = await builtOnUnproven(store, o.requiredChecks, o.now);
 
   const jobs: JobStatus[] = [];
   for (const job of (await store.listNodes({ graph: "prd", kind: "job" })).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
     const evidence: EvidenceStatus[] = [];
     for (const e of await store.listEdges({ kind: "proves", dst: job.id })) evidence.push(...latestRuns(e.src, await store.listEvidence(e.src)));
-    jobs.push({ id: job.id, title: job.title ?? "", proven: proven.has(job.id), frontier: frontier.includes(job.id), evidence });
+    jobs.push({
+      id: job.id, title: job.title ?? "", proven: proven.has(job.id), frontier: frontier.includes(job.id),
+      builtOnUnproven: resting.get(job.id) ?? [], evidence,
+    });
   }
 
   const escalations = (await store.listEscalations())
@@ -136,8 +143,11 @@ export function renderStatus(s: FactoryStatus): string {
     const evidence = j.evidence.length === 0 ? "no runs" : j.evidence.map((e) =>
       `${escape(e.test)} ${escape(e.checkType)} ${e.passed ? "passed" : "failed"} ${escape(e.runAt)}` +
       `${e.commit !== undefined ? ` at ${escape(e.commit)}` : ""}${e.runLink !== undefined ? ` (${link(e.runLink, e.runLink)})` : ""}`).join("<br>");
-    return `<tr data-job="${escape(j.id)}" data-state="${j.proven ? "proven" : "unproven"}"><td>${escape(j.id)}</td><td>${escape(j.title)}</td>` +
-      `<td>${j.proven ? "proven" : "not proven"}${j.frontier ? ", on the frontier" : ""}</td><td>${evidence}</td></tr>`;
+    const resting = j.builtOnUnproven.length > 0 ? j.builtOnUnproven.join(",") : undefined;
+    return `<tr data-job="${escape(j.id)}" data-state="${j.proven ? "proven" : "unproven"}"${resting !== undefined ? ` data-built-on="${escape(resting)}"` : ""}>` +
+      `<td>${escape(j.id)}</td><td>${escape(j.title)}</td>` +
+      `<td>${j.proven ? "proven" : "not proven"}${j.frontier ? ", on the frontier" : ""}` +
+      `${resting !== undefined ? `, built on unproven work: ${escape(j.builtOnUnproven.join(", "))}` : ""}</td><td>${evidence}</td></tr>`;
   }).join("");
   const frontier = s.frontier.map((id) => `<li data-frontier="${escape(id)}">${escape(id)}</li>`).join("");
   const escalations = s.escalations.map((e) =>

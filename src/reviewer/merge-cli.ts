@@ -1,6 +1,6 @@
 // node src/reviewer/merge-cli.ts outcomes/<name>.md
 // J-110 (ADR-0030): the reporter's job, in factory-agents. Reads the product's graph, PRD and records, merges exact
-// duplicates in its own copy, and asks the reporter, in one metered call through its strict tool, which of the
+// duplicates in its own copy, leaves stale findings out (J-112), and asks the reporter, in one metered call through its strict tool, which of the
 // remaining open design findings say the same thing. Hands the groups to the gate's job as the step output "merge";
 // writes nothing anywhere.
 import { appendFileSync, readFileSync } from "node:fs";
@@ -8,6 +8,7 @@ import { capsFromEnv } from "../run/run.ts";
 import { bedrockCliModel } from "../run/bedrock-cli.ts";
 import { githubFileReader } from "./review-run.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
+import { githubChangedSince } from "../store/github-compare.ts";
 import { MERGE_RUN_REFUSALS, proposeMergesForOutcome } from "./merge-run.ts";
 import { REPORTER_TOOL } from "./reporter.ts";
 import { encodeMergePatch } from "./merge-patch.ts";
@@ -32,6 +33,8 @@ const result = await proposeMergesForOutcome({
   model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 4000, tool: REPORTER_TOOL }),
   caps: capsFromEnv(env, now()),
   now,
+  // Stale findings are left out (J-112): what changed on the product's default branch since each finding's run.
+  changedSince: (repository) => githubChangedSince(githubApiCall(globalThis.fetch as any, repository, env["RECORDS_READ_TOKEN"]), "HEAD"),
 });
 const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };

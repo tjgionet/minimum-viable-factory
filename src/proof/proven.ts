@@ -1,6 +1,6 @@
 // The proof query (kit SPEC section 7; a port of proven_job_ids in the kit's schema.sql). Code decides what is
 // proven; a job's status field is a cache of this answer and is never read here (PRD-002, J-201).
-import type { CheckType, GraphStore, RequirementWaiver } from "../store/graph-store.ts";
+import type { CheckType, Evidence, GraphStore, RequirementWaiver } from "../store/graph-store.ts";
 
 /**
  * The ids of the jobs proven under the given required check types, at the given time (which decides whether a
@@ -9,9 +9,11 @@ import type { CheckType, GraphStore, RequirementWaiver } from "../store/graph-st
  * - no open finding challenges it;
  * - every enterprise requirement it inherits that is not superseded, unless waived, has an enforcing test that
  *   proves the job, whose latest run passes, and no such test whose latest run fails.
- * Two runs of one check at the same time count as a failure if either failed.
+ * Two runs of one check at the same time count as a failure if either failed. Evidence that o.stale calls stale is
+ * left out (J-112: stale `human` evidence does not count toward proof; src/proof/stale.ts staleEvidence).
  */
-export async function provenJobIds(store: GraphStore, requiredChecks: readonly CheckType[], now: Date): Promise<string[]> {
+export async function provenJobIds(store: GraphStore, requiredChecks: readonly CheckType[], now: Date,
+  o: { stale?: (testNode: string, evidence: Evidence) => boolean } = {}): Promise<string[]> {
   if (requiredChecks.length === 0) throw new Error("no required check types: every job would be proven with no evidence");
 
   const latest = new Map<string, Map<CheckType, boolean>>();
@@ -20,6 +22,7 @@ export async function provenJobIds(store: GraphStore, requiredChecks: readonly C
     if (byType) return byType;
     const newest = new Map<CheckType, { at: number; passed: boolean }>();
     for (const ev of await store.listEvidence(testNode)) {
+      if (o.stale?.(testNode, ev)) continue;
       const at = ev.runAt.getTime();
       const seen = newest.get(ev.checkType);
       if (!seen || at > seen.at) newest.set(ev.checkType, { at, passed: ev.passed });

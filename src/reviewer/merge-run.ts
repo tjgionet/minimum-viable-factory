@@ -11,6 +11,7 @@ import { parseOutcome } from "../outcomes/parse.ts";
 import { parseProductJobs, prdFiles, productStore } from "../build-job/product-jobs.ts";
 import { prdPathFor } from "./review-run.ts";
 import { mergeExactDuplicates, openDesignFindings } from "../store/design-findings.ts";
+import { staleDesignFindings, type ChangedSince } from "../proof/stale.ts";
 import { proposeMerges, REPORTER_REFUSALS } from "./reporter.ts";
 import type { MergePatch } from "./merge-patch.ts";
 
@@ -36,6 +37,8 @@ export async function proposeMergesForOutcome(o: {
   model: Model;
   caps: RunCaps;
   now: () => Date;
+  /** The files changed on a product's main since a commit (J-112). Without it, no finding is taken as stale. */
+  changedSince?: (repository: string) => ChangedSince;
 }): Promise<{ ok: true; patch: MergePatch; exact: number; shown: number; usage: RunUsage } | { ok: false; reason: Refusal; detail: string; usage: RunUsage }> {
   const meter = meteredCall(o.model, o.caps, o.now);
   const refused = (reason: Refusal, detail: string) => ({ ok: false as const, reason, detail, usage: { ...meter.usage } });
@@ -58,9 +61,11 @@ export async function proposeMergesForOutcome(o: {
     const prds = new Map<string, string | undefined>();
     for (const path of prdFiles(graph)) prds.set(path, await o.readFile(repository, path));
     const store = await productStore(parseProductJobs(graph, (p) => prds.get(p)), await o.readRecords(repository));
-    // Code's merge first, on this run's own copy: the reporter sees only what code could not merge.
+    // Code's merge first, on this run's own copy, as the gate will make it: the reporter sees only what code could
+    // not merge, and no stale finding (J-112). Stale is told after the merge, so a newer finding confirms an older one.
     exact = (await mergeExactDuplicates(store, o.now())).reduce((n, m) => n + m.merged.length, 0);
-    findings = await openDesignFindings(store);
+    const stale = o.changedSince !== undefined ? await staleDesignFindings(store, o.changedSince(repository)) : new Set<string>();
+    findings = await openDesignFindings(store, { stale });
   } catch (e) {
     return refused(MERGE_RUN_REFUSALS.badProductGraph, (e as Error).message);
   }
