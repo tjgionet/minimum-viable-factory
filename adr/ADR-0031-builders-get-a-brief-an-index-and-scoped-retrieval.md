@@ -1,6 +1,6 @@
 # ADR-0031: The test writer and the implementer get a capped brief, an index, and scoped retrieval
 
-Status: Proposed, 2026-12-21. Only the owner accepts an ADR.
+Status: Accepted by the owner, 2026-12-21.
 
 Kit lineage: [SPEC section 5, "Context: brief, index, and retrieval (E11)"; section 12, the E11 sign of a gap](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-001 deferrals](../prd/PRD-001-outcome-to-proven-software.md), [ADR-0007](ADR-0007-untrusted-input-and-tool-allowlist.md), [ADR-0029](ADR-0029-agent-changes-are-versioned-and-lessons-must-be-general.md).
 
