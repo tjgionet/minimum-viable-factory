@@ -1,7 +1,6 @@
 // J-117 (PRD-001, ADR-0035 points 2 to 4): the implementer's brief shows its job's latest refused attempt.
-// Contract: src/build-job/build-job.ts proposeStage. For the implementation stage, the latest refused attempt at the
-//   job since the owner's last send-back (src/store/attempts.ts refusedAttempts, from the snapshot's records), when it
-//   has a fact, is an item of the prompt right after the job's brief, marked like every other item, labelled
+// Contract: src/build-job/build-job.ts proposeStage. For the implementation stage, the job's latest refused attempt
+//   with a fact (from the snapshot's records; ADR-0036 decides what a send-back does, tests/J-118), is an item of the prompt right after the job's brief, marked like every other item, labelled
 //   "Your previous attempt at this job was refused". It shows each failing test (file, project, title, message), each
 //   failing unit test file, the type check's output, each unreadable report, and the diff. Earlier attempts' facts are
 //   not shown. The tests stage never shows one.
@@ -12,9 +11,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { proposeStage, IMPLEMENTER_INSTRUCTIONS, TEST_WRITER_INSTRUCTIONS } from "../../src/build-job/build-job.ts";
 import { attemptRecords } from "../../src/gate/attempt-records.ts";
-import { challengeRecords } from "../../src/gate/challenge-records.ts";
 import { attemptFact } from "../../src/gate/attempt-fact.ts";
-import { appOptions, FACTORY, github, PRODUCT, reader } from "../J-106/records-fake.ts";
+import { appOptions, github, PRODUCT, reader } from "../J-106/records-fake.ts";
 import { CODE_FILES, MARKER, scripted, snapshot, stage, TEST_FILES, write } from "../J-113/fixture.ts";
 
 const RULE = "When a previous attempt is shown, find the cause of each failure in it before writing; do not propose the same change again.";
@@ -61,15 +59,7 @@ test("the implementer's brief shows the latest refused attempt's failures and di
   assert.ok(open !== -1 && open < after.indexOf("MESSAGE-2"), "the fact is inside the marked data");
 });
 
-test("after the owner sends the job back, the brief shows no previous attempt", async () => {
-  // A send-back is the owner's answer to an escalated job (J-115): three refusals first.
-  const g = await recordsWith(1, 1, 1);
-  const owner = FACTORY.split("/")[0]!;
-  assert.ok((await challengeRecords(appOptions(g)).sendBack({ repository: PRODUCT, job: "J-1", by: owner, reason: "try again" })).ok);
-  const prompt = await firstPrompt("implementation", reader(g.recordsFiles()));
-  assert.ok(!prompt.includes(HEADING));
-  assert.ok(!prompt.includes("MESSAGE-1"));
-});
+// ADR-0036 replaced the test that a send-back hides the fact: tests/J-118 tests what a send-back does now.
 
 test("a refused attempt with no fact, or no records, adds nothing", async () => {
   const g = github();
