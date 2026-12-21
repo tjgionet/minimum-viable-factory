@@ -16,7 +16,7 @@ const refused = (reason: string, detail: string): Refused => ({ ok: false, reaso
 export function agentWorkRecords(o: GateAppOptions) {
   const records = productRecords(o);
 
-  async function record(r: { repository: string; role: AgentRole; modelId: string; jobs: readonly string[]; what: string }):
+  async function record(r: { repository: string; role: AgentRole; modelId: string; jobs: readonly string[]; what: string; reads?: readonly string[] }):
     Promise<{ ok: true; agentVersion: string; commit?: string } | Refused> {
     if (!isAgentRole(r.role)) return refused(AGENT_WORK_REFUSALS.badRequest, `${JSON.stringify(r.role)} is not one of the factory's agents`);
     if (typeof r.modelId !== "string" || r.modelId.trim() === "") return refused(AGENT_WORK_REFUSALS.badRequest, "the model ID is missing");
@@ -27,7 +27,7 @@ export function agentWorkRecords(o: GateAppOptions) {
       if (unknown) return refused(AGENT_WORK_REFUSALS.badRequest, `${unknown} is not a job in ${r.repository}'s graph`);
       const appended = await records.append(ctx, `${r.role} ${version.slice(0, 12)}: ${r.what}`, async (store) => {
         try {
-          await recordAgentWork(store, { role: r.role, agentVersion: version, jobs: r.jobs, what: r.what, at: o.now() });
+          await recordAgentWork(store, { role: r.role, agentVersion: version, jobs: r.jobs, what: r.what, at: o.now(), ...(r.reads === undefined ? {} : { reads: r.reads }) });
           return { ok: true as const };
         } catch (e) {
           return refused(AGENT_WORK_REFUSALS.badRequest, (e as Error).message);

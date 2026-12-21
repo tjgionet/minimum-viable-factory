@@ -9,15 +9,32 @@ import { provenJobIds } from "../proof/proven.ts";
 
 export type { RunCaps } from "../store/graph-store.ts";
 
+/** A tool a model may call: its input is checked against the schema (strictly, when strict). */
+export interface ModelTool { name: string; description: string; schema: Record<string, unknown>; strict?: boolean }
+
+/** One tool call of a model's reply (J-113, ADR-0031). */
+export interface ToolCall { id: string; name: string; input: Record<string, unknown> }
+
+/** One turn of a tool-use conversation: the model's calls, and the answer to each, by the call's id, in order. */
+export interface ToolTurn { calls: readonly ToolCall[]; results: readonly { id: string; text: string; error?: true }[] }
+
 export interface ModelRequest {
   intentId: string;
   prompt: string;
   /** Images shown after the prompt's text, in order (J-109, the design reviewer's screenshots). */
   images?: readonly { format: "png"; bytes: Uint8Array }[];
+  /** The tools offered for this call (J-113). Without them, a model's own forced tool, if any, is used. */
+  tools?: readonly ModelTool[];
+  /** "any": the model must call one of the tools; a tool's name: it must call that one. */
+  choice?: string;
+  /** The turns so far, after the prompt. */
+  turns?: readonly ToolTurn[];
 }
 
 export interface ModelResponse {
   output: string;
+  /** The reply's tool calls, in order, when the request offered tools. */
+  calls?: ToolCall[];
   /** Tokens the call used, as the provider reported them. */
   tokens: number;
   /** What the call cost, as the provider's usage prices it. */
