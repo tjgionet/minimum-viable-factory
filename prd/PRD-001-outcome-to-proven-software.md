@@ -79,6 +79,11 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - The implementer's brief includes the latest fact for its job since the owner's last send-back, as marked data after the criteria, within `BRIEF_CHARS`; the test writer's brief does not. The implementer's instructions gain the general rule to find each failure's cause and not repeat the change (ADR-0029).
 - Test: a refusal whose report has a failing Playwright test records its title and message; the next implementation brief for that job shows them and the previous diff, and the one after an owner's send-back does not; a test-writer brief never does.
 
+### J-118 A send-back keeps the job's last fact, unless the job's tests changed (ADR-0036)
+- The gate records with each refused attempt's fact a SHA-256 of the job's own test files (`tests/<job>/`, paths and contents, in path order) at the attempt's base.
+- The implementer's brief shows the job's latest refused attempt that has a fact, whether or not the owner sent the job back since, unless the hash differs from the same hash over the snapshot. A fact with no hash is shown as if the tests had not changed. J-115's count still resets on a send-back.
+- Test: after three refusals and a send-back, the next implementer brief shows the latest fact; after a send-back with a changed test file under `tests/<job>/`, it does not.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
