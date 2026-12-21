@@ -24,6 +24,10 @@ function aws(reply: unknown) {
 const reply = (content: unknown[], stopReason = "tool_use") => ({ output: { message: { role: "assistant", content } }, stopReason, usage });
 const model = (a: ReturnType<typeof aws>) => bedrockCliModel({ modelId: MODEL, region: "us-east-1", maxTokens: 32000, tool: FILES_TOOL, exec: a.exec });
 const TOOLS = [FILES_TOOL, READ_FILES_TOOL];
+// ADR-0034 (J-116) adds Bedrock cache points to a conversation's user messages; where they go is J-116's to test.
+// This test checks the turns' shape, so it compares the messages without them.
+const withoutCachePoints = (messages: any[]) =>
+  messages.map((m) => ({ ...m, content: m.content.filter((b: any) => b.cachePoint === undefined) }));
 
 test("a request with tools offers exactly those tools and the choice asked for", async () => {
   for (const [choice, expected] of [["any", { any: {} }], ["write_files", { tool: { name: "write_files" } }]] as const) {
@@ -48,7 +52,7 @@ test("earlier turns are sent as the assistant's tool calls and the user's answer
         results: [{ id: "t2", text: "refused x", error: true }, { id: "t2b", text: "no such tool", error: true }] },
     ],
   });
-  assert.deepEqual(a.requests[0].messages, [
+  assert.deepEqual(withoutCachePoints(a.requests[0].messages), [
     { role: "user", content: [{ text: "the brief" }] },
     { role: "assistant", content: [{ toolUse: { toolUseId: "t1", name: "read_files", input: { paths: ["src/a.ts"] } } }] },
     { role: "user", content: [{ toolResult: { toolUseId: "t1", content: [{ text: "src/a.ts\n\nA" }] } }] },
