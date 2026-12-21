@@ -72,3 +72,23 @@ export async function escalatedJobs(store: GraphStore): Promise<{ job: string; r
   }
   return out.sort((a, b) => a.job.localeCompare(b.job, "en", { numeric: true }));
 }
+
+/**
+ * The job's latest refused attempt that has a fact, whether or not the owner sent the job back since (ADR-0036): the
+ * brief decides from the fact's tests hash whether it still applies.
+ */
+export async function latestFact(store: GraphStore, job: string): Promise<AttemptFact | undefined> {
+  let latest: { at: string; fact: AttemptFact } | undefined;
+  for (const n of await store.listNodes({ graph: "exploration", kind: REFUSED_ATTEMPT })) {
+    const p = n.payload ?? {};
+    if (p["jobId"] !== job || !str(p["at"])) continue;
+    let fact: AttemptFact;
+    try {
+      fact = checkFact(p["fact"]);
+    } catch {
+      continue;
+    }
+    if (latest === undefined || p["at"] >= latest.at) latest = { at: p["at"], fact };
+  }
+  return latest?.fact;
+}

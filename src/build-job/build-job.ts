@@ -16,8 +16,8 @@ import type { RunUsage } from "../store/graph-store.ts";
 import type { ReadState } from "../store/records.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
 import { nextProductJob, parseProductJobs, productStore, type ProductJob } from "./product-jobs.ts";
-import { refusedAttempts } from "../store/attempts.ts";
-import { factText, type AttemptFact } from "../gate/attempt-fact.ts";
+import { latestFact } from "../store/attempts.ts";
+import { factText, testsHash, type AttemptFact } from "../gate/attempt-fact.ts";
 import { checkJobPatch, JOB_PATCH_REFUSALS, plainPath, type JobPatch, type JobPatchRefusal, type Stage } from "./job-patch.ts";
 
 /** The product's main branch at one commit, as the agent job reads it. */
@@ -366,10 +366,13 @@ export async function proposeStage(o: {
   const brief = { job: job.id, title: next.brief.title, criteria: next.brief.criteria, anchors: next.brief.anchors, requires: job.requires };
   const marker = o.marker ?? newMarker();
   const scope = readScope(job, jobs, o.snapshot.paths);
-  // J-117 (ADR-0035 point 2): the implementer sees its job's latest refused attempt since the owner's last send-back.
+  // J-117 and J-118 (ADR-0035, ADR-0036): the implementer sees its job's latest refused attempt that has a fact, even
+  // after a send-back, unless the job's own tests changed since it (a fact with no tests hash predates the hash).
   let previous: AttemptFact | undefined;
   if (o.stage === "implementation") {
-    previous = (await refusedAttempts(await productStore(jobs, o.snapshot.records), job.id)).at(-1)?.fact;
+    const fact = await latestFact(await productStore(jobs, o.snapshot.records), job.id);
+    const own = o.snapshot.paths.filter((p) => p.startsWith(`tests/${job.id}/`)).map((p) => ({ path: p, content: o.snapshot.read(p) ?? "" }));
+    if (fact !== undefined && (fact.testsSha256 === undefined || fact.testsSha256 === testsHash(own))) previous = fact;
   }
   const prompt = briefPrompt({ stage: o.stage, job, repository: o.repository, snapshot: o.snapshot, scope, brief, marker, ...(previous !== undefined ? { previous } : {}) });
 
