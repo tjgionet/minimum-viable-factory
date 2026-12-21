@@ -1,0 +1,65 @@
+// J-115 (ADR-0033; kit E9, interim control): refused implementation attempts in a product's records. The gate records
+// each implementation it refuses for the agent's own work (src/gate/attempt-records.ts). A job with ATTEMPT_LIMIT
+// refusals since the owner last sent it back is escalated: the frontier no longer picks it, and the owner's list (the
+// status page) shows it with its refusals. The owner's send-back (src/reviewer/rounds.ts sendBack) resets the count;
+// a test fix or a dismissal of the escalation is recorded as a send-back whose reason says so.
+// Tests: tests/J-115.
+import { randomUUID } from "node:crypto";
+import type { GraphStore } from "./graph-store.ts";
+
+export const REFUSED_ATTEMPT = "refused-attempt";
+/** The gate's refusals of the agent's own work. A main that moved, or a check still running, is not an attempt. */
+export const COUNTED_REFUSALS: readonly string[] = ["check_failed", "bad_patch"];
+/** After this many refused attempts, a job is escalated (the kit's interim control: three). */
+export const ATTEMPT_LIMIT = 3;
+// The owner's send-back record (src/reviewer/rounds.ts SEND_BACK_RECORD), named here so the store does not import the reviewer.
+const SEND_BACK_RECORD = "send-back";
+
+export interface RefusedAttempt { id: string; reason: string; detail: string; pr?: string; at: string }
+
+const str = (v: unknown): v is string => typeof v === "string" && v !== "";
+
+/** Records one refused attempt. Throws, writing nothing, for a job not in the graph or a reason not counted. */
+export async function recordRefusedAttempt(store: GraphStore, r: { job: string; reason: string; detail: string; pr?: string; at: Date }): Promise<string> {
+  const job = await store.getNode(r.job);
+  if (job?.graph !== "prd" || job.kind !== "job") throw new Error(`${r.job} is not a job in the product's graph`);
+  if (!COUNTED_REFUSALS.includes(r.reason)) throw new Error(`${r.reason} is not a refusal of the agent's work (${COUNTED_REFUSALS.join(", ")})`);
+  const id = randomUUID();
+  await store.addNode({
+    id, graph: "exploration", kind: REFUSED_ATTEMPT, title: `refused attempt at ${r.job}`.slice(0, 200),
+    payload: { jobId: r.job, reason: r.reason, detail: r.detail, ...(r.pr !== undefined ? { pr: r.pr } : {}), at: r.at.toISOString() },
+  });
+  return id;
+}
+
+/** A job's refused attempts since the owner's latest send-back of it, oldest first. */
+export async function refusedAttempts(store: GraphStore, job: string): Promise<RefusedAttempt[]> {
+  const nodes = await store.listNodes({ graph: "exploration" });
+  let reset = "";
+  for (const n of nodes) {
+    const p = n.payload ?? {};
+    if (n.kind === SEND_BACK_RECORD && p["jobId"] === job && str(p["at"]) && p["at"] > reset) reset = p["at"];
+  }
+  const out: RefusedAttempt[] = [];
+  for (const n of nodes) {
+    const p = n.payload ?? {};
+    if (n.kind !== REFUSED_ATTEMPT || p["jobId"] !== job || !str(p["at"]) || p["at"] <= reset) continue;
+    out.push({ id: n.id, reason: String(p["reason"]), detail: String(p["detail"]), ...(str(p["pr"]) ? { pr: p["pr"] } : {}), at: p["at"] });
+  }
+  return out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+}
+
+/** Whether a job has ATTEMPT_LIMIT or more refused attempts since its last send-back. */
+export async function isEscalated(store: GraphStore, job: string): Promise<boolean> {
+  return (await refusedAttempts(store, job)).length >= ATTEMPT_LIMIT;
+}
+
+/** Each job with ATTEMPT_LIMIT or more refused attempts since its last send-back, in job order. */
+export async function escalatedJobs(store: GraphStore): Promise<{ job: string; refusals: RefusedAttempt[] }[]> {
+  const out: { job: string; refusals: RefusedAttempt[] }[] = [];
+  for (const j of await store.listNodes({ graph: "prd", kind: "job" })) {
+    const refusals = await refusedAttempts(store, j.id);
+    if (refusals.length >= ATTEMPT_LIMIT) out.push({ job: j.id, refusals });
+  }
+  return out.sort((a, b) => a.job.localeCompare(b.job, "en", { numeric: true }));
+}

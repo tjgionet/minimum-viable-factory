@@ -14,6 +14,8 @@ import { jobWriter } from "./job-writer.ts";
 import { applyAndMerge } from "./product-apply.ts";
 import { jobEvidence } from "./job-evidence.ts";
 import { recordWorkLine } from "./agent-work-records.ts";
+import { attemptRecords } from "./attempt-records.ts";
+import { COUNTED_REFUSALS } from "../store/attempts.ts";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 
 const env = process.env;
@@ -43,7 +45,20 @@ const line = result.status === "merged" ? `Merged ${what}: ${result.pr} as ${res
   : `Refused ${what}${result.reason ? ` (${result.reason})` : ""}: ${result.detail}${result.pr ? ` (${result.pr})` : ""}`;
 console.log(line);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### Gate: ${patch.repository}\n\n${line}\n`);
-if (result.status !== "merged") process.exit(1);
+if (result.status !== "merged") {
+  // A refusal of the agent's own work counts toward the job's escalation (J-115, kit E9 interim): after three, the
+  // frontier stops picking it until the owner sends it back.
+  if (result.status === "refused" && patch.stage === "implementation" && result.reason !== undefined && COUNTED_REFUSALS.includes(result.reason)) {
+    const rec = await attemptRecords(app).refused({
+      repository: patch.repository, job: patch.job, reason: result.reason, detail: result.detail.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 1000),
+      ...(result.pr ? { pr: result.pr } : {}),
+    });
+    const said = rec.ok ? `Recorded the refused attempt at ${patch.job}${rec.commit ? ` (records commit ${rec.commit})` : ""}.` : `Did not record the refused attempt (${rec.reason}): ${rec.detail}`;
+    console.log(said);
+    if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${said}\n`);
+  }
+  process.exit(1);
+}
 
 // The agent's version (ADR-0029, J-107), computed by the gate from the role and the pinned model.
 const work = await recordWorkLine(app, env["AGENT_MODEL"], {
