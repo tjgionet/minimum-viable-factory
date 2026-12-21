@@ -5,6 +5,11 @@
 import type { GateAppOptions } from "./product-writer.ts";
 import { productRecords, RecordsRefusal } from "./product-records.ts";
 import { COUNTED_REFUSALS, recordRefusedAttempt } from "../store/attempts.ts";
+import { attemptFact, type AttemptFact, type ReportRead } from "./attempt-fact.ts";
+import { gateAppClient, readPullMetadata } from "./product-writer.ts";
+import { PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.ts";
+import type { JobPatch } from "../build-job/job-patch.ts";
+import type { ReadReports } from "./job-evidence.ts";
 
 export const ATTEMPT_RECORD_REFUSALS = { badRequest: "bad_request" } as const;
 type Refused = { ok: false; reason: string; detail: string };
@@ -15,7 +20,7 @@ const MAX_DETAIL = 1000;
 export function attemptRecords(o: GateAppOptions) {
   const records = productRecords(o);
 
-  async function refusedAttempt(d: { repository: string; job: string; reason: string; detail: string; pr?: string }): Promise<{ ok: true; commit?: string } | Refused> {
+  async function refusedAttempt(d: { repository: string; job: string; reason: string; detail: string; pr?: string; fact?: AttemptFact }): Promise<{ ok: true; commit?: string } | Refused> {
     if (!JOB_ID.test(d.job)) return refused(ATTEMPT_RECORD_REFUSALS.badRequest, `${JSON.stringify(d.job)} is not a job ID`);
     if (!COUNTED_REFUSALS.includes(d.reason)) return refused(ATTEMPT_RECORD_REFUSALS.badRequest, `${d.reason} is not a refusal of the agent's work`);
     if (d.detail.length > MAX_DETAIL || /[\u0000-\u001f\u007f]/.test(d.detail)) {
@@ -25,7 +30,7 @@ export function attemptRecords(o: GateAppOptions) {
       const ctx = await records.open(d.repository);
       const appended = await records.append(ctx, `refused attempt at ${d.job}`, async (store) => {
         try {
-          await recordRefusedAttempt(store, { job: d.job, reason: d.reason, detail: d.detail, ...(d.pr !== undefined ? { pr: d.pr } : {}), at: o.now() });
+          await recordRefusedAttempt(store, { job: d.job, reason: d.reason, detail: d.detail, ...(d.pr !== undefined ? { pr: d.pr } : {}), at: o.now(), ...(d.fact !== undefined ? { fact: d.fact } : {}) });
         } catch (e) {
           // Thrown, not returned: nothing is committed.
           throw new RecordsRefusal(ATTEMPT_RECORD_REFUSALS.badRequest, (e as Error).message);
@@ -40,4 +45,37 @@ export function attemptRecords(o: GateAppOptions) {
   }
 
   return { refused: refusedAttempt };
+}
+
+const PASSED = new Set(["success", "neutral", "skipped"]);
+const REPORT = { integration: "test-report", type_check: "typecheck-report" } as const;
+
+/**
+ * J-117 (ADR-0035 point 1): the fact a refused implementation leaves, from the refused pull request's own checks.
+ * Reads the pull request's head, that commit's product checks, the report of each one that did not pass, and each
+ * changed file at the patch's base. Writes nothing.
+ */
+export async function attemptFactFromGitHub(o: GateAppOptions, d: { repository: string; pr: string; patch: JobPatch; readReports: ReadReports }): Promise<AttemptFact> {
+  const number = /\/pull\/([0-9]+)$/.exec(d.pr)?.[1];
+  if (number === undefined) throw new Error(`${JSON.stringify(d.pr)} is not a pull request link`);
+  const c = await gateAppClient(o).repositoryClient(d.repository);
+  const head = (await readPullMetadata(c, number)).head.sha;
+  const res = await c.call(`/commits/${head}/check-runs?per_page=100`);
+  if (!res.ok) throw new Error(`GitHub refused reading the checks (${res.status})`);
+  const runs = ((await res.json()) as { check_runs: { name: string; status: string; conclusion: string | null; html_url?: string; completed_at?: string | null }[] }).check_runs;
+  const reports: { test?: ReportRead; typecheck?: ReportRead } = {};
+  for (const [name, type] of Object.entries(PRODUCT_CHECK_TYPES)) {
+    const done = runs.filter((r) => r.name === name && r.status === "completed" && typeof r.html_url === "string")
+      .sort((a, b) => Date.parse(b.completed_at ?? "") - Date.parse(a.completed_at ?? ""))[0];
+    if (done === undefined || PASSED.has(done.conclusion ?? "")) continue;
+    const artifact = REPORT[type as keyof typeof REPORT];
+    if (artifact === undefined) continue;
+    reports[artifact === "test-report" ? "test" : "typecheck"] = await d.readReports(done.html_url!, artifact);
+  }
+  const files: { path: string; before?: string; after: string }[] = [];
+  for (const f of d.patch.files) {
+    const before = await c.read(f.path, d.patch.baseSha);
+    files.push({ path: f.path, after: f.content, ...(before !== undefined ? { before: before.text } : {}) });
+  }
+  return attemptFact({ base: d.patch.baseSha, files, ...reports });
 }
