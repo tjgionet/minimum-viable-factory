@@ -1,6 +1,6 @@
 # ADR-0035: A refused attempt leaves a fact, and the next attempt at the job reads it
 
-Status: Proposed, 2026-12-21.
+Status: Accepted by the owner, 2026-12-21.
 
 Kit lineage: [SPEC section 5 (facts: "Before stopping, a worker writes back what it learned that a later intent could use, each fact anchored to the assets it concerns and stamped with the commit it was observed at")](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [section 4, E9, and its sign of a gap in section 12 ("A stuck job is retried the same way, by the same strategy, until the budget runs out")](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [section 5 (E11: the brief holds what the worker needs to begin)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md), [ADR-0031](ADR-0031-builders-get-a-brief-an-index-and-scoped-retrieval.md), [ADR-0029](ADR-0029-agent-changes-are-versioned-and-lessons-must-be-general.md), [ADR-0007](ADR-0007-untrusted-input-and-tool-allowlist.md).
 
