@@ -1,6 +1,6 @@
 # ADR-0032: Evidence follows the code: every change re-proves every job, and what fails is flagged, with what was built on it
 
-Status: Proposed, 2026-12-21. Only the owner accepts an ADR.
+Status: Accepted by the owner, 2026-12-21.
 
 Kit lineage: [SPEC section 5 ("Staleness"), section 6 (V1, V5), section 7 (proof), section 5 E10 (escaped defects), section 11 ("Rework rate")](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0004](ADR-0004-the-gate.md), [ADR-0027](ADR-0027-a-product-job-is-proven-by-its-tests-and-its-type-check.md).
 
