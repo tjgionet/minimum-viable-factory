@@ -36,6 +36,8 @@ jobs:
       model: ${{ vars.FACTORY_MODEL_ID }}
       job: ${{ steps.propose.outputs.job }}
       patch: ${{ steps.propose.outputs.patch }}
+      # The paths the builder read with read_files, for the gate to record with its work (ADR-0031, J-113).
+      reads: ${{ steps.propose.outputs.reads }}
     env:
       AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
       AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
@@ -86,6 +88,7 @@ jobs:
       # The agent's model, from its job's output: the gate computes the agent's version (ADR-0029, J-107) and calls no model.
       AGENT_MODEL: ${{ needs.tests.outputs.model }}
       PATCH: ${{ needs.tests.outputs.patch }}
+      READS: ${{ needs.tests.outputs.reads }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -122,6 +125,8 @@ jobs:
       model: ${{ vars.FACTORY_MODEL_ID }}
       job: ${{ steps.propose.outputs.job }}
       patch: ${{ steps.propose.outputs.patch }}
+      # The paths the builder read with read_files, for the gate to record with its work (ADR-0031, J-113).
+      reads: ${{ steps.propose.outputs.reads }}
     env:
       AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
       AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
@@ -177,6 +182,7 @@ jobs:
       PRODUCT: ${{ inputs.product }}
       GITHUB_TOKEN: ${{ github.token }}
       PATCH: ${{ needs.implementation.outputs.patch }}
+      READS: ${{ needs.implementation.outputs.reads }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
