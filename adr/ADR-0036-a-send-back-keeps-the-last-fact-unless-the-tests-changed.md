@@ -1,6 +1,6 @@
 # ADR-0036: A send-back keeps the job's last fact, unless the job's tests changed
 
-Status: Proposed, 2026-12-21. Amends [ADR-0035](ADR-0035-a-refused-attempt-leaves-a-fact-the-next-attempt-reads.md) point 2.
+Status: Accepted by the owner, 2026-12-21. Amends [ADR-0035](ADR-0035-a-refused-attempt-leaves-a-fact-the-next-attempt-reads.md) point 2.
 
 Kit lineage: [SPEC section 5 (facts are stamped with the commit they were observed at)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [E9 and its sign of a gap in section 12](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md) (J-115), [ADR-0028](ADR-0028-a-locked-test-is-changed-only-in-a-tests-pull-request-the-owner-approves.md).
 
