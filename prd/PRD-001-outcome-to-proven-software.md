@@ -40,6 +40,34 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - A kept finding lists every job its merged findings were on; a merge is not a dismissal, and the owner decides each kept finding.
 - Test: five findings saying "no turn indicator" in different words on five jobs become one, listing the five jobs; a group naming a closed finding, or one finding twice, is refused and nothing is merged.
 
+### J-111 Every change to a product's main re-proves every job (ADR-0032)
+- The product's CI uploads a `test-report` artifact with a result per test file: Playwright's JSON report, a per-file report from `node --test`, and the type checker's error list.
+- When the gate merges a change, and when its sweep finds a CI run on the product's main that it has not recorded (after each gate merge, and every 30 minutes), it records evidence for every proving test of every job from that run, against its commit: a failed file fails, a passed file passes, a type error in a source file fails `type_check` for every job whose anchors include it, and a failed check with no readable report fails every proving test of that type.
+- A job whose latest evidence now fails is unproven by the proof query, and the gate records a regression finding challenging it, naming the commit, the change and the failing files. It is not rebuilt automatically.
+- Test: a main run where one job's spec fails records failing evidence for that job's tests only, unproves that job alone, and records one regression finding; recording the same run again writes nothing; a failed run with no report fails every proving test of that check type.
+
+### J-112 Stale evidence and work built on unproven jobs are flagged (ADR-0032)
+- Every job that transitively requires an unproven job that was once proven is flagged "built on unproven work" in the records and on the status page, until the job it rests on is proven again.
+- A design finding or `human` evidence is stale when a file under its job's anchors changed after the commit it was observed at; a stale finding is left out of the reporter's merging and of the owner's list, and stale `human` evidence does not count toward proof.
+- The design reviewer reads each job's screenshots from the newest recorded run on main.
+- Test: after a change to `src/`, a design finding on a job anchored at `src/` is stale and a finding on a job anchored elsewhere is not; J-3 failing flags J-4 and J-5, which require it, and clears when J-3 passes again.
+
+### J-113 The test writer and the implementer get a brief, an index and scoped retrieval (ADR-0031)
+- Code builds a brief of at most `BRIEF_CHARS` (60,000) characters: the job, its criteria and anchors, the role's instructions, package.json and tsconfig.json, the job's own tests (for the implementer, always), and the files under the job's anchors while they fit. Every other file in scope is listed in an index, one line each: path, size and the job whose tests it is.
+- The builder may call `read_files(paths)`, which returns files from the build's snapshot as marked data; a path outside the scope (the job's anchors, the anchors of the jobs it requires, and every locked test) is refused and the refusal shown. A stage has at most `BUILD_TURNS` (6) turns under the run's caps, and ends when the builder proposes files.
+- The paths read are recorded with the agent's work.
+- Test: with 200,000 characters of earlier tests, the brief stays under its cap and the index lists every test file left out; reading a file in scope returns it; reading `.github/ci.yml` is refused; a stage that never proposes is refused after six turns.
+
+### J-114 Deferrals are revisited by a check (ADR-0033)
+- PRD-001's deferral table has, for each deferral, the date and record of its last revisit and the count of proven jobs then.
+- A consistency check fails factory CI when a deferral was never revisited, or the count of proven jobs (the factory's and each product's) is ten or more above its count at the last revisit.
+- Test: a table with a deferral revisited at 30 proven jobs passes at 39 and fails at 40; a row with no revisit fails.
+
+### J-115 A job refused three times is escalated, not retried (ADR-0033, kit E9 interim)
+- Code counts a job's refused implementation attempts in the product's records; after three, the frontier no longer picks the job, and the owner's list shows it with the three refusals and their reasons.
+- An owner's action (a test fix, a send-back with a reason, or a dismissal of the escalation) resets the count.
+- Test: a job with three recorded refusals is not on the frontier and is on the owner's list; after the owner records a send-back it is picked again.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
@@ -66,21 +94,21 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 2. Stop-ship questions (2 to 6) are built first, before anything that makes the factory faster.
 3. Everything below is deferred. Each is a control the kit expects that version 1 leaves off, recorded here as H2 requires: a reason and an owner.
 
-| Deferred | Kit | Why it can wait | What version 1 does instead |
-|---|---|---|---|
-| Parallel workers and the overlap check | E6 | One worker at a time is slower, not less safe. | The coordinator dispatches one intent at a time. |
-| Follow-up rules from new facts | E2 | Needs a body of facts first. | The coordinator re-ranks after every result; follow-ups are added by hand. |
-| Coverage-driven ranking | E5 | Ranking by dependency and priority is enough for small outcomes. | Rank by `requires` order, then priority. |
-| Ensembles for stuck jobs | E9 | Needs failure history. | After three failed attempts, escalate to the owner. |
-| Variant search after escaped defects | E10 | Needs escaped defects. | An escaped defect reopens its job and is escalated. |
-| Retrieval scope and index | E11 | Small repositories fit a brief. | The brief is computed by code and capped; the worker may read the repository at its branch, nothing else. |
-| Duplicate merging and reporter role, for findings other than design findings | E8 | Low volume. Design findings are merged (ADR-0030, J-110). | Findings are listed as they come. |
-| Ranked, batched escalations | E13 | One owner, low volume. | Escalations go to one open issue, newest first. |
-| Mutation testing as a required check | V4 | Tooling per language is unproven (kit roadmap item 3). | Advisory: run where a tool works, recorded, not blocking. |
-| Agent evaluation sets per role | V7 | Needs past intents with known results. | Each role's model is pinned. Agent versions are not yet recorded on its work; ADR-0029 records them, so a later evaluation can find what each version did. |
-| Static analysis and proof review for product jobs | V1, V5 | The type check (ADR-0027) catches what product code gets wrong today; a proof reviewer needs a first rule set. | A product job is proven by its tests (and, under ADR-0027, its type check). |
+| Deferred | Kit | Why it can wait | What version 1 does instead | Last revisited | Proven jobs then |
+|---|---|---|---|---|---|
+| Parallel workers and the overlap check | E6 | One worker at a time is slower, not less safe. | The coordinator dispatches one intent at a time. | 2026-12-21, ADR-0033: still deferred; independent jobs (J-7, J-9, J-11) were built one at a time, which costs speed, not safety | 42 |
+| Follow-up rules from new facts | E2 | Needs a body of facts first. | The coordinator re-ranks after every result; follow-ups are added by hand. | 2026-12-21, ADR-0033: still deferred; design findings become work only through an outcome drafted by hand; revisit once J-111's regression findings exist | 42 |
+| Coverage-driven ranking | E5 | Ranking by dependency and priority is enough for small outcomes. | Rank by `requires` order, then priority. | 2026-12-21, ADR-0033: still deferred; sign not seen | 42 |
+| Ensembles for stuck jobs | E9 | Needs failure history. | After three failed attempts, escalate to the owner. Not yet built: J-115. | 2026-12-21, ADR-0033: still deferred, but the interim control was not built (J-11 took four attempts); J-115 builds it | 42 |
+| Variant search after escaped defects | E10 | Needs escaped defects. | An escaped defect reopens its job and is escalated. | 2026-12-21, ADR-0033: still deferred; the same class of test flaw escaped four times (J-2, J-10, J-12, J-13), fixed by hand through test-writer lessons; revisit after J-111 | 42 |
+| Retrieval scope and index, for roles other than the test writer and the implementer | E11 | Their inputs are small and fixed. The test writer and the implementer get a brief, an index and scoped retrieval (ADR-0031, J-113). | The brief is computed by code and capped. | 2026-12-21, ADR-0031 and ADR-0033 | 42 |
+| Duplicate merging and reporter role, for findings other than design findings | E8 | Low volume. Design findings are merged (ADR-0030, J-110). | Findings are listed as they come. | 2026-12-21, ADR-0030 (design findings); ADR-0033: still deferred for the rest, sign not seen | 42 |
+| Ranked, batched escalations | E13 | One owner, low volume. | Escalations go to one open issue, newest first. | 2026-12-21, ADR-0033: still deferred; escalations reach the owner one at a time; revisit next | 42 |
+| Mutation testing as a required check | V4 | Tooling per language is unproven (kit roadmap item 3). | Advisory: run where a tool works, recorded, not blocking. | 2026-12-21, ADR-0033: still advisory; run by hand on factory changes, not yet on product jobs | 42 |
+| Agent evaluation sets per role | V7 | Needs past intents with known results. | Each role's model is pinned. Agent versions are not yet recorded on its work; ADR-0029 records them, so a later evaluation can find what each version did. | 2026-12-21, ADR-0033: still deferred; the builders' instructions changed five times (#222 to #231) with no evaluation; revisit after a week of recorded agent versions | 42 |
+| Static analysis and proof review for product jobs | V1, V5 | The type check (ADR-0027) catches what product code gets wrong today; a proof reviewer needs a first rule set. | A product job is proven by its tests (and, under ADR-0027, its type check). | 2026-12-21, ADR-0033: still deferred; sign not seen | 42 |
 
-Owner of every deferral: the repository owner. Each one is revisited when the factory has proven ten jobs, or sooner if its sign of a gap (kit SPEC section 12) appears.
+Owner of every deferral: the repository owner. Each one is revisited when the factory has proven ten more jobs than at its last revisit, or sooner if its sign of a gap (kit SPEC section 12) appears; a check enforces this (ADR-0033, J-114). Proven jobs count the factory's own and each product's.
 
 ## Consequences
 
