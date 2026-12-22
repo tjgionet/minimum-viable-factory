@@ -9,6 +9,7 @@ import type { CheckType, Evidence, GraphStore, RequirementWaiver } from "../stor
  * - no open finding challenges it;
  * - every enterprise requirement it inherits that is not superseded, unless waived, has an enforcing test that
  *   proves the job, whose latest run passes, and no such test whose latest run fails.
+ * A proving test whose node is superseded is left out.
  * Two runs of one check at the same time count as a failure if either failed. Evidence that o.stale calls stale is
  * left out (J-112: stale `human` evidence does not count toward proof; src/proof/stale.ts staleEvidence).
  */
@@ -44,7 +45,12 @@ export async function provenJobIds(store: GraphStore, requiredChecks: readonly C
       if ((await store.getNode(challenge.src))?.status === "open") return false;
     }
 
-    const provingTests = (await store.listEdges({ kind: "proves", dst: jobId })).map((e) => e.src);
+    // A superseded test, such as a file gone from the product's main, proves nothing (J-111; the kit leaves
+    // superseded items out, SPEC section 5).
+    const provingTests: string[] = [];
+    for (const e of await store.listEdges({ kind: "proves", dst: jobId })) {
+      if ((await store.getNode(e.src))?.status !== "superseded") provingTests.push(e.src);
+    }
     const runs = await Promise.all(provingTests.map(async (t) => ({ test: t, latest: await latestOf(t) })));
 
     for (const check of requiredChecks) {
