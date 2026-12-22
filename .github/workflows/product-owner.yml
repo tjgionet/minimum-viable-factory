@@ -61,6 +61,9 @@ jobs:
       - name: Propose the outcome's jobs
         id: propose
         run: node src/product-owner/propose-cli.ts "$OUTCOME"
+        env:
+          # J-123 (ADR-0040): the product's locked tests are read from its main with the job's own token.
+          RECORDS_READ_TOKEN: ${{ github.token }}
       - name: Remove the token
         if: always()
         run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
