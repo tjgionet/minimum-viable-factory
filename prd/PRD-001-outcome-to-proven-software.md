@@ -84,6 +84,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - The implementer's brief shows the job's latest refused attempt that has a fact, whether or not the owner sent the job back since, unless the hash differs from the same hash over the snapshot. A fact with no hash is shown as if the tests had not changed. J-115's count still resets on a send-back.
 - Test: after three refusals and a send-back, the next implementer brief shows the latest fact; after a send-back with a changed test file under `tests/<job>/`, it does not.
 
+### J-119 The gate closes the pull request of an implementation it refused
+- After recording a refused attempt (J-115, J-117), the gate comments once on the refused pull request with the refusal and closes it, keeping its branch. It closes only an open, unmerged pull request opened by its own app on a `factory/` branch of that product.
+- Test: an open gate pull request is commented on and closed; a merged, closed, other author's or non-factory pull request is left alone and nothing is written.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
