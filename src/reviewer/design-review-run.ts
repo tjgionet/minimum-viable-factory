@@ -1,9 +1,10 @@
 // J-109 (ADR-0026): the design reviewer's run for one outcome. It reads the outcome from this repository's outcomes/,
 // the product's graph and PRD from its main, and its records; it reviews each proven job that no design review has
 // read with its latest run (src/store/design-findings.ts designReviewTargets) and that has browser tests (a UI job;
-// one proven only by unit tests is skipped and its run never read), with that run's screenshots of the job
-// (src/reviewer/screenshots.ts). Every target's screenshots are read before any model call, so a refused read costs
-// nothing. One metered call per job, under the run's caps. It returns the reviews as data for the gate and writes
+// one proven only by unit tests is skipped and its run never read). J-121 (ADR-0038): each run's archive is read
+// once, before any model call, so a refused read costs nothing; each job gets an index of its distinct screenshots
+// from the archive's central directory, and the reviewer views the ones it chooses, unpacked only then. A review is a
+// few metered calls (turns), under the run's caps. It returns the reviews as data for the gate and writes
 // nothing. Tests: tests/J-109/design-run.test.ts.
 import { CapReached, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
@@ -14,9 +15,9 @@ import { parseOutcome } from "../outcomes/parse.ts";
 import { parseProductJobs, prdFiles, productStore, PRODUCT_CHECKS } from "../build-job/product-jobs.ts";
 import { prdPathFor } from "./review-run.ts";
 import { prdJobs } from "./reviewer.ts";
-import { designReviewTargets } from "../store/design-findings.ts";
-import { reviewDesign, type DesignReviewRefusal, type Screenshot } from "./design-review.ts";
-import { jobScreenshots, type ScreenshotRefusal } from "./screenshots.ts";
+import { designDismissals, designReviewTargets } from "../store/design-findings.ts";
+import { MAX_MUST_KNOW, reviewDesignByRetrieval, type DesignReviewRefusal } from "./design-review.ts";
+import { ArchiveError, screenshotIndex, unzipFiles, type IndexedScreenshot, type ScreenshotRefusal } from "./screenshots.ts";
 import type { DesignReviewPatch } from "./design-patch.ts";
 
 export const DESIGN_RUN_REFUSALS = {
@@ -46,8 +47,8 @@ export async function designReviewForOutcome(o: {
   factoryRepository: string;
   readFile: (repository: string, path: string) => Promise<string | undefined>;
   readRecords: (repository: string) => Promise<ReadState>;
-  /** jobs: the IDs of every job reviewed from that run; only their screenshots need unpacking. */
-  readScreenshots: (runLink: string, jobs: readonly string[]) => Promise<{ ok: true; screenshots: Screenshot[] } | { ok: false; reason: ScreenshotRefusal; detail: string }>;
+  /** The run's screenshot archive, as bytes: its index is read, and only what the reviewer asks for is unpacked (J-121). */
+  readArchive: (runLink: string) => Promise<{ ok: true; archive: Uint8Array } | { ok: false; reason: ScreenshotRefusal; detail: string }>;
   model: Model;
   caps: RunCaps;
   now: () => Date;
@@ -74,13 +75,18 @@ export async function designReviewForOutcome(o: {
 
   let targets: { job: string; runLink: string }[];
   let jobs: { id: string; title: string; criteria: string[] }[];
+  let requires = new Map<string, string[]>();
+  let mustKnow: string[] = [];
   try {
     const prds = new Map<string, string | undefined>();
     for (const path of prdFiles(graph)) prds.set(path, await o.readFile(repository, path));
     const prdText = prds.get(prd);
     if (prdText === undefined) return refused(DESIGN_RUN_REFUSALS.notProposed, `${repository} has no ${prd}`);
     jobs = prdJobs(prdText);
-    const store = await productStore(parseProductJobs(graph, (p) => prds.get(p)), await o.readRecords(repository));
+    const productJobs = parseProductJobs(graph, (p) => prds.get(p));
+    requires = new Map(productJobs.map((j) => [j.id, [...j.requires]]));
+    const store = await productStore(productJobs, await o.readRecords(repository));
+    mustKnow = (await designDismissals(store)).map((d) => `${d.job}: "${d.what}" was dismissed: ${d.reason}`).slice(-MAX_MUST_KNOW);
     const due = await designReviewTargets(store, jobs.map((j) => j.id), PRODUCT_CHECKS, o.now());
     // Only a UI job: one with browser tests (tests/<job>/*.spec.ts, ADR-0024) among the tests that prove it.
     targets = [];
@@ -93,30 +99,45 @@ export async function designReviewForOutcome(o: {
     return refused(DESIGN_RUN_REFUSALS.badProductGraph, (e as Error).message);
   }
 
-  // Every target's screenshots first, each run's archive once: a refused read ends the run before any model call.
-  const archives = new Map<string, Screenshot[]>();
-  const work: { job: { id: string; title: string; criteria: string[] }; runLink: string; screenshots: Screenshot[] }[] = [];
+  // Every run's archive first, each once, and every target's index from it: a refused read ends the run before any
+  // model call. A job's index holds its own screenshots and those of the jobs it requires (ADR-0038 point 5).
+  const archives = new Map<string, Uint8Array>();
+  const work: { job: { id: string; title: string; criteria: string[] }; runLink: string; index: IndexedScreenshot[] }[] = [];
   for (const t of targets) {
     if (!archives.has(t.runLink)) {
-      const read = await o.readScreenshots(t.runLink, targets.filter((x) => x.runLink === t.runLink).map((x) => x.job));
+      const read = await o.readArchive(t.runLink);
       if (!read.ok) return refused(DESIGN_RUN_REFUSALS.screenshotsRefused, `${t.job}'s screenshots from ${t.runLink}: ${read.reason}: ${read.detail}`);
-      archives.set(t.runLink, read.screenshots);
+      archives.set(t.runLink, read.archive);
     }
-    const own = jobScreenshots(archives.get(t.runLink)!, t.job);
+    let index: IndexedScreenshot[];
+    try {
+      index = screenshotIndex(archives.get(t.runLink)!, [t.job, ...(requires.get(t.job) ?? [])]);
+    } catch (e) {
+      if (e instanceof ArchiveError) return refused(DESIGN_RUN_REFUSALS.screenshotsRefused, `${t.job}'s screenshots from ${t.runLink}: bad_archive: ${e.message}`);
+      throw e;
+    }
     const job = jobs.find((j) => j.id === t.job);
-    if (own.length === 0 || job === undefined) { skipped.push({ job: t.job, reason: "no_screenshots" }); continue; }
-    work.push({ job, runLink: t.runLink, screenshots: own });
+    if (!index.some((e) => e.job === t.job) || job === undefined) { skipped.push({ job: t.job, reason: "no_screenshots" }); continue; }
+    work.push({ job, runLink: t.runLink, index });
   }
   if (work.length === 0) return refused(DESIGN_RUN_REFUSALS.nothingToReview, `no proven job in ${repository} has screenshots to review that no design review has read`);
 
   const reviews: DesignReviewPatch["reviews"] = [];
   try {
     for (const w of work) {
-      const r = await reviewDesign({
-        intentId: `design:${o.outcomeFile}:${w.job.id}`, job: w.job, outcome: { file: o.outcomeFile, text }, screenshots: w.screenshots, call: meter.call,
-      });
+      const archive = archives.get(w.runLink)!;
+      let r: Awaited<ReturnType<typeof reviewDesignByRetrieval>>;
+      try {
+        r = await reviewDesignByRetrieval({
+          intentId: `design:${o.outcomeFile}:${w.job.id}`, job: w.job, outcome: { file: o.outcomeFile, text }, index: w.index, mustKnow,
+          view: (names) => unzipFiles(archive, names), call: meter.call,
+        });
+      } catch (e) {
+        if (e instanceof ArchiveError) return refused(DESIGN_RUN_REFUSALS.screenshotsRefused, `${w.job.id}'s screenshots from ${w.runLink}: bad_archive: ${e.message}`);
+        throw e;
+      }
       if (!r.ok) return refused(r.reason, `${w.job.id}: ${r.detail}`);
-      reviews.push({ job: w.job.id, runLink: w.runLink, findings: r.findings.map((f) => ({ what: f.what, why: f.why })) });
+      reviews.push({ job: w.job.id, runLink: w.runLink, findings: r.findings.map((f) => ({ what: f.what, why: f.why })), viewed: r.viewed, used: r.used });
     }
   } catch (e) {
     if (e instanceof CapReached) return refused(DESIGN_RUN_REFUSALS.capReached, `the run's ${e.cap} cap was reached`);

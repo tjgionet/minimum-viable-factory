@@ -16,7 +16,11 @@ export interface ModelTool { name: string; description: string; schema: Record<s
 export interface ToolCall { id: string; name: string; input: Record<string, unknown> }
 
 /** One turn of a tool-use conversation: the model's calls, and the answer to each, by the call's id, in order. */
-export interface ToolTurn { calls: readonly ToolCall[]; results: readonly { id: string; text: string; error?: true }[] }
+export interface ToolTurn {
+  calls: readonly ToolCall[];
+  /** images: shown with the answer's text, in order (J-121, ADR-0038: the screenshots a design reviewer asked for). */
+  results: readonly { id: string; text: string; error?: true; images?: readonly { format: "png"; bytes: Uint8Array }[] }[];
+}
 
 export interface ModelRequest {
   intentId: string;
