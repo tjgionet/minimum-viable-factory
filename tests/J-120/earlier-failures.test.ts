@@ -56,7 +56,7 @@ test("a test failing in several attempts is listed once, with its most recent me
   );
   assert.equal(count(p, "ONLY-EARLY"), 1);
   assert.ok(p.includes("early message B") && !p.includes("early message A"));
-  assert.equal(count(p, "› SHARED"), 1, "SHARED is the latest's, so not listed again");
+  assert.equal(count(p, "] SHARED"), 1, "SHARED is the latest's, so not listed again");
   assert.ok(!p.includes("old message"));
 });
 
