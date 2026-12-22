@@ -1,6 +1,6 @@
 # ADR-0038: The design reviewer gets a brief, an index of screenshots, and scoped retrieval
 
-Status: Proposed, for the owner, 2026-12-22.
+Status: Accepted by the owner, 2026-12-22.
 
 Kit lineage: [SPEC section 5, "Context: brief, index, and retrieval (E11)"; section 12, the E11 sign of a gap](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0031](ADR-0031-builders-get-a-brief-an-index-and-scoped-retrieval.md), [ADR-0026](ADR-0026-a-design-reviewer-reads-the-screenshots.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md), [ADR-0028](ADR-0028-a-locked-test-is-changed-only-in-a-tests-pull-request-the-owner-approves.md), [ADR-0029](ADR-0029-agent-changes-are-versioned-and-lessons-must-be-general.md).
 
