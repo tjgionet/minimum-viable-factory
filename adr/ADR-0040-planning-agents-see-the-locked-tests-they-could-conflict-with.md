@@ -1,6 +1,6 @@
 # ADR-0040: The product owner and the criteria reviewer get an index of the product's locked tests, and retrieval
 
-Status: Proposed, for the owner, 2026-12-22.
+Status: Accepted by the owner, 2026-12-22.
 
 Kit lineage: [SPEC section 5, "Context: brief, index, and retrieval (E11)"; section 12, the E11 sign of a gap](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0031](ADR-0031-builders-get-a-brief-an-index-and-scoped-retrieval.md), [ADR-0038](ADR-0038-the-design-reviewer-gets-a-brief-an-index-and-scoped-retrieval.md), [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0025](ADR-0025-review-rounds-are-limited-then-the-owner-decides.md), [ADR-0028](ADR-0028-a-locked-test-is-changed-only-in-a-tests-pull-request-the-owner-approves.md).
 
