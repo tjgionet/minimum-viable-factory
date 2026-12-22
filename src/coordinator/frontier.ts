@@ -1,6 +1,6 @@
 // The frontier (PRD-001 J-104; kit SPEC section 5): unproven jobs whose `requires` are all proven, with no open
-// challenge, and under the attempt limit, ranked by `requires` depth, then priority (lower first; none is last), then
-// id. Proof is the proof query's answer (J-201). Kept apart from the coordinator so the console (J-705) can show the
+// challenge, and under the attempt limit, ranked red on main first (a proving test's latest run fails), then by
+// `requires` depth, then priority (lower first; none is last), then id. Proof is the proof query's answer (J-201). Kept apart from the coordinator so the console (J-705) can show the
 // same frontier without the coordinator's git access.
 import type { CheckType, GraphNode, GraphStore } from "../store/graph-store.ts";
 import { provenJobIds } from "../proof/proven.ts";
@@ -35,13 +35,33 @@ export async function frontierJobs(store: GraphStore, requiredChecks: readonly C
     if (await isEscalated(store, j.id)) continue;
     eligible.push(j);
   }
+  // A job red on main (a proving test's latest run fails: tests merged before their code, or a job reopened by a
+  // regression) makes every other job's code fail the product's checks too, so red jobs rank first.
+  const red = new Set<string>();
+  for (const j of eligible) if (await isRedOnMain(store, j.id)) red.add(j.id);
   const priority = (j: GraphNode) => {
     const p = j.payload?.["priority"];
     return typeof p === "number" && Number.isFinite(p) ? p : Infinity;
   };
   return eligible
-    .sort((a, b) => depth(a.id) - depth(b.id) || priority(a) - priority(b) || a.id.localeCompare(b.id))
+    .sort((a, b) => Number(red.has(b.id)) - Number(red.has(a.id)) || depth(a.id) - depth(b.id) || priority(a) - priority(b) || a.id.localeCompare(b.id))
     .map((j) => j.id);
+}
+
+/** Whether one of the job's proving tests, not superseded, has a failing latest run of any check type. */
+async function isRedOnMain(store: GraphStore, jobId: string): Promise<boolean> {
+  for (const e of await store.listEdges({ kind: "proves", dst: jobId })) {
+    if ((await store.getNode(e.src))?.status === "superseded") continue;
+    const newest = new Map<string, { at: number; passed: boolean }>();
+    for (const ev of await store.listEvidence(e.src)) {
+      const at = ev.runAt.getTime();
+      const seen = newest.get(ev.checkType);
+      if (!seen || at > seen.at) newest.set(ev.checkType, { at, passed: ev.passed });
+      else if (at === seen.at && !ev.passed) seen.passed = false;
+    }
+    if ([...newest.values()].some((r) => !r.passed)) return true;
+  }
+  return false;
 }
 
 async function openChallenge(store: GraphStore, jobId: string): Promise<boolean> {
