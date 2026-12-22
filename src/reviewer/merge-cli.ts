@@ -25,7 +25,7 @@ const result = await proposeMergesForOutcome({
   outcomeFile,
   readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),
   factoryRepository: need("GITHUB_REPOSITORY"),
-  readFile: githubFileReader(globalThis.fetch as any),
+  readFile: githubFileReader(globalThis.fetch as any, env["RECORDS_READ_TOKEN"]),
   readRecords: async (repository) => {
     const snap = await readRecords(githubApiCall(globalThis.fetch as any, repository, env["RECORDS_READ_TOKEN"]));
     return (f) => snap.texts.get(f);
