@@ -1,6 +1,6 @@
 # ADR-0039: A job's new tests must fail before its code; if they pass, the owner decides
 
-Status: Proposed, for the owner, 2026-12-22.
+Status: Accepted by the owner, 2026-12-22.
 
 Kit lineage: [SPEC V1 (deterministic validation), V4 (mutation testing, deferred), E10 (variant search after escaped defects, deferred); section 12, the E10 sign of a gap](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0028](ADR-0028-a-locked-test-is-changed-only-in-a-tests-pull-request-the-owner-approves.md), [ADR-0032](ADR-0032-evidence-follows-the-code.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md).
 
