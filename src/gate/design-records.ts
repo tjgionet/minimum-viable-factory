@@ -34,7 +34,7 @@ export function designRecords(o: GateAppOptions) {
         const ids: string[] = [];
         for (const r of patch.reviews) {
           try {
-            ids.push(...await recordDesignReview(store, { job: r.job, runLink: r.runLink, findings: r.findings, at: o.now() }));
+            ids.push(...await recordDesignReview(store, { job: r.job, runLink: r.runLink, findings: r.findings, at: o.now(), ...(r.viewed ? { viewed: r.viewed } : {}), ...(r.used ? { used: r.used } : {}) }));
           } catch (e) {
             // Thrown, not returned: nothing of this patch is committed.
             throw new RecordsRefusal(DESIGN_RECORD_REFUSALS.badRequest, `${r.job}: ${(e as Error).message}`);

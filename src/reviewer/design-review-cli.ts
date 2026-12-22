@@ -1,7 +1,8 @@
 // node src/reviewer/design-review-cli.ts outcomes/<name>.md
 // J-109 (ADR-0026): the design reviewer's job, in factory-agents. Reads the product's graph, PRD and records with no
 // credential beyond RECORDS_READ_TOKEN, and each proving run's ui-screenshots artifact with ARTIFACT_READ_TOKEN (the
-// workflow's own token: the product is public). Every screenshot is read before any model call. Hands its reviews to
+// workflow's own token: the product is public). Every archive is read before any model call; the reviewer then views
+// the screenshots it chooses (J-121). Hands its reviews to
 // the gate's job as the step output "design"; writes nothing anywhere.
 import { appendFileSync, readFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
@@ -9,8 +10,7 @@ import { bedrockCliModel } from "../run/bedrock-cli.ts";
 import { githubFileReader } from "./review-run.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
 import { DESIGN_RUN_REFUSALS, designReviewForOutcome } from "./design-review-run.ts";
-import { readScreenshots } from "./screenshots.ts";
-import { DESIGN_TOOL } from "./design-review.ts";
+import { downloadScreenshotArchive } from "./screenshots.ts";
 import { encodeDesignPatch } from "./design-patch.ts";
 
 const env = process.env;
@@ -31,8 +31,9 @@ const result = await designReviewForOutcome({
     const snap = await readRecords(githubApiCall(globalThis.fetch as any, repository, env["RECORDS_READ_TOKEN"]));
     return (f) => snap.texts.get(f);
   },
-  readScreenshots: (runLink, jobs) => readScreenshots({ fetch: globalThis.fetch as any, runLink, jobs, ...(token ? { token } : {}) }),
-  model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 4000, tool: DESIGN_TOOL }),
+  readArchive: (runLink) => downloadScreenshotArchive({ fetch: globalThis.fetch as any, runLink, ...(token ? { token } : {}) }),
+  // The tools are offered turn by turn (J-121): view_screenshots, then record_findings.
+  model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 4000 }),
   caps: capsFromEnv(env, now()),
   now,
 });

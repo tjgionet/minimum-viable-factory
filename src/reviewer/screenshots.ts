@@ -28,7 +28,7 @@ const API = "https://api.github.com/";
 type Fetch = (url: string, init?: { headers?: Record<string, string> }) => Promise<{ status: number; ok: boolean; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer> }>;
 type Refused = { ok: false; reason: ScreenshotRefusal; detail: string };
 const refuse = (reason: ScreenshotRefusal, detail: string): Refused => ({ ok: false, reason, detail });
-class ArchiveError extends Error {}
+export class ArchiveError extends Error {}
 
 /** True when a path is in a folder Playwright named for the job: one whose name starts with "<job>-". */
 export function inJobFolder(name: string, job: string): boolean {
@@ -125,6 +125,60 @@ export function jobScreenshots(screenshots: readonly Screenshot[], job: string):
     out.push(s);
   }
   return out;
+}
+
+// ---- J-121 (ADR-0038; kit SPEC E11): an index of a job's screenshots from the archive's central directory ----
+
+/** One line of a design reviewer's index: one distinct screenshot (byte-identical copies merged), not its bytes. */
+export interface IndexedScreenshot { name: string; job: string; bytes: number; copies: number }
+
+/**
+ * The distinct PNG screenshots of the given jobs in an archive, read from its central directory alone: nothing is
+ * unpacked. Only PNGs in a test-results/ folder named for one of the jobs (Playwright's per-test folders, inJobFolder)
+ * count; byte-identical copies, by CRC-32 and size, are one line, named by the first in name order of the copies of
+ * the earliest job in jobs that has one, with that job. In name order. Throws ArchiveError for an unreadable index or one over MAX_INDEX_ENTRIES.
+ */
+export function screenshotIndex(archive: Uint8Array, jobs: readonly string[]): IndexedScreenshot[] {
+  const b = Buffer.from(archive.buffer, archive.byteOffset, archive.byteLength);
+  let end = -1;
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 0xffff); i--) {
+    if (b.readUInt32LE(i) === 0x06054b50) { end = i; break; }
+  }
+  if (end < 0) throw new ArchiveError("no end of central directory");
+  const count = b.readUInt16LE(end + 10);
+  const cdSize = b.readUInt32LE(end + 12);
+  const cdOffset = b.readUInt32LE(end + 16);
+  if (count > MAX_INDEX_ENTRIES) throw new ArchiveError(`more than ${MAX_INDEX_ENTRIES} entries in its index`);
+  if (cdOffset + cdSize > end) throw new ArchiveError("the central directory is outside the archive");
+  const found: { name: string; job: string; key: string; size: number }[] = [];
+  for (let p = cdOffset, i = 0; i < count; i++) {
+    if (p + 46 > end || b.readUInt32LE(p) !== 0x02014b50) throw new ArchiveError("a bad central directory entry");
+    const crc = b.readUInt32LE(p + 16);
+    const size = b.readUInt32LE(p + 24);
+    const nameLen = b.readUInt16LE(p + 28);
+    const name = b.subarray(p + 46, p + 46 + nameLen).toString("utf8");
+    p += 46 + nameLen + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);
+    if (!name.startsWith("test-results/") || !name.toLowerCase().endsWith(".png")) continue;
+    const job = jobs.find((j) => inJobFolder(name, j));
+    if (job !== undefined) found.push({ name, job, key: `${crc}:${size}`, size });
+  }
+  const byName = (x: { name: string }, y: { name: string }) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0);
+  const groups = new Map<string, typeof found>();
+  for (const f of found) groups.set(f.key, [...(groups.get(f.key) ?? []), f]);
+  const out: IndexedScreenshot[] = [];
+  for (const copies of groups.values()) {
+    // Named by a copy of the earliest of the given jobs that has one (the job under review comes first), so a job whose
+    // screens look exactly like an earlier job's still finds them as its own.
+    const job = jobs.find((j) => copies.some((c) => c.job === j))!;
+    const first = copies.filter((c) => c.job === job).sort(byName)[0]!;
+    out.push({ name: first.name, job, bytes: first.size, copies: copies.length });
+  }
+  return out.sort(byName);
+}
+
+/** The ui-screenshots archive of the run a link names, as bytes, for an index and later retrieval (J-121). */
+export async function downloadScreenshotArchive(o: { fetch: Fetch; runLink: string; token?: string }): Promise<{ ok: true; archive: Uint8Array; run: string } | Refused> {
+  return downloadArtifact({ ...o, artifact: ARTIFACT_NAME });
 }
 
 /** Downloads one artifact of the run a link names, by name; a missing, expired or refused one is a refusal. */
