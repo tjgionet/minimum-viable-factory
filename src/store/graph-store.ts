@@ -89,6 +89,8 @@ export interface RunUsage {
   costUsd: number;
   /** Tokens read from the prompt cache, present once a call read from it (ADR-0034); counted in tokens too. */
   cacheReadTokens?: number;
+  /** Calls that failed with no usage reported, such as a timeout: their cost is unknown (kit E12). */
+  unpricedCalls?: number;
 }
 
 /** How a run ended, and why (kit budgets table and run endings, E7). */
