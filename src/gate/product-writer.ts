@@ -47,6 +47,24 @@ class GateRefusal extends Error {
   }
 }
 
+/**
+ * Asks again when a read (GET) loses its connection: a thrown network error, not a GitHub answer, which is returned
+ * as it is. A write is never repeated, since it may have landed (live run 50974069872: "other side closed").
+ */
+export function withNetworkRetry(fetch: Fetch, o: { attempts: number; wait: (ms: number) => Promise<void> }): Fetch {
+  return async (url, init) => {
+    const read = (init?.method ?? "GET").toUpperCase() === "GET";
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await fetch(url, init);
+      } catch (e) {
+        if (!read || attempt >= o.attempts) throw e;
+        await o.wait(1000 * attempt);
+      }
+    }
+  };
+}
+
 export interface GateAppOptions { fetch: Fetch; appId: number; privateKey: string; factoryRepository: string; now: () => Date }
 export type RepositoryClient = Awaited<ReturnType<ReturnType<typeof gateAppClient>["repositoryClient"]>>;
 
@@ -56,6 +74,7 @@ export type RepositoryClient = Awaited<ReturnType<ReturnType<typeof gateAppClien
  * and the app's own bot login.
  */
 export function gateAppClient(o: GateAppOptions) {
+  o = { ...o, fetch: withNetworkRetry(o.fetch, { attempts: 3, wait: (ms) => new Promise((r) => setTimeout(r, ms)) }) };
   const asApp = (url: string, init: { method?: string; body?: unknown } = {}) => o.fetch(url, {
     method: init.method ?? "GET",
     headers: { ...HEADERS, authorization: `Bearer ${appJwt(o.appId, o.privateKey, o.now())}`, ...(init.body ? { "content-type": "application/json" } : {}) },
