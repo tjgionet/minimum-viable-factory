@@ -14,7 +14,8 @@ export type Exec = (args: string[], request: string) => { status: number | null;
 
 /** The AWS CLI arguments for Converse. awsExec adds the request file. */
 export function converseArgs(region: string): string[] {
-  return ["bedrock-runtime", "converse", "--region", region, "--output", "json"];
+  // The CLI waits 60 s for a reply by default; a build reply that writes whole files can take minutes.
+  return ["bedrock-runtime", "converse", "--region", region, "--output", "json", "--cli-read-timeout", "600"];
 }
 
 /**
