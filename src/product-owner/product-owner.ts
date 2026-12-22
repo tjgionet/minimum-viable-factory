@@ -11,6 +11,7 @@
 //   ## Jobs       | Job | Title | Requires | Anchors | Status | one row per job; requires comma-separated, anchors in backticks
 // Each PRD file holds the outcome's personas and done-when list, and a "### J-n Title" section per job with its
 // requires, anchors and criteria.
+import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
 import { createHash } from "node:crypto";
 import { parseOutcome } from "../outcomes/parse.ts";
 import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
@@ -342,7 +343,17 @@ export interface ProposeOptions {
   /** The run's metered model call (src/run/run.ts): it refuses a call at a cap with CapReached. */
   call: MeteredCall;
   marker?: string;
+  /** The product's locked tests, to read before proposing (J-123, ADR-0040). Without it, one call as before. */
+  planning?: PlanningContext;
 }
+
+/** The product owner's rules with the locked tests' index (J-123, ADR-0040). */
+export const PRODUCT_OWNER_PLANNING_RULES = [
+  PLANNING_RULES,
+  "Write criteria that hold beside the locked tests. Where the outcome itself requires a locked test to change, give",
+  "the job that needs it a criterion that begins 'Owner: change locked test <path> \"<test name>\"' and says why, so",
+  "the owner can approve that change before any build.",
+].join("\n");
 
 /** Checks the outcome's repository, asks the model once, checks its proposal, and returns the patch as data. */
 export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; proposal: Proposal; patch: ProductPatch } | Refused> {
@@ -365,13 +376,20 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
   const productGraph = parseProductGraph(graph);
   if (!productGraph.ok) return productGraph;
 
-  const prompt = buildPrompt(PRODUCT_OWNER_INSTRUCTIONS, [
+  const marker = o.marker ?? newMarker();
+  const blocks = [
     { label: `the outcome ${o.outcome.file}`, content: o.outcome.text },
     { label: `graph.md in ${repository}`, content: graph ?? "(none yet)" },
-  ], o.marker ?? newMarker());
-  const response = await o.call({ intentId: o.intentId, prompt });
+  ];
+  let output: string;
+  if (o.planning === undefined) {
+    output = (await o.call({ intentId: o.intentId, prompt: buildPrompt(PRODUCT_OWNER_INSTRUCTIONS, blocks, marker) })).output;
+  } else {
+    const prompt = buildPrompt(`${PRODUCT_OWNER_INSTRUCTIONS}\n${PRODUCT_OWNER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning)], marker);
+    output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
+  }
 
-  const checked = checkProposal(response.output, { repository, factoryRepository: o.factoryRepository, productGraph });
+  const checked = checkProposal(output, { repository, factoryRepository: o.factoryRepository, productGraph });
   if (!checked.ok) return checked;
   return { ok: true, proposal: checked.proposal, patch: buildPatch(checked.proposal, outcome, o.factoryRepository, graph) };
 }

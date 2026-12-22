@@ -9,6 +9,7 @@
 // evidence, or waiting for the owner after its rounds are used. If every challenged job is held, it makes no model
 // call and refuses with waiting_for_owner (or no_open_challenge if none is waiting). It returns the challenges waiting
 // for the owner either way. Tests: tests/J-103/rounds-run.test.ts.
+import type { PlanningContext } from "../planning/locked-tests.ts";
 import { CapReached, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
 import type { ReadState } from "../store/records.ts";
@@ -48,6 +49,8 @@ export async function reviseForOutcome(o: {
   readRecords(repository: string): Promise<ReadState>;
   /** Whether a job has tests on the product's main (ADR-0025). */
   hasTests?(repository: string, job: string): Promise<boolean>;
+  /** The product's locked tests for the planning agent (J-123, ADR-0040); without it, one call as before. */
+  planning?(repository: string): Promise<PlanningContext>;
   model: Model;
   caps: RunCaps;
   now: () => Date;
@@ -111,6 +114,7 @@ export async function reviseForOutcome(o: {
     const r = await reviseJobs({
       intentId: `revise:${o.outcomeFile}`, outcome: { file: o.outcomeFile, text }, repository,
       prd: { path: prd, text: prdText }, challenges, proven, ownerReasons, call: meter.call,
+      ...(o.planning ? { planning: await o.planning(repository) } : {}),
     });
     if (!r.ok) return refused(r.reason, r.detail);
     return { ok: true, patch: r.patch, skipped, waiting, usage: { ...meter.usage } };

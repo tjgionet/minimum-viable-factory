@@ -4,6 +4,7 @@
 // run's metered call. Its output is untrusted: parsed strictly and checked here; a challenge may name only a job it
 // was given. The reviewer writes nothing: src/reviewer/challenges.ts records what it raises.
 // Tests: tests/J-103/reviewer.test.ts.
+import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
 import { parseOutcome } from "../outcomes/parse.ts";
 import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
 import type { MeteredCall } from "../run/run.ts";
@@ -85,7 +86,16 @@ export interface ReviewOptions {
   /** The run's metered model call (src/run/run.ts): it refuses a call at a cap with CapReached. */
   call: MeteredCall;
   marker?: string;
+  /** The product's locked tests, to read before reviewing (J-123, ADR-0040). Without it, one call as before. */
+  planning?: PlanningContext;
 }
+
+/** The criteria reviewer's rules with the locked tests' index (J-123, ADR-0040). */
+export const REVIEWER_PLANNING_RULES = [
+  PLANNING_RULES,
+  "Raise a challenge on any criterion that a locked test makes impossible, or that a locked test contradicts, naming",
+  "the test file and the test in it, and what the conflict is.",
+].join("\n");
 
 /** Asks the model once to read the jobs' criteria against the outcome, and returns its checked challenges. */
 export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; challenges: Challenge[] } | ReviewRefused> {
@@ -96,12 +106,18 @@ export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; chal
   }
   if (o.jobs.length === 0) return refuse(REVIEW_REFUSALS.noJobs, "there are no jobs to review");
   const jobs = o.jobs.map((j) => ({ id: j.id, title: j.title, criteria: j.criteria }));
-  const prompt = buildPrompt(REVIEWER_INSTRUCTIONS, [
+  const marker = o.marker ?? newMarker();
+  const blocks = [
     { label: `the outcome ${o.outcome.file}`, content: o.outcome.text },
     { label: "the jobs and their acceptance criteria", content: JSON.stringify(jobs, null, 2) },
-  ], o.marker ?? newMarker());
-  const response = await o.call({ intentId: o.intentId, prompt });
-  return checkReview(response.output, jobs.map((j) => j.id));
+  ];
+  if (o.planning === undefined) {
+    const response = await o.call({ intentId: o.intentId, prompt: buildPrompt(REVIEWER_INSTRUCTIONS, blocks, marker) });
+    return checkReview(response.output, jobs.map((j) => j.id));
+  }
+  const prompt = buildPrompt(`${REVIEWER_INSTRUCTIONS}\n${REVIEWER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning)], marker);
+  const output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
+  return checkReview(output, jobs.map((j) => j.id));
 }
 
 /** The jobs in a product's PRD file: each "### J-n Title" section, and its "- " criteria lines. */
