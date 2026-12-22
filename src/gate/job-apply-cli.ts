@@ -38,7 +38,7 @@ const privateKey = r.stdout;
 const app = { fetch: globalThis.fetch as any, appId, privateKey, factoryRepository: need("GITHUB_REPOSITORY"), now: () => new Date() };
 const writer = jobWriter(app);
 const result = await applyAndMerge({
-  writer, patch, attempts: 40, pollMs: 15_000,
+  writer, patch, attempts: 80, pollMs: 15_000, // 20 minutes: a product's checks took 14.5 (run 51133516170)
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 });
 const what = `${patch.job} ${patch.stage}`;
