@@ -307,7 +307,19 @@ export function jobEvidence(o: GateAppOptions) {
           await store.recordEvidence(ev);
           recorded.push(ev);
         }
-        if (recorded.length === 0) return { recorded, regressions: [] as string[], resolved: [] as string[] };
+        // A test file gone from main proves nothing, and proves again when it is back (the kit leaves superseded items out).
+        const onMain = new Set(testFiles);
+        const known = new Set(ctx.jobs.map((j) => j.id));
+        let statusChanged = false;
+        for (const node of await store.listNodes({ graph: "exploration", kind: "test" })) {
+          const job = (node.payload as { job?: unknown } | undefined)?.job;
+          if (typeof job !== "string" || !known.has(job)) continue;
+          const want = onMain.has(node.id) ? "open" : "superseded";
+          if (node.status === want || (want === "open" && node.status !== "superseded")) continue;
+          await store.setStatus(node.id, want);
+          statusChanged = true;
+        }
+        if (recorded.length === 0 && !statusChanged) return { recorded, regressions: [] as string[], resolved: [] as string[] };
         const after = new Set(await provenJobIds(store, PRODUCT_CHECKS, o.now()));
         const open = await openRegressions(store);
         const regressions = [...before].filter((j) => !after.has(j)).sort();
