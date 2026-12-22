@@ -26,12 +26,12 @@ const result = await reviewForOutcome({
   outcomeFile,
   readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),
   factoryRepository: need("GITHUB_REPOSITORY"),
-  readFile: githubFileReader(globalThis.fetch as any),
+  readFile: githubFileReader(globalThis.fetch as any, process.env["RECORDS_READ_TOKEN"]),
   readRecords: async (repository) => {
     const snap = await readRecords(githubApiCall(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"]));
     return (f) => snap.texts.get(f);
   },
-  hasTests: githubTestsReader(globalThis.fetch as any),
+  hasTests: githubTestsReader(globalThis.fetch as any, process.env["RECORDS_READ_TOKEN"]),
   model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 8000 }),
   caps: capsFromEnv(env, now()),
   now,

@@ -32,13 +32,18 @@ const FILE_PATH = /^[A-Za-z0-9_.][A-Za-z0-9._\/-]{0,299}$/;
 const REPOSITORY = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 type Fetch = (url: string, init?: { headers?: Record<string, string> }) => Promise<Response>;
 
-/** Reads a file from a product repository's main through GitHub's API; undefined if it is absent. */
-export function githubFileReader(fetch: Fetch): (repository: string, path: string) => Promise<string | undefined> {
+/** The bearer authorization for a read token, or none: unauthenticated reads share a 60-an-hour limit and fail with 403. */
+function authorization(token: string | undefined): Record<string, string> {
+  return token ? { authorization: `Bearer ${token}` } : {};
+}
+
+/** Reads a file from a product repository's main through GitHub's API, with the read token if given; undefined if it is absent. */
+export function githubFileReader(fetch: Fetch, token?: string): (repository: string, path: string) => Promise<string | undefined> {
   return async (repository, path) => {
     if (!REPOSITORY.test(repository)) throw new Error(`not a repository: ${JSON.stringify(repository)}`);
     if (!FILE_PATH.test(path) || path.split("/").some((s) => s === "" || s === "." || s === "..")) throw new Error(`not a file path: ${JSON.stringify(path)}`);
     const res = await fetch(`https://api.github.com/repos/${repository}/contents/${path}?ref=main`, {
-      headers: { accept: "application/vnd.github.raw+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-reviewer" },
+      headers: { accept: "application/vnd.github.raw+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-reviewer", ...authorization(token) },
     });
     if (res.status === 404) return undefined;
     if (!res.ok) throw new Error(`GitHub refused reading ${repository}'s ${path} (${res.status})`);
@@ -48,14 +53,14 @@ export function githubFileReader(fetch: Fetch): (repository: string, path: strin
 
 /**
  * Whether a job has tests on a product repository's main: a non-empty tests/<job>/ folder, read through GitHub's API
- * with no credential.
+ * with the read token if given.
  */
-export function githubTestsReader(fetch: Fetch): (repository: string, job: string) => Promise<boolean> {
+export function githubTestsReader(fetch: Fetch, token?: string): (repository: string, job: string) => Promise<boolean> {
   return async (repository, job) => {
     if (!REPOSITORY.test(repository)) throw new Error(`not a repository: ${JSON.stringify(repository)}`);
     if (!/^J-[0-9]{1,6}$/.test(job)) throw new Error(`not a job: ${JSON.stringify(job)}`);
     const res = await fetch(`https://api.github.com/repos/${repository}/contents/tests/${job}?ref=main`, {
-      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-reviewer" },
+      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-reviewer", ...authorization(token) },
     });
     if (res.status === 404) return false;
     if (!res.ok) throw new Error(`GitHub refused reading ${repository}'s tests/${job} (${res.status})`);
