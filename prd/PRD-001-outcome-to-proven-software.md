@@ -88,6 +88,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - After recording a refused attempt (J-115, J-117), the gate comments once on the refused pull request with the refusal and closes it, keeping its branch. It closes only an open, unmerged pull request opened by its own app on a `factory/` branch of that product.
 - Test: an open gate pull request is commented on and closed; a merged, closed, other author's or non-factory pull request is left alone and nothing is written.
 
+### J-120 The implementer's brief lists every failure that still applies (ADR-0037)
+- Besides the latest fact, the brief lists the failing tests and unit files of up to four earlier refused attempts at the job whose tests hash equals the job's current tests, each once with its most recent message, leaving out those the latest attempt already lists. Earlier diffs are not shown; a fact with no tests hash is never combined.
+- Test: two refused attempts with different failing tests and the current tests' hash both show their failures, with only the latest diff; an earlier attempt with another tests hash, or no hash, is left out; at most four earlier attempts are combined.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
