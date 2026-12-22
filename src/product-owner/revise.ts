@@ -13,6 +13,7 @@
 // Once the gate has merged a revision, the reviewer reads the new criteria; src/reviewer/challenges.ts recordReview
 // then resolves the challenges raised against the old ones, and opens any gap the revision did not close.
 // Nothing here writes anywhere. Tests: tests/J-103/revise.test.ts.
+import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
 import { createHash } from "node:crypto";
 import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
 import type { MeteredCall } from "../run/run.ts";
@@ -297,13 +298,23 @@ export interface ReviseOptions {
   /** The run's metered model call (src/run/run.ts): it refuses a call at a cap with CapReached. */
   call: MeteredCall;
   marker?: string;
+  /** The product's locked tests, to read before revising (J-123, ADR-0040). Without it, one call as before. */
+  planning?: PlanningContext;
 }
+
+/** The reviser's rules with the locked tests' index (J-123, ADR-0040). */
+export const REVISER_PLANNING_RULES = [
+  PLANNING_RULES,
+  "Revise each criterion so it holds beside the locked tests; where only a change to a locked test could satisfy a",
+  "challenge, say so in the criterion, beginning 'Owner: change locked test <path> \"<test name>\"', and why.",
+].join("\n");
 
 /** Asks the model once to revise the challenged jobs' criteria, checks its answer, and returns the patch as data. */
 export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: RevisionPatch } | ReviseRefused> {
   const challenged = [...new Set(o.challenges.map((c) => c.job))].filter((j) => !o.proven.includes(j));
   const reasons = (o.ownerReasons ?? []).filter((r) => challenged.includes(r.job)).map((r) => ({ job: r.job, reason: r.reason }));
-  const prompt = buildPrompt(REVISER_INSTRUCTIONS, [
+  const marker = o.marker ?? newMarker();
+  const blocks = [
     { label: `the outcome ${o.outcome.file}`, content: o.outcome.text },
     { label: `${o.prd.path} in ${o.repository}`, content: o.prd.text },
     {
@@ -311,9 +322,15 @@ export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: R
       content: JSON.stringify(o.challenges.filter((c) => challenged.includes(c.job)).map((c) => ({ job: c.job, missing: c.missing, why: c.why })), null, 2),
     },
     ...(reasons.length === 0 ? [] : [{ label: "the owner's reasons for sending jobs back", content: JSON.stringify(reasons, null, 2) }]),
-  ], o.marker ?? newMarker());
-  const response = await o.call({ intentId: o.intentId, prompt });
-  const checked = checkRevisionOutput(response.output, { prd: o.prd.text, challenged, proven: o.proven });
+  ];
+  let output: string;
+  if (o.planning === undefined) {
+    output = (await o.call({ intentId: o.intentId, prompt: buildPrompt(REVISER_INSTRUCTIONS, blocks, marker) })).output;
+  } else {
+    const prompt = buildPrompt(`${REVISER_INSTRUCTIONS}\n${REVISER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning)], marker);
+    output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
+  }
+  const checked = checkRevisionOutput(output, { prd: o.prd.text, challenged, proven: o.proven });
   if (!checked.ok) return checked;
   return {
     ok: true,

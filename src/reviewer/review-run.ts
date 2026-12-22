@@ -6,6 +6,7 @@
 // ADR-0025: with the product's records and its tests on main, it reads only the jobs src/reviewer/rounds.ts does not
 // hold (tested, has evidence, rounds used, waiting for the owner), and makes no model call if none is left. It
 // returns the jobs it skipped and why, and the challenges waiting for the owner. Tests: tests/J-103/rounds-run.test.ts.
+import type { PlanningContext } from "../planning/locked-tests.ts";
 import { CapReached, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
@@ -93,6 +94,8 @@ export async function reviewForOutcome(o: {
   readRecords?(repository: string): Promise<ReadState>;
   /** Whether a job has tests on the product's main (ADR-0025). */
   hasTests?(repository: string, job: string): Promise<boolean>;
+  /** The product's locked tests for the planning agent (J-123, ADR-0040); without it, one call as before. */
+  planning?(repository: string): Promise<PlanningContext>;
   model: Model;
   caps: RunCaps;
   now: () => Date;
@@ -143,7 +146,10 @@ export async function reviewForOutcome(o: {
   }
 
   try {
-    const r = await reviewCriteria({ intentId: `review:${o.outcomeFile}`, outcome: { file: o.outcomeFile, text }, jobs, call: meter.call });
+    const r = await reviewCriteria({
+      intentId: `review:${o.outcomeFile}`, outcome: { file: o.outcomeFile, text }, jobs, call: meter.call,
+      ...(o.planning ? { planning: await o.planning(repository) } : {}),
+    });
     if (!r.ok) return refused(r.reason, r.detail);
     return { ok: true, repository, prd, jobs, challenges: r.challenges, skipped, waiting, usage: { ...meter.usage } };
   } catch (e) {

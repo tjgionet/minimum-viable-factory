@@ -2,6 +2,7 @@
 // The propose job of .github/workflows/product-owner.yml (J-102, ADR-0022, ADR-0023). Runs in factory-agents with
 // the agents' AWS credentials. Makes the product owner's one model call through the run's caps, and hands the checked
 // patch to the gate's job as the step output "patch". Writes nothing anywhere else.
+import { githubPlanningContext, type PlanningContext } from "../planning/locked-tests.ts";
 import { appendFileSync, readFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
 import { bedrockCliModel } from "../run/bedrock-cli.ts";
@@ -15,7 +16,10 @@ const need = (name: string) => {
 };
 const outcomeFile = process.argv[2] ?? "";
 const now = () => new Date();
+// J-123 (ADR-0040): the product's locked tests, indexed, for the agent to read; what it read is printed below.
+let planned: PlanningContext | undefined;
 const result = await proposeForOutcome({
+  planning: async (repository: string) => (planned = await githubPlanningContext(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"])),
   outcomeFile,
   readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),
   factoryRepository: need("GITHUB_REPOSITORY"),
@@ -25,7 +29,8 @@ const result = await proposeForOutcome({
   now,
 });
 
-const usage = `${result.usage.calls} call, ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
+const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
+if (planned) console.log(`Planning: ${planned.index.length} locked test file(s) indexed; read ${planned.reads.length}${planned.reads.length > 0 ? `: ${planned.reads.join(", ")}` : ""}${planned.refused.length > 0 ? `; refused ${planned.refused.join(", ")}` : ""}.`);
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };
 if (!result.ok) {
   console.log(`Refused: ${result.reason}: ${result.detail} (${usage})`);

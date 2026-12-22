@@ -5,6 +5,7 @@
 // criteria challenge), and hands the checked revision to the gate's job as the step output "revision". Writes
 // nothing anywhere else. It does not revise a job ADR-0025 holds; the summary lists the challenges waiting for the
 // owner, by ID. If every challenged job waits for the owner it calls no model and ends without failing.
+import { githubPlanningContext, type PlanningContext } from "../planning/locked-tests.ts";
 import { appendFileSync, readFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
 import { bedrockCliModel } from "../run/bedrock-cli.ts";
@@ -24,7 +25,10 @@ const need = (name: string) => {
 const outcomeFile = process.argv[2] ?? "";
 const now = () => new Date();
 const fetch = globalThis.fetch as any;
+// J-123 (ADR-0040): the product's locked tests, indexed, for the agent to read; what it read is printed below.
+let planned: PlanningContext | undefined;
 const result = await reviseForOutcome({
+  planning: async (repository: string) => (planned = await githubPlanningContext(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"])),
   outcomeFile,
   readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),
   factoryRepository: need("GITHUB_REPOSITORY"),
@@ -39,7 +43,8 @@ const result = await reviseForOutcome({
   now,
 });
 
-const usage = `${result.usage.calls} call, ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
+const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
+if (planned) console.log(`Planning: ${planned.index.length} locked test file(s) indexed; read ${planned.reads.length}${planned.reads.length > 0 ? `: ${planned.reads.join(", ")}` : ""}${planned.refused.length > 0 ? `; refused ${planned.refused.join(", ")}` : ""}.`);
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };
 const holds = holdsSummary(result.skipped, result.waiting);
 for (const w of result.waiting) console.log(`  waiting for the owner: ${w.id} (${w.job}): ${w.missing}`);

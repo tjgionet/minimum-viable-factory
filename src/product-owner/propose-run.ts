@@ -3,6 +3,7 @@
 // model call through a meter that enforces the run's caps, and returns the checked patch. The patch crosses to the
 // gate's job as one base64 line, and the gate reads it back strictly: it trusts nothing an agent job hands it.
 // Nothing here writes anywhere. Tests: tests/J-102/product-owner-workflow.test.ts.
+import type { PlanningContext } from "../planning/locked-tests.ts";
 import { CapReached, ModelCallError, type MeteredCall, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
 import { outcomeRepository, proposeJobs, type ProductPatch, type Proposal, type Refusal } from "./product-owner.ts";
@@ -107,6 +108,8 @@ export async function proposeForOutcome(o: {
   readOutcome(file: string): string;
   factoryRepository: string;
   readGraph(repository: string): Promise<string | undefined>;
+  /** The product's locked tests for the planning agent (J-123, ADR-0040); without it, one call as before. */
+  planning?(repository: string): Promise<PlanningContext>;
   model: Model;
   caps: RunCaps;
   now: () => Date;
@@ -140,6 +143,7 @@ export async function proposeForOutcome(o: {
       granted: repository === undefined ? [] : [repository],
       readGraph,
       call: meter.call,
+      ...(o.planning && repository !== undefined && repository.toLowerCase() !== o.factoryRepository.toLowerCase() ? { planning: await o.planning(repository) } : {}),
     });
     if (!r.ok) return refused(r.reason, r.detail);
     return { ok: true, proposal: r.proposal, patch: r.patch, usage: { ...meter.usage } };
