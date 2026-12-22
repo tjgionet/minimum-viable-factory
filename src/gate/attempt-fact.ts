@@ -139,8 +139,11 @@ export function checkFact(v: unknown): AttemptFact {
   return f;
 }
 
-/** The fact as the implementer's brief shows it. */
-export function factText(f: AttemptFact): string {
+/** At most this many earlier attempts' failures are listed beside the latest (ADR-0037). */
+export const EARLIER_ATTEMPTS = 4;
+
+/** The fact as the implementer's brief shows it, with the failures of earlier attempts that still apply (ADR-0037). */
+export function factText(f: AttemptFact, earlier: readonly AttemptFact[] = []): string {
   const out: string[] = [`It was built on ${f.base} and changed: ${f.changed.join(", ") || "(nothing)"}.`];
   if (f.tests.length > 0) {
     out.push("", "Failing tests:");
@@ -150,5 +153,19 @@ export function factText(f: AttemptFact): string {
   if (f.typecheck !== undefined) out.push("", "The type check's output:", f.typecheck);
   if (f.unreadable !== undefined) out.push("", "Reports that could not be read:", ...f.unreadable.map((u) => `- ${u}`));
   out.push("", "The change it made:", f.diff || "(none)");
+  // Each earlier failing test once, newest message first, and none the latest attempt already lists.
+  const key = (t: FailingTest) => `${t.file}\u0000${t.project}\u0000${t.title}`;
+  const seen = new Set(f.tests.map(key));
+  const tests: FailingTest[] = [];
+  const units: string[] = [];
+  for (const e of [...earlier].reverse()) {
+    for (const t of e.tests) if (!seen.has(key(t))) { seen.add(key(t)); tests.push(t); }
+    for (const u of e.unitFiles) if (!f.unitFiles.includes(u) && !units.includes(u)) units.push(u);
+  }
+  if (tests.length > 0 || units.length > 0) {
+    out.push("", "Tests that failed in earlier attempts too: fix them together with the ones above.");
+    for (const t of tests) out.push(`- ${t.file} [${t.project}] ${t.title}`, ...t.message.split("\n").map((l) => `    ${l}`));
+    for (const u of units) out.push(`- unit test file ${u}`);
+  }
   return out.join("\n");
 }
