@@ -95,3 +95,28 @@ export async function attemptFactFromGitHub(o: GateAppOptions, d: { repository: 
   await list(`tests/${d.patch.job}`);
   return attemptFact({ base: d.patch.baseSha, files, ...reports, tests });
 }
+
+/**
+ * J-119: closes the pull request of an implementation the gate refused, after the refusal is recorded. Only an open,
+ * unmerged pull request the gate's own app opened on a factory/ branch of this product; anything else is left alone.
+ * It comments once with the refusal, then closes it. The branch is kept.
+ */
+export async function closeRefusedPull(o: GateAppOptions, d: { repository: string; pr: string; reason: string; detail: string }): Promise<{ ok: true } | Refused> {
+  const notClosed = (detail: string) => refused("not_closed", detail);
+  const m = /^https:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)\/pull\/([0-9]{1,9})$/.exec(d.pr);
+  if (m === null || m[1]!.toLowerCase() !== d.repository.toLowerCase()) return notClosed(`${JSON.stringify(d.pr)} is not a pull request of ${d.repository}`);
+  const number = m[2]!;
+  const app = gateAppClient(o);
+  const c = await app.repositoryClient(d.repository);
+  const pull = await readPullMetadata(c, number);
+  const bot = await app.botLogin();
+  if (pull.state !== "open" || pull.merged === true) return notClosed(`pull request ${number} is not open`);
+  if (pull.user.login !== bot) return notClosed(`pull request ${number} was not opened by the gate (${bot})`);
+  if (!pull.head.ref.startsWith("factory/")) return notClosed(`pull request ${number} is not on a factory/ branch`);
+  const body = `Refused (${d.reason}): ${d.detail.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 1000)}. The refusal and what the attempt learned are in the product's records; the job's next attempt is shown them.`;
+  const comment = await c.call(`/issues/${number}/comments`, { method: "POST", body: { body } });
+  if (!comment.ok) throw new Error(`GitHub refused the comment (${comment.status})`);
+  const close = await c.call(`/pulls/${number}`, { method: "PATCH", body: { state: "closed" } });
+  if (!close.ok) throw new Error(`GitHub refused closing the pull request (${close.status})`);
+  return { ok: true };
+}

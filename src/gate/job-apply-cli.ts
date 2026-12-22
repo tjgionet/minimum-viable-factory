@@ -14,7 +14,7 @@ import { jobWriter } from "./job-writer.ts";
 import { applyAndMerge } from "./product-apply.ts";
 import { jobEvidence } from "./job-evidence.ts";
 import { recordWorkLine } from "./agent-work-records.ts";
-import { attemptRecords, attemptFactFromGitHub } from "./attempt-records.ts";
+import { attemptRecords, attemptFactFromGitHub, closeRefusedPull } from "./attempt-records.ts";
 import type { AttemptFact } from "./attempt-fact.ts";
 import { readRunArtifact } from "../reviewer/screenshots.ts";
 import { COUNTED_REFUSALS } from "../store/attempts.ts";
@@ -76,6 +76,17 @@ if (result.status !== "merged") {
     const said = rec.ok ? `Recorded the refused attempt at ${patch.job}${rec.commit ? ` (records commit ${rec.commit})` : ""}.` : `Did not record the refused attempt (${rec.reason}): ${rec.detail}`;
     console.log(said);
     if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${said}\n`);
+    // J-119: the refused pull request is closed once its refusal is recorded; a failure to close is only logged.
+    if (rec.ok && result.pr) {
+      let closed: string;
+      try {
+        const c = await closeRefusedPull(app, { repository: patch.repository, pr: result.pr, reason: result.reason, detail: result.detail });
+        closed = c.ok ? `Closed the refused pull request ${result.pr}.` : `Left the refused pull request open (${c.reason}): ${c.detail}`;
+      } catch (e) {
+        closed = `Could not close the refused pull request ${result.pr}: ${(e as Error).message}.`;
+      }
+      console.log(closed);
+    }
   }
   process.exit(1);
 }
