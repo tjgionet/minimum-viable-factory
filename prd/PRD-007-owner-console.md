@@ -49,3 +49,9 @@ The console adds no new authority: everything it does, the owner could do in Git
 - `front` enforces a per-day cap on calls and tokens, and its concurrency is limited. The AWS Budgets alert covers Bedrock spend for both the console and the factory.
 - Every chat call is logged with draft, model, prompt and reply hashes, tokens, and cost; every `pusher` action with its draft and result.
 - Test: a fixture day over the cap is refused with a clear message; every call in a fixture conversation has a complete log record.
+
+### J-708 The console chat uses a 1-hour prompt cache, and its meter prices cached tokens (ADR-0034)
+- Every ConverseStream request from the chat carries a `cachePoint` with a 1-hour TTL after the last block of the last user message and after the last block of the user message before it, if any.
+- `spend.ts` prices input, cache writes (at the 1-hour write price), cache reads and output; the day's token count adds all four. Each call's log line records the cached tokens.
+- The Lambda function, its role and its stack do not change.
+- Test: a fixture conversation's requests carry the cache points in those places; a stream whose usage reports cache reads and writes is priced and counted exactly.

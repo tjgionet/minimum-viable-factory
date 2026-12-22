@@ -1,0 +1,253 @@
+# J-109 (ADR-0026, ADR-0024, ADR-0007, ADR-0022): the design reviewer reads the screenshots of each proven UI job of
+# one outcome, from the run that proved it, and records what a person in the outcome's personas would find hard as
+# design findings that wait for the owner and never make a job unproven. Started only by the owner.
+#   review (factory-agents): reads the product's records and each proving run's ui-screenshots artifact, all before
+#     any model call, with this workflow's own token (the product is public); then one model call per job, through
+#     the agents' role and the run's caps. Its output is checked by code, shown in the step summary, and handed on.
+#     It writes nothing.
+#   record (factory-gate): the gate decodes the reviews strictly, checks them again against the product's records,
+#     and records the findings there with the gate app's token for that one repository. It calls no model.
+#   dismiss (factory-gate): the owner dismisses one design finding, with a reason; the gate checks again that the one
+#     dismissing is the owner. Needs product, finding and reason.
+#   report (factory-agents) and merge (factory-gate): J-110, ADR-0030. After a review is recorded, or with the action
+#     merge: the reporter's one model call proposes which open findings say the same thing; the gate merges code's
+#     exact duplicates and those groups, checked again, in one records commit. Needs outcome.
+# Nothing secret is in GitHub: AWS credentials come from GitHub OIDC and expire within the hour.
+name: Design reviewer
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "review (review the outcome's proven UI jobs' screenshots, then merge duplicates), merge (merge duplicate findings only) or dismiss (dismiss one design finding)"
+        required: true
+        type: choice
+        options:
+          - review
+          - merge
+          - dismiss
+      outcome:
+        description: "review or merge: the approved outcome, for example outcomes/tic-tac-toe.md"
+        required: false
+        type: string
+      product:
+        description: "dismiss: the product repository, owner/name, for example tjgionet/tictactoe"
+        required: false
+        type: string
+      finding:
+        description: "dismiss: the design finding's ID"
+        required: false
+        type: string
+      reason:
+        description: "dismiss: why the finding is dismissed"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && inputs.action == 'review'
+    runs-on: ubuntu-latest
+    environment: factory-agents
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    outputs:
+      design: ${{ steps.review.outputs.design }}
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: design-reviewer-${{ github.run_id }}
+      FACTORY_MODEL_ID: ${{ vars.FACTORY_MODEL_ID }}
+      FACTORY_CAP_CALLS: ${{ vars.FACTORY_CAP_CALLS }}
+      FACTORY_CAP_TOKENS: ${{ vars.FACTORY_CAP_TOKENS }}
+      FACTORY_CAP_COST_USD: ${{ vars.FACTORY_CAP_COST_USD }}
+      FACTORY_CAP_MINUTES: ${{ vars.FACTORY_CAP_MINUTES }}
+      # Reads the public product's records and its runs' screenshots (owner's choice, 2026-12-20).
+      RECORDS_READ_TOKEN: ${{ github.token }}
+      ARTIFACT_READ_TOKEN: ${{ github.token }}
+      OUTCOME: ${{ inputs.outcome }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Review the proven jobs' screenshots
+        id: review
+        run: node src/reviewer/design-review-cli.ts "$OUTCOME"
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  record:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.review.outputs.design != ''
+    needs: review
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      DESIGN: ${{ needs.review.outputs.design }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Record the design findings in the product's records
+        run: node src/gate/design-records-cli.ts record
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  report:
+    # With merge, review and record are skipped; with review, it runs once the review is recorded (or had nothing new).
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && !cancelled() && inputs.action != 'dismiss' && needs.review.result != 'failure' && needs.record.result != 'failure'
+    needs: [review, record]
+    runs-on: ubuntu-latest
+    environment: factory-agents
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      merge: ${{ steps.report.outputs.merge }}
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: reporter-${{ github.run_id }}
+      FACTORY_MODEL_ID: ${{ vars.FACTORY_MODEL_ID }}
+      FACTORY_CAP_CALLS: ${{ vars.FACTORY_CAP_CALLS }}
+      FACTORY_CAP_TOKENS: ${{ vars.FACTORY_CAP_TOKENS }}
+      FACTORY_CAP_COST_USD: ${{ vars.FACTORY_CAP_COST_USD }}
+      FACTORY_CAP_MINUTES: ${{ vars.FACTORY_CAP_MINUTES }}
+      RECORDS_READ_TOKEN: ${{ github.token }}
+      OUTCOME: ${{ inputs.outcome }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Propose which open design findings say the same thing
+        id: report
+        run: node src/reviewer/merge-cli.ts "$OUTCOME"
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  merge:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && !cancelled() && needs.report.result == 'success' && needs.report.outputs.merge != ''
+    needs: report
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      MERGE: ${{ needs.report.outputs.merge }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Merge the duplicate design findings in the product's records
+        run: node src/gate/design-records-cli.ts merge
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  dismiss:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && inputs.action == 'dismiss'
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      PRODUCT: ${{ inputs.product }}
+      FINDING: ${{ inputs.finding }}
+      REASON: ${{ inputs.reason }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Dismiss the design finding
+        run: node src/gate/design-records-cli.ts dismiss
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"

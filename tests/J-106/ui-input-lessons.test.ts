@@ -31,3 +31,12 @@ test("the implementer is told to use one fixed value when the criteria give a ti
   assert.match(i, /range/i);
   assert.match(i, /one fixed value/i);
 });
+
+// Live run 50566227833 (tictactoe#29): J-5's code added src/gameLogic.ts, and src/serve.ts, which stripped types with
+// regular expressions, sent the browser broken JavaScript; the app never loaded and every browser test timed out.
+test("the implementer is told to strip types with node:module's stripTypeScriptTypes, never regular expressions", () => {
+  const i = IMPLEMENTER_INSTRUCTIONS;
+  assert.match(i, /stripTypeScriptTypes/);
+  assert.match(i, /node:module/);
+  assert.match(i, /regular expressions/i);
+});

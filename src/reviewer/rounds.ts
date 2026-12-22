@@ -10,10 +10,13 @@
 //   - after a job's ROUND_LIMIT-th round, the reviewer does not read it again ("rounds_used"), and its open criteria
 //     challenges wait for the owner ("waiting_for_owner"): the product owner does not revise it either. The owner
 //     dismisses each one, or sends the job back, which grants it one more round from then on (sendBack below). Only
-//     the owner can send a job back, with a reason, and only a job that is waiting.
+//     the owner can send a job back, with a reason, and only a job that is waiting;
+//   - a job the gate refused ATTEMPT_LIMIT times is waiting for the owner too (J-115): a send-back resets its count
+//     of refused attempts (src/store/attempts.ts).
 // Tests: tests/J-103/rounds.test.ts.
 import { randomUUID } from "node:crypto";
 import type { GraphStore } from "../store/graph-store.ts";
+import { ATTEMPT_LIMIT, isEscalated } from "../store/attempts.ts";
 
 export const ROUND_LIMIT = 2;
 
@@ -130,7 +133,7 @@ export async function reviewHolds(store: GraphStore, jobIds: readonly string[], 
   return { held, waiting };
 }
 
-/** Sends a job waiting for the owner back for one more round. Only the owner can, and only with a reason. */
+/** Sends a job waiting for the owner back for one more round, or, if escalated, for more attempts. Only the owner can, with a reason. */
 export async function sendBack(store: GraphStore, jobId: string, d: { by: string; reason: string; at: Date }, ctx: { owner: string; tested?: ReadonlySet<string> }):
   Promise<{ ok: true; id: string } | { ok: false; reason: SendBackRefusal; detail: string }> {
   const node = await store.getNode(jobId);
@@ -140,8 +143,9 @@ export async function sendBack(store: GraphStore, jobId: string, d: { by: string
   }
   if (d.reason.trim() === "") return { ok: false, reason: SEND_BACK_REFUSALS.noReason, detail: "a send-back needs a reason" };
   const { held } = await reviewHolds(store, [jobId], ctx.tested ?? new Set());
-  if (held.get(jobId) !== HOLDS.waitingForOwner) {
-    return { ok: false, reason: SEND_BACK_REFUSALS.notWaiting, detail: `${jobId} has no challenge waiting for the owner` };
+  const escalated = await isEscalated(store, jobId);
+  if (held.get(jobId) !== HOLDS.waitingForOwner && !escalated) {
+    return { ok: false, reason: SEND_BACK_REFUSALS.notWaiting, detail: `${jobId} has no challenge waiting for the owner, and was not refused ${ATTEMPT_LIMIT} times` };
   }
   const id = randomUUID();
   await store.addNode({
@@ -149,6 +153,21 @@ export async function sendBack(store: GraphStore, jobId: string, d: { by: string
     payload: { jobId, by: d.by, reason: d.reason, at: d.at.toISOString() },
   });
   return { ok: true, id };
+}
+
+/**
+ * The reason of the owner's latest send-back of each of the given jobs, read from the product's records. A job never
+ * sent back is not in the map. The revision reads it, so the owner's decision reaches the model (ADR-0025).
+ */
+export async function sendBackReasons(store: GraphStore, jobIds: readonly string[]): Promise<Map<string, string>> {
+  const latest = new Map<string, { at: string; reason: string }>();
+  for (const n of await store.listNodes({ graph: "exploration" })) {
+    const p = n.payload ?? {};
+    if (n.kind !== SEND_BACK_RECORD || !str(p["jobId"]) || !jobIds.includes(p["jobId"]) || !str(p["reason"]) || !str(p["at"])) continue;
+    const seen = latest.get(p["jobId"]);
+    if (seen === undefined || p["at"] >= seen.at) latest.set(p["jobId"], { at: p["at"], reason: p["reason"] });
+  }
+  return new Map(jobIds.filter((j) => latest.has(j)).map((j) => [j, latest.get(j)!.reason]));
 }
 
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");

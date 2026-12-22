@@ -111,6 +111,30 @@ export function checkJobPatch(patch: JobPatch, ctx: { factoryRepository: string;
   return { ok: true };
 }
 
+/** The most paths one stage's reads may list (src/store/agent-work.ts MAX_READS). */
+const MAX_READ_PATHS = 200;
+
+/** The paths a builder read, handed from the agent job to the gate as one base64 line (J-113, ADR-0031 point 7). */
+export function encodeReads(paths: readonly string[]): string {
+  return Buffer.from(JSON.stringify(paths), "utf8").toString("base64");
+}
+
+/** Reads the paths a builder read; "" is none. Anything but distinct plain paths, at most 200 of them, is refused. */
+export function decodeReads(text: string): string[] {
+  if (text === "") return [];
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text)) throw new Error("the reads are not one base64 line");
+  let v: unknown;
+  try {
+    v = JSON.parse(Buffer.from(text, "base64").toString("utf8"));
+  } catch {
+    throw new Error("the reads are not JSON");
+  }
+  if (!Array.isArray(v) || !v.every((p) => typeof p === "string" && plainPath(p))) throw new Error("the reads are not a list of plain paths");
+  if (new Set(v).size !== v.length) throw new Error("a path is in the reads twice");
+  if (v.length > MAX_READ_PATHS) throw new Error(`the reads list more than ${MAX_READ_PATHS} paths`);
+  return v as string[];
+}
+
 export function encodeJobPatch(patch: JobPatch): string {
   return Buffer.from(JSON.stringify(patch), "utf8").toString("base64");
 }

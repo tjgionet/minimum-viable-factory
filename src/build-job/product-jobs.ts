@@ -8,12 +8,13 @@
 // record that adds a job, changes a job's status, or names a job the graph does not have is refused, and the whole
 // store with it. The graph's Status column is a cache and is never read as proof.
 //
-// A product's checks, and how they map onto the proof query (J-201): the product's CI has one required check, the
-// job named `test` (src/gate/job-writer.ts REQUIRED_CHECK). It runs every test in the product's tests/ (unit tests
-// under Node and browser tests in a real Chromium against the app served by `npm start`, ADR-0024), so a passing run
-// on a commit is a passing run of each of the job's own tests there. The gate records it as one "integration"
-// evidence record per test file of the job (src/gate/job-evidence.ts), and PRODUCT_CHECKS is the one check type the
-// proof query requires of a product job.
+// A product's checks, and how they map onto the proof query (J-201): the product's CI has two required checks: the
+// job named `test` (src/gate/job-writer.ts REQUIRED_CHECK), and its type check, the CI job named `typecheck`
+// (ADR-0027). `test` runs every test in the product's tests/ (unit tests under Node and browser tests in a real
+// Chromium against the app served by `npm start`, ADR-0024), so a passing run on a commit is a passing run of each of
+// the job's own tests there. The gate records `test` as one "integration" evidence record per test file of the job,
+// and `typecheck` as one "type_check" record each (src/gate/job-evidence.ts); PRODUCT_CHECKS are the two check types
+// the proof query requires of a product job.
 import type { CheckType } from "../store/graph-store.ts";
 import { MemoryGraphStore } from "../store/memory.ts";
 import { replayInto, type ReadState, type StateRecord } from "../store/records.ts";
@@ -33,9 +34,9 @@ const JOBS_HEADER = "| Job | Title | Requires | Anchors | Status |";
 const OUTCOMES_HEADER = "| ID | Outcome | Factory outcome |";
 const PRD_LINK = /^\[(PRD-[0-9]{3,6})\]\((prd\/[A-Za-z0-9][A-Za-z0-9._-]*\.md)\)$/;
 /** The check types the proof query requires of a product job. */
-export const PRODUCT_CHECKS: readonly CheckType[] = ["integration"];
+export const PRODUCT_CHECKS: readonly CheckType[] = ["integration", "type_check"];
 /** Each required check of a product's CI, by its name, and the check type its passing run is recorded as. */
-export const PRODUCT_CHECK_TYPES: Readonly<Record<string, CheckType>> = { test: "integration" };
+export const PRODUCT_CHECK_TYPES: Readonly<Record<string, CheckType>> = { test: "integration", typecheck: "type_check" };
 
 function cells(line: string): string[] {
   return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());

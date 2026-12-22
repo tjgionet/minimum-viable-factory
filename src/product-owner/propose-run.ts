@@ -28,7 +28,9 @@ export function meteredCall(model: Model, caps: RunCaps, now: () => Date): { cal
     usage.calls++;
     const r = await model(request);
     usage.tokens += r.tokens;
-    usage.costUsd += r.costUsd;
+    // Summed to the billionth of a dollar, so a run's cost does not drift with floating point (0.01 six times is 0.06).
+    usage.costUsd = Math.round((usage.costUsd + r.costUsd) * 1e9) / 1e9;
+    if (r.cacheReadTokens !== undefined) usage.cacheReadTokens = (usage.cacheReadTokens ?? 0) + r.cacheReadTokens;
     return r;
   };
   return { call, usage };

@@ -10,7 +10,7 @@
 //     graph gives it (src/build-job/job-patch.ts), so it changed no test;
 //   - the job's tests (tests/<job>/*.test.ts or *.spec.ts) are in the head commit it was merged at;
 //   - on that head commit every check run completed and none failed, and each of the product's required checks
-//     (PRODUCT_CHECK_TYPES: the CI job named `test`) has a successful run;
+//     (PRODUCT_CHECK_TYPES: the CI jobs named `test` and `typecheck`, ADR-0027) has a successful run;
 //   - every job it requires is already proven by the proof query over the product's records.
 // Then it records, as one append to the product's records: a "test" node for each of the job's test files, proving
 // the job, and for each one an evidence record of the required check's type (integration), passed, with the head
@@ -25,6 +25,9 @@ import { allowedPath, MAX_FILES, TEST_FILE } from "../build-job/job-patch.ts";
 import { PRODUCT_CHECKS, PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.ts";
 import { provenJobIds } from "../proof/proven.ts";
 import type { Evidence } from "../store/graph-store.ts";
+import { browserResults, mainEvidence, typeErrorFiles, unitResults } from "./main-reports.ts";
+import { openRegressions, REGRESSION_FINDING } from "../store/regressions.ts";
+import { randomUUID } from "node:crypto";
 
 /** The reason codes (ADR-0015), besides RECORDS_REFUSALS. */
 export const EVIDENCE_REFUSALS = {
@@ -37,6 +40,7 @@ export const EVIDENCE_REFUSALS = {
   checkFailed: "check_failed",
   checkMissing: "check_missing",
   requiresUnproven: "requires_unproven",
+  noEvidence: "no_evidence",
 } as const;
 
 const JOB_ID = /^J-[0-9]{1,6}$/;
@@ -50,6 +54,13 @@ export type EvidenceResult =
   | { ok: false; reason: string; detail: string };
 
 interface CheckRun { name: string; status: string; conclusion: string | null; html_url?: string; completed_at?: string | null }
+
+/** The latest successful run of the check with that name that has a link and a completion time. */
+function latestSuccess(runs: readonly CheckRun[], name: string): CheckRun | undefined {
+  return runs
+    .filter((r) => r.name === name && r.conclusion === "success" && typeof r.html_url === "string" && !Number.isNaN(Date.parse(r.completed_at ?? "")))
+    .sort((a, b) => Date.parse(b.completed_at!) - Date.parse(a.completed_at!))[0];
+}
 
 /** The test node for one of a job's test files. */
 export const testNodeId = (path: string) => path;
@@ -113,9 +124,7 @@ export function jobEvidence(o: GateAppOptions) {
 
       const evidence: Evidence[] = [];
       for (const [name, checkType] of Object.entries(PRODUCT_CHECK_TYPES)) {
-        const passing = runs
-          .filter((r) => r.name === name && r.conclusion === "success" && typeof r.html_url === "string" && !Number.isNaN(Date.parse(r.completed_at ?? "")))
-          .sort((a, b) => Date.parse(b.completed_at!) - Date.parse(a.completed_at!))[0];
+        const passing = latestSuccess(runs, name);
         if (!passing) return refused(EVIDENCE_REFUSALS.checkMissing, `no successful check named ${name} on ${head}`);
         for (const path of tests) {
           evidence.push({
@@ -153,5 +162,186 @@ export function jobEvidence(o: GateAppOptions) {
     }
   }
 
-  return { record };
+  /**
+   * Backfill (ADR-0027, J-108): records a passing `typecheck` run on main's head as `type_check` evidence for a job
+   * the gate already recorded evidence for, one record per test file of the job there.
+   */
+  async function recordMainTypecheck(req: { repository: string; job: string }):
+    Promise<{ ok: true; job: string; recorded: Evidence[]; head: string; commit?: string } | { ok: false; reason: string; detail: string }> {
+    const refused = (reason: string, detail: string) => ({ ok: false as const, reason, detail });
+    if (!JOB_ID.test(req.job)) return refused(EVIDENCE_REFUSALS.badRequest, `${JSON.stringify(req.job)} is not a job ID`);
+    const [name, checkType] = Object.entries(PRODUCT_CHECK_TYPES).find(([, t]) => t === "type_check")!;
+    try {
+      const ctx = await records.open(req.repository);
+      const { c } = ctx;
+      const job = ctx.jobs.find((j) => j.id === req.job);
+      if (!job) return refused(EVIDENCE_REFUSALS.unknownJob, `${req.job} is not in ${req.repository}'s graph.md`);
+      const head = ctx.mainSha;
+
+      const tree = await c.call(`/git/trees/${head}?recursive=1`);
+      if (!tree.ok) throw new Error(`GitHub refused reading main's files (${tree.status})`);
+      const listing = (await tree.json()) as { tree: { path: string; type: string }[]; truncated?: boolean };
+      if (listing.truncated) throw new Error("main has too many files to list whole");
+      const tests = listing.tree.filter((e) => e.type === "blob" && e.path.startsWith(`tests/${job.id}/`) && TEST_FILE.test(e.path)).map((e) => e.path).sort();
+      if (tests.length === 0) return refused(EVIDENCE_REFUSALS.noTests, `tests/${job.id}/ has no test file on main at ${head}`);
+
+      const checksRes = await c.call(`/commits/${head}/check-runs?per_page=100`);
+      if (!checksRes.ok) throw new Error(`GitHub refused reading the checks (${checksRes.status})`);
+      const runs = ((await checksRes.json()) as { check_runs: CheckRun[] }).check_runs;
+      const unfinished = runs.find((r) => r.status !== "completed");
+      if (unfinished) return refused(EVIDENCE_REFUSALS.checkMissing, `check ${unfinished.name} has not finished on ${head}`);
+      const failed = runs.find((r) => !PASSED.has(r.conclusion ?? ""));
+      if (failed) return refused(EVIDENCE_REFUSALS.checkFailed, `check ${failed.name} ended ${failed.conclusion} on ${head}`);
+      const passing = latestSuccess(runs, name!);
+      if (!passing) return refused(EVIDENCE_REFUSALS.checkMissing, `no successful check named ${name} on main at ${head}`);
+
+      const appended = await records.append(ctx, `${job.id}: ${checkType} evidence from main at ${head}`, async (store) => {
+        const merged = await Promise.all(tests.map(async (t) => (await store.listEvidence(testNodeId(t))).some((e) => e.checkType === "integration" && e.passed)));
+        if (!merged.some(Boolean)) return refused(EVIDENCE_REFUSALS.noEvidence, `${job.id} has no evidence from a merge by the gate yet; record that first`);
+        const recorded: Evidence[] = [];
+        for (const path of tests) {
+          const node = await store.getNode(testNodeId(path));
+          if (!node) {
+            await store.addNode({ id: testNodeId(path), graph: "exploration", kind: "test", title: path, payload: { job: job.id } });
+          } else if (node.kind !== "test") {
+            throw new RecordsRefusal(EVIDENCE_REFUSALS.notTheJobsCode, `${path} is already a ${node.kind} in the records`);
+          }
+          if (!(await store.listEdges({ kind: "proves", src: testNodeId(path), dst: job.id })).length) await store.addEdge({ src: testNodeId(path), dst: job.id, kind: "proves" });
+          const ev: Evidence = {
+            testNode: testNodeId(path), checkType: checkType!, passed: true, runAt: new Date(passing.completed_at!), commit: head, runLink: passing.html_url!,
+            summary: `${name} passed on main at ${head}`,
+          };
+          if ((await store.listEvidence(ev.testNode)).some((e) => e.checkType === ev.checkType && e.runLink === ev.runLink && e.commit === ev.commit)) continue;
+          await store.recordEvidence(ev);
+          recorded.push(ev);
+        }
+        return { ok: true as const, recorded };
+      });
+      if (!appended.result.ok) return appended.result;
+      return { ok: true, job: job.id, recorded: appended.result.recorded, head, ...(appended.commit ? { commit: appended.commit } : {}) };
+    } catch (e) {
+      if (e instanceof RecordsRefusal) return refused(e.reason, e.message);
+      throw e;
+    }
+  }
+
+  /**
+   * J-111 (ADR-0032): records one CI run on the product's main as evidence for every job's test files, per file, and
+   * opens a regression finding for each job it leaves unproven that was proven before; closes the open ones of jobs it
+   * proves again. Reports are read only for a check that failed, and never turn it into a pass: a failed check whose
+   * reports name no failing file fails every file. Nothing is written while either check is missing or unfinished.
+   */
+  async function recordMain(req: { repository: string; readReports: ReadReports }): Promise<MainResult> {
+    const refused = (reason: string, detail: string) => ({ ok: false as const, reason, detail });
+    try {
+      const ctx = await records.open(req.repository);
+      const { c } = ctx;
+      const head = ctx.mainSha;
+
+      const tree = await c.call(`/git/trees/${head}?recursive=1`);
+      if (!tree.ok) throw new Error(`GitHub refused reading main's files (${tree.status})`);
+      const listing = (await tree.json()) as { tree: { path: string; type: string }[]; truncated?: boolean };
+      if (listing.truncated) throw new Error("main has too many files to list whole");
+      const testFiles = listing.tree.filter((e) => e.type === "blob" && /^tests\/J-[0-9]{1,6}\//.test(e.path) && TEST_FILE.test(e.path)).map((e) => e.path);
+
+      const checksRes = await c.call(`/commits/${head}/check-runs?per_page=100`);
+      if (!checksRes.ok) throw new Error(`GitHub refused reading the checks (${checksRes.status})`);
+      const runs = ((await checksRes.json()) as { check_runs: CheckRun[] }).check_runs;
+      const latest: Record<string, CheckRun> = {};
+      for (const name of Object.keys(PRODUCT_CHECK_TYPES)) {
+        const named = runs.filter((r) => r.name === name);
+        if (named.some((r) => r.status !== "completed")) return refused(EVIDENCE_REFUSALS.checkMissing, `check ${name} has not finished on main at ${head}`);
+        const done = named
+          .filter((r) => typeof r.html_url === "string" && !Number.isNaN(Date.parse(r.completed_at ?? "")))
+          .sort((a, b) => Date.parse(b.completed_at!) - Date.parse(a.completed_at!))[0];
+        if (!done) return refused(EVIDENCE_REFUSALS.checkMissing, `no finished check named ${name} on main at ${head}`);
+        latest[name] = done;
+      }
+      const [testName, typeName] = [Object.entries(PRODUCT_CHECK_TYPES).find(([, t]) => t === "integration")![0], Object.entries(PRODUCT_CHECK_TYPES).find(([, t]) => t === "type_check")![0]];
+      const t = latest[testName]!;
+      const k = latest[typeName]!;
+      const tPassed = PASSED.has(t.conclusion ?? "");
+      const kPassed = PASSED.has(k.conclusion ?? "");
+
+      let unit: Map<string, boolean> | undefined;
+      let browser: Map<string, boolean> | undefined;
+      if (!tPassed) {
+        const r = await req.readReports(t.html_url!, "test-report");
+        if (r.ok) {
+          unit = r.files["unit.txt"] !== undefined ? unitResults(r.files["unit.txt"]) : undefined;
+          browser = r.files["playwright.json"] !== undefined ? browserResults(r.files["playwright.json"]) : undefined;
+          const namesAFailure = [...(unit?.values() ?? []), ...(browser?.values() ?? [])].some((v) => !v);
+          if (!namesAFailure) { unit = undefined; browser = undefined; }
+        }
+      }
+      let errors: Set<string> | undefined;
+      if (!kPassed) {
+        const r = await req.readReports(k.html_url!, "typecheck-report");
+        if (r.ok && r.files["typecheck.txt"] !== undefined) {
+          errors = typeErrorFiles(r.files["typecheck.txt"]);
+          if (errors.size === 0) errors = undefined;
+        }
+      }
+
+      const evidence = mainEvidence({
+        jobs: ctx.jobs, testFiles, commit: head,
+        test: { passed: tPassed, link: t.html_url!, at: new Date(t.completed_at!), ...(unit ? { unit } : {}), ...(browser ? { browser } : {}) },
+        typecheck: { passed: kPassed, link: k.html_url!, at: new Date(k.completed_at!), ...(errors ? { errors } : {}) },
+      });
+      const jobOf = (path: string) => /^tests\/(J-[0-9]{1,6})\//.exec(path)![1]!;
+
+      const appended = await records.append(ctx, `evidence from main at ${head}`, async (store) => {
+        const before = new Set(await provenJobIds(store, PRODUCT_CHECKS, o.now()));
+        const recorded: Evidence[] = [];
+        for (const ev of evidence) {
+          const seen = (await store.listEvidence(ev.testNode)).some((e) => e.checkType === ev.checkType && e.runLink === ev.runLink && e.commit === ev.commit);
+          if (seen) continue;
+          const job = jobOf(ev.testNode);
+          const node = await store.getNode(ev.testNode);
+          if (!node) {
+            await store.addNode({ id: ev.testNode, graph: "exploration", kind: "test", title: ev.testNode, payload: { job } });
+          } else if (node.kind !== "test") {
+            throw new RecordsRefusal(EVIDENCE_REFUSALS.notTheJobsCode, `${ev.testNode} is already a ${node.kind} in the records`);
+          }
+          if (!(await store.listEdges({ kind: "proves", src: ev.testNode, dst: job })).length) await store.addEdge({ src: ev.testNode, dst: job, kind: "proves" });
+          await store.recordEvidence(ev);
+          recorded.push(ev);
+        }
+        if (recorded.length === 0) return { recorded, regressions: [] as string[], resolved: [] as string[] };
+        const after = new Set(await provenJobIds(store, PRODUCT_CHECKS, o.now()));
+        const open = await openRegressions(store);
+        const regressions = [...before].filter((j) => !after.has(j)).sort();
+        for (const job of regressions) {
+          const failing = recorded.filter((e) => !e.passed && jobOf(e.testNode) === job);
+          await store.addNode({
+            id: randomUUID(), graph: "exploration", kind: REGRESSION_FINDING, title: `${job} is no longer proven at ${head.slice(0, 7)}`,
+            payload: { job, commit: head, runLink: failing[0]?.runLink ?? t.html_url!, failing: [...new Set(failing.map((e) => e.testNode))].sort() },
+          });
+        }
+        const resolved: string[] = [];
+        for (const f of open) {
+          const job = (f.payload as { job?: unknown } | undefined)?.job;
+          if (typeof job === "string" && after.has(job)) {
+            await store.setStatus(f.id, "superseded");
+            if (!resolved.includes(job)) resolved.push(job);
+          }
+        }
+        return { recorded, regressions, resolved: resolved.sort() };
+      });
+      return { ok: true, head, ...appended.result, ...(appended.commit ? { commit: appended.commit } : {}) };
+    } catch (e) {
+      if (e instanceof RecordsRefusal) return refused(e.reason, e.message);
+      throw e;
+    }
+  }
+
+  return { record, recordMainTypecheck, recordMain };
 }
+
+/** Reads a run's per-file report artifact (the gate app cannot: the workflow's own token does, for a public product). */
+export type ReadReports = (runLink: string, artifact: "test-report" | "typecheck-report") =>
+  Promise<{ ok: true; files: Record<string, string> } | { ok: false; detail: string }>;
+
+export type MainResult =
+  | { ok: true; head: string; recorded: Evidence[]; regressions: string[]; resolved: string[]; commit?: string }
+  | { ok: false; reason: string; detail: string };

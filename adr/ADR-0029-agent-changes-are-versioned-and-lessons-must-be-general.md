@@ -1,0 +1,28 @@
+# ADR-0029: An agent's version is recorded on all its work; a lesson in a prompt must hold for any product of its kind
+
+Status: Accepted by the owner, 2026-12-20.
+
+Kit lineage: [SPEC section 6 V7, section 5 (facts)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-001 deferrals](../prd/PRD-001-outcome-to-proven-software.md), [ADR-0012](ADR-0012-bedrock-through-oidc.md), [ADR-0017](ADR-0017-sonnet-4-6-until-5x-opens.md).
+
+## Context
+
+The kit treats every model, prompt, tool or setting change as a new agent version, evaluated before it takes work (V7). PRD-001 defers evaluation sets, and says that agent versions are instead pinned and recorded on every claim. They are pinned: each role calls one pinned model. They are recorded nowhere: no build, review or revision records the instructions or tool settings it ran with.
+
+While building Tic Tac Toe, the implementer's instructions gained six lessons, and tool use became strict. Each change fixed a real failure, but nothing records which version built which job. Some of the lessons are know-how about browser products in general, such as how to strip types and how to ignore input. Product-specific facts, by contrast, would belong in the product's own repository, where the kit's facts, with their staleness checks, can keep them current.
+
+## Decision
+
+1. **An agent's version is one hash.** It is the SHA-256 of its role, its pinned model, its instructions and its tool definitions.
+2. **Every model call's work records that version.** A build's pull requests and evidence, a review's challenges and a revision's patch each carry it, so a later evaluation can find what each version did.
+3. **A change to an agent's instructions or tools is its own pull request.** It changes nothing else. It names the failure that led to it, with a link to the run, and adds a test that the instructions say what the lesson says.
+4. **A lesson in a prompt must hold for any product of its kind.** It is stated in general terms, such as "a browser product". Know-how about one product goes to that product's repository instead.
+
+## Alternatives
+
+- **Evaluation sets now (full V7).** Rejected for now: the factory has six proven product jobs, too few to build a fixed evaluation set from. Recording versions now is what lets that set be built later.
+- **No lessons in prompts, only facts.** Facts are not built yet (retrieval is deferred, E11). Rejected until they are.
+
+## Consequences
+
+- PRD-001's deferral row for V7 becomes true once this is built.
+- The factory's records grow by one field per piece of work.

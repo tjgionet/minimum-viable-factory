@@ -21,7 +21,9 @@ export async function applyAndMerge<P = ProductPatch>(o: {
   try {
     pr = await o.writer.apply(o.patch);
   } catch (e) {
-    return { status: "refused", detail: e instanceof Error ? e.message : String(e) };
+    // A writer's refusal carries its reason code; keep it, so a refused attempt can be counted (J-115).
+    const reason = (e as { reason?: unknown } | null)?.reason;
+    return { status: "refused", ...(typeof reason === "string" ? { reason } : {}), detail: e instanceof Error ? e.message : String(e) };
   }
   let last = "";
   for (let i = 0; i < o.attempts; i++) {

@@ -27,6 +27,11 @@ export interface ConsoleConfig {
     repository: string;
     /** The model the chat calls: one of modelIds (ADR-0017). */
     chatModelId: string;
+    /**
+     * The public product repository whose records the page shows (J-705), the check types a job needs to be proven,
+     * and the branch its records are on (its default branch if not given). Without it, the status is not set up.
+     */
+    status?: { repository: string; requiredChecks: readonly CheckType[]; ref?: string };
   };
   /** pusher's code and the console GitHub App it opens pull requests with (J-703). Needs `front`. */
   pusher?: {
@@ -53,6 +58,8 @@ export interface Template {
 import { fileURLToPath } from "node:url";
 import { bundle } from "../bundle.ts";
 import { runPageUrl } from "../../src/console/run-link.ts";
+import { CHECK_TYPES } from "../../src/console/status.ts";
+import type { CheckType } from "../../src/store/graph-store.ts";
 
 const LOG_RETENTION_DAYS = 90;
 const RUNTIME = "nodejs24.x";
@@ -85,6 +92,17 @@ function validate(c: ConsoleConfig): void {
     if (!/^[A-Za-z0-9._-]{1,64}$/.test(f.clientId)) throw new Error(`front.clientId must be a GitHub App client ID, got "${f.clientId}"`);
     runPageUrl(f.repository); // throws unless owner/name
     if (!c.modelIds.includes(f.chatModelId)) throw new Error(`front.chatModelId must be one of modelIds, got "${f.chatModelId}"`);
+    if (f.status !== undefined) {
+      const st = f.status;
+      runPageUrl(st.repository); // throws unless owner/name
+      const checks = st.requiredChecks;
+      if (checks.length === 0 || !checks.every((k) => CHECK_TYPES.includes(k)) || new Set(checks).size !== checks.length) {
+        throw new Error(`front.status.requiredChecks must be distinct check types (${CHECK_TYPES.join(", ")}), got "${checks.join(",")}"`);
+      }
+      if (st.ref !== undefined && (!/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(st.ref) || st.ref.split("/").some((p) => p === "." || p === ".."))) {
+        throw new Error(`front.status.ref must be a branch name, got "${st.ref}"`);
+      }
+    }
   }
   if (c.pusher !== undefined) {
     if (c.front === undefined) throw new Error("pusher needs front's config: the owner and the repository");
@@ -264,6 +282,11 @@ export function factoryConsole(c: ConsoleConfig): Template {
                 GITHUB_CLIENT_ID: c.front.clientId,
                 REPOSITORY: c.front.repository,
                 MODEL_ID: c.front.chatModelId,
+                ...(c.front.status === undefined ? {} : {
+                  STATUS_REPOSITORY: c.front.status.repository,
+                  REQUIRED_CHECKS: c.front.status.requiredChecks.join(","),
+                  ...(c.front.status.ref === undefined ? {} : { STATUS_REF: c.front.status.ref }),
+                }),
               }),
         },
       },

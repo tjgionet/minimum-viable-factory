@@ -10,7 +10,8 @@
 //     commit it checked. It never reads a pull request's title or body.
 //   - A tests pull request merges without waiting for the checks, which fail until the job's code exists.
 //   - An implementation pull request merges only when every check has passed and one of them is named `test`. No
-//     checks at all, or passing checks without `test`, leave it waiting; a failed check refuses it.
+//     checks at all, or passing checks without `test` or without `typecheck` (ADR-0027), leave it waiting; a failed
+//     check refuses it.
 // The test makes a throwaway RSA key at run time, so no file holds anything shaped like a key. No network calls.
 // Locked once merged: an implementation pull request may not change it (ADR-0005).
 //
@@ -187,7 +188,7 @@ test("a tests patch becomes one pull request from main's commit, and merges with
 });
 
 test("every write uses a token limited to the one product repository and to contents, pull requests and checks", async () => {
-  const g = github({ main: { ...WITH_TESTS }, checks: [SUCCESS(REQUIRED_CHECK)] });
+  const g = github({ main: { ...WITH_TESTS }, checks: [SUCCESS(REQUIRED_CHECK), SUCCESS("typecheck")] });
   const w = writer(g);
   await w.apply(CODE);
   await w.merge(PR, CODE);
@@ -196,7 +197,7 @@ test("every write uses a token limited to the one product repository and to cont
   for (const t of scoped) assert.deepEqual(t.body, { repositories: ["tictactoe"], permissions: { contents: "write", pull_requests: "write", checks: "read" } });
 });
 
-test("an implementation patch merges only once every check has passed, one of them named test", async () => {
+test("an implementation patch merges only once every check has passed, among them test and typecheck", async () => {
   for (const [checks, expected] of [
     [[], "pending"],
     [[SUCCESS("lint")], "pending"],
@@ -207,8 +208,13 @@ test("an implementation patch merges only once every check has passed, one of th
     [[{ name: REQUIRED_CHECK, status: "completed", conclusion: "failure" }], "refused"],
     [[SUCCESS(REQUIRED_CHECK), { name: "lint", status: "completed", conclusion: "cancelled" }], "refused"],
     [[SUCCESS(REQUIRED_CHECK), { name: "lint", status: "completed", conclusion: "timed_out" }], "refused"],
-    [[SUCCESS(REQUIRED_CHECK)], "merged"],
-    [[SUCCESS(REQUIRED_CHECK), { name: "lint", status: "completed", conclusion: "neutral" }], "merged"],
+    // The type check is required too (ADR-0027, J-108): `test` alone, or with a failed or skipped typecheck, does not merge.
+    [[SUCCESS(REQUIRED_CHECK)], "pending"],
+    [[SUCCESS(REQUIRED_CHECK), { name: "typecheck", status: "completed", conclusion: "skipped" }], "pending"],
+    [[SUCCESS(REQUIRED_CHECK), { name: "typecheck", status: "completed", conclusion: "failure" }], "refused"],
+    [[SUCCESS("typecheck")], "pending"],
+    [[SUCCESS(REQUIRED_CHECK), SUCCESS("typecheck")], "merged"],
+    [[SUCCESS(REQUIRED_CHECK), SUCCESS("typecheck"), { name: "lint", status: "completed", conclusion: "neutral" }], "merged"],
   ] as const) {
     const g = github({ main: { ...WITH_TESTS }, checks: checks as any });
     const w = writer(g);
@@ -283,7 +289,7 @@ test("the gate merges only its own unchanged pull request, and checks the produc
     ["tests removed from main", (g) => { delete g.world.main["tests/J-1/scaffold.test.ts"]; }, JOB_WRITER_REFUSALS.noTests],
   ];
   for (const [name, change, reason] of cases) {
-    const g = github({ main: { ...WITH_TESTS }, checks: [SUCCESS(REQUIRED_CHECK)] });
+    const g = github({ main: { ...WITH_TESTS }, checks: [SUCCESS(REQUIRED_CHECK), SUCCESS("typecheck")] });
     const w = writer(g);
     await w.apply(CODE);
     change(g);
@@ -317,7 +323,7 @@ test("applyAndMerge drives the job writer: tests merge at once; code waits for i
   let sleeps = 0;
   const c = await applyAndMerge({
     writer: writer(g2), patch: CODE, attempts: 3, pollMs: 1,
-    sleep: async () => { sleeps++; if (sleeps === 2) g2.world.checks = [SUCCESS(REQUIRED_CHECK)]; },
+    sleep: async () => { sleeps++; if (sleeps === 2) g2.world.checks = [SUCCESS(REQUIRED_CHECK), SUCCESS("typecheck")]; },
   });
   assert.equal(c.status, "merged");
   assert.equal(sleeps, 2);
@@ -327,7 +333,7 @@ test("a file the patch sends unchanged is not in the pull request's list, and th
   // The model may send a file exactly as main has it. GitHub lists only changed files, so the gate expects only those,
   // and still reads every patch file at the head commit.
   const SAME: JobPatch = { ...CODE, files: [...CODE.files, { path: "index.html", content: "old\n" }].filter((f, i, all) => all.findLastIndex((g) => g.path === f.path) === i) };
-  const g = github({ main: { ...WITH_TESTS }, checks: [SUCCESS(REQUIRED_CHECK)] });
+  const g = github({ main: { ...WITH_TESTS }, checks: [SUCCESS(REQUIRED_CHECK), SUCCESS("typecheck")] });
   const w = writer(g);
   await w.apply(SAME);
   assert.deepEqual(g.world.pr!.files ?? Object.keys(g.world.headContent!).filter((k) => g.world.headContent![k] !== g.world.main[k]), ["src/main.ts"]);
@@ -335,7 +341,7 @@ test("a file the patch sends unchanged is not in the pull request's list, and th
   assert.equal(r.status, "merged", (r as any).detail);
   assert.equal(merges(g).length, 1);
 
-  const h = github({ main: { ...WITH_TESTS }, checks: [SUCCESS(REQUIRED_CHECK)] });
+  const h = github({ main: { ...WITH_TESTS }, checks: [SUCCESS(REQUIRED_CHECK), SUCCESS("typecheck")] });
   const v = writer(h);
   await v.apply(SAME);
   h.world.headContent!["index.html"] = "changed after all\n";

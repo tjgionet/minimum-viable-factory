@@ -27,7 +27,7 @@ import { jobWriter, JOB_WRITER_REFUSALS } from "../../src/gate/job-writer.ts";
 import { nextProductJob, parseProductJobs, PRODUCT_CHECKS, productStore } from "../../src/build-job/product-jobs.ts";
 import { provenJobIds } from "../../src/proof/proven.ts";
 import {
-  appOptions, BASE, BRANCH, COMPLETED, FACTORY, github, GRAPH, HEAD, J1_PULL, MERGE, PRD, PRD_PATH, PRODUCT, reader, RUN_LINK, T0, TEST_CHECK, writes, type Pull,
+  appOptions, BASE, BRANCH, COMPLETED, FACTORY, github, GRAPH, HEAD, J1_PULL, MERGE, PRD, PRD_PATH, PRODUCT, reader, RUN_LINK, T0, TEST_CHECK, TYPECHECK_LINK, writes, type Pull,
 } from "./records-fake.ts";
 
 const JOBS = parseProductJobs(GRAPH, (p) => (p === PRD_PATH ? PRD : undefined));
@@ -44,8 +44,11 @@ test("J-1's merged implementation is recorded as evidence the proof query accept
   assert.equal(r.head, HEAD);
   assert.equal(r.mergeCommit, MERGE);
   assert.equal(r.commit, g.world.refs[BRANCH]);
+  // The product's `test` check as integration, and its `typecheck` check as type_check (ADR-0027, J-108).
   assert.deepEqual(r.recorded.map((e) => ({ ...e, summary: undefined })), [{
     testNode: "tests/J-1/scaffold.test.ts", checkType: "integration", passed: true, runAt: new Date(COMPLETED), commit: HEAD, runLink: RUN_LINK, summary: undefined,
+  }, {
+    testNode: "tests/J-1/scaffold.test.ts", checkType: "type_check", passed: true, runAt: new Date(COMPLETED), commit: HEAD, runLink: TYPECHECK_LINK, summary: undefined,
   }]);
 
   const store = await storeOf(g);
@@ -64,7 +67,7 @@ test("every one of the job's test files at the head commit proves it, unit and b
   g.world.headFiles = { ...g.world.headFiles, "tests/J-1/page.spec.ts": "// browser\n", "tests/J-1/helper.ts": "// not a test\n", "tests/J-2/x.test.ts": "// another job's\n" };
   const r = await record(g);
   assert.ok(r.ok, JSON.stringify(r));
-  assert.deepEqual(r.recorded.map((e) => e.testNode).sort(), ["tests/J-1/page.spec.ts", "tests/J-1/scaffold.test.ts"]);
+  assert.deepEqual(r.recorded.filter((e) => e.checkType === "integration").map((e) => e.testNode).sort(), ["tests/J-1/page.spec.ts", "tests/J-1/scaffold.test.ts"]);
 });
 
 test("the gate's own code pull request that changes no file still proves the job, when its tests pass at its head", async () => {
@@ -73,7 +76,7 @@ test("the gate's own code pull request that changes no file still proves the job
   const g = github({ pulls: pull((p) => { p.files = []; }) });
   const r = await record(g);
   assert.ok(r.ok, JSON.stringify(r));
-  assert.deepEqual(r.recorded.map((e) => e.testNode), ["tests/J-1/scaffold.test.ts"]);
+  assert.deepEqual(r.recorded.filter((e) => e.checkType === "integration").map((e) => e.testNode), ["tests/J-1/scaffold.test.ts"]);
   assert.deepEqual(await provenJobIds(await storeOf(g), PRODUCT_CHECKS, T0), ["J-1"]);
   for (const [name, world, reason] of [
     ["from a branch not the gate's", { pulls: pull((p) => { p.files = []; p.head.ref = "my-fix"; }) }, EVIDENCE_REFUSALS.notTheGatePr],
@@ -174,7 +177,7 @@ test("with J-1 recorded, the next job is recorded too once its own pull request 
   g.world.headFiles = { ...g.world.headFiles, "tests/J-2/board.spec.ts": "// board\n" };
   const r = await record(g, { repository: PRODUCT, pr: "12", job: "J-2" });
   assert.ok(r.ok, JSON.stringify(r));
-  assert.deepEqual(r.recorded.map((e) => e.testNode), ["tests/J-2/board.spec.ts"]);
+  assert.deepEqual(r.recorded.filter((e) => e.checkType === "integration").map((e) => e.testNode), ["tests/J-2/board.spec.ts"]);
   assert.deepEqual((await provenJobIds(await storeOf(g), PRODUCT_CHECKS, T0)).sort(), ["J-1", "J-2"]);
   assert.equal((await nextProductJob(JOBS, T0, reader(g.recordsFiles())))?.job.id, "J-3");
 });

@@ -1,14 +1,16 @@
 // node src/build-job/build-cli.ts <tests|implementation>
 // The agent jobs of .github/workflows/build-job.yml (J-106 slice; ADR-0022, ADR-0023, ADR-0012). Run in
 // factory-agents with the agents' AWS credentials and no write access. Reads the product repository (PRODUCT) at its
-// main, and its records (src/store/github-records.ts) through GitHub's API with no credential, makes one model call for the stage through the run's caps, and hands the checked patch to the gate's job as
-// the step output "patch" (empty when the stage is skipped), and the job as "job". Writes nothing anywhere else.
+// main, and its records (src/store/github-records.ts) through GitHub's API with no credential, builds the stage in
+// turns through the run's caps (J-113, ADR-0031), and hands the checked patch to the gate's job as the step output
+// "patch" (empty when the stage is skipped), the job as "job", and the paths the builder read as "reads"
+// (encodeReads), which the gate records with its work. Writes nothing anywhere else.
 import { appendFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
 import { bedrockCliModel } from "../run/bedrock-cli.ts";
 import { FILES_TOOL, proposeStage } from "./build-job.ts";
 import { gitSnapshot } from "./git-snapshot.ts";
-import { encodeJobPatch } from "./job-patch.ts";
+import { encodeJobPatch, encodeReads } from "./job-patch.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
 
 const env = process.env;
@@ -40,8 +42,16 @@ try {
   snapshot.dispose();
 }
 
-const usage = `${result.usage.calls} call, ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
+const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, ${result.usage.cacheReadTokens ?? 0} read from cache, $${result.usage.costUsd.toFixed(4)}`;
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };
+// What the builder read, and what it was refused, is shown on every run that called the model (ADR-0031 points 5, 7).
+const reads = "reads" in result ? result.reads ?? [] : [];
+const refusedReads = "refusedReads" in result ? result.refusedReads ?? [] : [];
+if ("reads" in result) {
+  const line = `Read ${reads.length} file(s)${reads.length ? `: ${reads.join(", ")}` : ""}; refused ${refusedReads.length}${refusedReads.length ? `: ${refusedReads.join(", ")}` : ""}.`;
+  console.log(line);
+  summary(line);
+}
 if (!result.ok) {
   console.log(`Refused: ${result.reason}: ${result.detail} (${usage})`);
   summary(`### ${stage}: refused\n\n\`${result.reason}\`: ${result.detail}\n\nUsage: ${usage}`);
@@ -55,5 +65,5 @@ if (result.status === "skipped") {
   const files = result.patch.files.map((f) => f.path);
   console.log(`Proposed ${stage} for ${result.job} in ${repository} at ${result.patch.baseSha}: ${files.join(", ")} (${usage}).`);
   summary([`### ${stage} for ${result.job} in ${repository}`, "", `Usage: ${usage}`, "", ...files.map((f) => `- \`${f}\``)].join("\n"));
-  appendFileSync(need("GITHUB_OUTPUT"), `job=${result.job}\npatch=${encodeJobPatch(result.patch)}\n`);
+  appendFileSync(need("GITHUB_OUTPUT"), `job=${result.job}\npatch=${encodeJobPatch(result.patch)}\nreads=${encodeReads(reads)}\n`);
 }

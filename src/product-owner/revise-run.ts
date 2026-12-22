@@ -20,7 +20,7 @@ import { parseOutcome } from "../outcomes/parse.ts";
 import { meteredCall } from "./propose-run.ts";
 import { outcomeRepository } from "./product-owner.ts";
 import { openCriteriaChallenges, reviseJobs, type ReviseRefusal, type RevisionPatch } from "./revise.ts";
-import { HOLDS, reviewHolds, type Hold, type WaitingChallenge } from "../reviewer/rounds.ts";
+import { HOLDS, reviewHolds, sendBackReasons, type Hold, type WaitingChallenge } from "../reviewer/rounds.ts";
 
 export const REVISE_RUN_REFUSALS = {
   badOutcomePath: "bad_outcome_path",
@@ -79,6 +79,7 @@ export async function reviseForOutcome(o: {
 
   let proven: string[];
   let challenges;
+  let ownerReasons: { job: string; reason: string }[] = [];
   let prdText: string | undefined;
   try {
     const prds = new Map<string, string | undefined>();
@@ -95,6 +96,7 @@ export async function reviseForOutcome(o: {
     const open = (await openCriteriaChallenges(store, ids)).filter((c) => !proven.includes(c.job));
     skipped = [...new Set(open.map((c) => c.job))].filter((j) => holds.held.has(j)).map((job) => ({ job, reason: holds.held.get(job)! }));
     challenges = open.filter((c) => !holds.held.has(c.job));
+    ownerReasons = [...(await sendBackReasons(store, ids))].map(([job, reason]) => ({ job, reason }));
   } catch (e) {
     return refused(REVISE_RUN_REFUSALS.badProductGraph, (e as Error).message);
   }
@@ -108,7 +110,7 @@ export async function reviseForOutcome(o: {
   try {
     const r = await reviseJobs({
       intentId: `revise:${o.outcomeFile}`, outcome: { file: o.outcomeFile, text }, repository,
-      prd: { path: prd, text: prdText }, challenges, proven, call: meter.call,
+      prd: { path: prd, text: prdText }, challenges, proven, ownerReasons, call: meter.call,
     });
     if (!r.ok) return refused(r.reason, r.detail);
     return { ok: true, patch: r.patch, skipped, waiting, usage: { ...meter.usage } };

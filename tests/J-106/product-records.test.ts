@@ -61,7 +61,10 @@ function texts(...ops: any[]): Record<string, string> {
   }
   return files;
 }
-const J1_PROVEN = texts(...TEST("tests/J-1/a.test.ts", "J-1"), PASS("tests/J-1/a.test.ts"));
+/** A passing type check for a test node (ADR-0027, J-108): required beside its tests for the job to be proven. */
+const TYPE_PASS = (id: string, at = "2026-12-19T16:07:32.000Z") =>
+  ({ op: "evidence", evidence: { testNode: id, checkType: "type_check", runAt: at, passed: true, commit: "c".repeat(40), runLink: "https://example.invalid/typecheck" } });
+const J1_PROVEN = texts(...TEST("tests/J-1/a.test.ts", "J-1"), PASS("tests/J-1/a.test.ts"), TYPE_PASS("tests/J-1/a.test.ts"));
 
 test("the records branch is factory-state, and a product with none has no records", async () => {
   assert.equal(RECORDS_BRANCH, "factory-state");
@@ -106,7 +109,7 @@ test("a later append is one commit on the head it read, keeps every earlier line
   assert.equal(g.commits.get(r.commit!)!.message, "second");
   const ev = g.recordsFiles()!["state/evidence.jsonl"]!;
   assert.ok(ev.startsWith(J1_PROVEN["state/evidence.jsonl"]!), "the earlier line is kept, first");
-  assert.equal(ev.trim().split("\n").length, 2);
+  assert.equal(ev.trim().split("\n").length, J1_PROVEN["state/evidence.jsonl"]!.trim().split("\n").length + 1);
   assert.equal(g.recordsFiles()!["state/nodes.jsonl"], J1_PROVEN["state/nodes.jsonl"]);
   const moved = writes(g).filter((w) => w.method === "PATCH");
   assert.equal(moved.length, 1);
@@ -218,9 +221,10 @@ test("the frontier reads the records: J-1 proven by recorded evidence makes J-2 
   assert.equal((await nextProductJob(JOBS, T0, reader(closed)))?.job.id, "J-2");
 });
 
-test("a product's one required check, test, is recorded as the proof query's one required check type", () => {
-  assert.deepEqual(PRODUCT_CHECKS, ["integration"]);
-  assert.deepEqual(PRODUCT_CHECK_TYPES, { test: "integration" });
+test("a product's required checks, test and typecheck, are recorded as the proof query's required check types", () => {
+  // ADR-0027 (J-108): the type check is required beside the tests.
+  assert.deepEqual(PRODUCT_CHECKS, ["integration", "type_check"]);
+  assert.deepEqual(PRODUCT_CHECK_TYPES, { test: "integration", typecheck: "type_check" });
 });
 
 test("the agent job's build reads the records too: with J-1 proven it proposes J-2", async () => {

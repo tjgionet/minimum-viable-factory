@@ -1,4 +1,4 @@
-// node src/gate/records-cli.ts <evidence|review|dismiss|send-back>
+// node src/gate/records-cli.ts <evidence|review|dismiss|send-back|typecheck>
 // The gate's writes to a product's records (ADR-0022, ADR-0023; src/gate/product-records.ts). Runs in factory-gate
 // with the gate's AWS credentials, which can read the gate app's key and nothing else.
 //   evidence: records evidence for a job whose implementation pull request the gate already merged, after verifying
@@ -8,12 +8,15 @@
 //             dismissing is GITHUB_ACTOR, the user who started the workflow.
 //   send-back: sends one job whose challenges wait for the owner back for one more round (ADR-0025), for the owner
 //             only, with a reason. PRODUCT, JOB, REASON; the one sending it back is GITHUB_ACTOR.
+//   typecheck: records main's passing typecheck as type_check evidence for one job the gate already recorded
+//             (ADR-0027, J-108 backfill; src/gate/job-evidence.ts recordMainTypecheck). PRODUCT, JOB.
 // The key is read into memory from Secrets Manager and never printed or written.
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 import { jobEvidence } from "./job-evidence.ts";
 import { challengeRecords } from "./challenge-records.ts";
+import { recordWorkLine } from "./agent-work-records.ts";
 import { decodeReviewPatch } from "../reviewer/review-patch.ts";
 
 const env = process.env;
@@ -23,8 +26,8 @@ const need = (name: string) => {
   return v.trim();
 };
 const action = process.argv[2];
-if (action !== "evidence" && action !== "review" && action !== "dismiss" && action !== "send-back") {
-  throw new Error("the action is evidence, review, dismiss or send-back");
+if (action !== "evidence" && action !== "review" && action !== "dismiss" && action !== "send-back" && action !== "typecheck") {
+  throw new Error("the action is evidence, review, dismiss, send-back or typecheck");
 }
 const review = action === "review" ? decodeReviewPatch(need("REVIEW")) : undefined;
 const appId = Number(need("GATE_APP_ID"));
@@ -44,6 +47,14 @@ if (action === "evidence") {
   line = result.ok
     ? `Recorded ${result.job}'s evidence from ${product}#${env["PR"]?.trim()}: ${result.recorded.length} record(s) at ${result.head}${result.commit ? `, records commit ${result.commit}` : " (already recorded)"}.`
     : `Refused (${result.reason}): ${result.detail}`;
+} else if (action === "typecheck") {
+  // Backfill (ADR-0027, J-108): main's passing typecheck, recorded as type_check evidence for one job already proven.
+  const product = need("PRODUCT");
+  const result = await jobEvidence(app).recordMainTypecheck({ repository: product, job: need("JOB") });
+  ok = result.ok;
+  line = result.ok
+    ? `Recorded ${result.job}'s type check from main at ${result.head}: ${result.recorded.length} record(s)${result.commit ? `, records commit ${result.commit}` : " (already recorded)"}.`
+    : `Refused (${result.reason}): ${result.detail}`;
 } else if (action === "review") {
   const result = await challengeRecords(app).recordChallenges(review!);
   ok = result.ok;
@@ -51,6 +62,10 @@ if (action === "evidence") {
     ? `Recorded the review of ${review!.repository}: ${result.opened.length} challenge(s) opened, ${result.resolved.length} resolved${result.commit ? `, records commit ${result.commit}` : ""}.` +
       result.opened.map((id) => `\n- opened ${id}`).join("")
     : `Refused (${result.reason}): ${result.detail}`;
+  // The agent's version (ADR-0029, J-107), computed by the gate from the role and the pinned model.
+  if (result.ok) line += "\n" + await recordWorkLine(app, env["AGENT_MODEL"], {
+    repository: review!.repository, role: "reviewer", jobs: review!.jobs.map((j) => j.id), what: `review of ${review!.outcome} (${review!.prd})`,
+  });
 } else if (action === "send-back") {
   const product = need("PRODUCT");
   const job = need("JOB");

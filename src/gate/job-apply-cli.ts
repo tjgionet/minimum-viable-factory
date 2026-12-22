@@ -9,10 +9,15 @@
 // The key is read into memory from Secrets Manager and never printed or written.
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { decodeJobPatch } from "../build-job/job-patch.ts";
+import { decodeReads, decodeJobPatch } from "../build-job/job-patch.ts";
 import { jobWriter } from "./job-writer.ts";
 import { applyAndMerge } from "./product-apply.ts";
 import { jobEvidence } from "./job-evidence.ts";
+import { recordWorkLine } from "./agent-work-records.ts";
+import { attemptRecords, attemptFactFromGitHub, closeRefusedPull } from "./attempt-records.ts";
+import type { AttemptFact } from "./attempt-fact.ts";
+import { readRunArtifact } from "../reviewer/screenshots.ts";
+import { COUNTED_REFUSALS } from "../store/attempts.ts";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 
 const env = process.env;
@@ -42,7 +47,65 @@ const line = result.status === "merged" ? `Merged ${what}: ${result.pr} as ${res
   : `Refused ${what}${result.reason ? ` (${result.reason})` : ""}: ${result.detail}${result.pr ? ` (${result.pr})` : ""}`;
 console.log(line);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### Gate: ${patch.repository}\n\n${line}\n`);
-if (result.status !== "merged") process.exit(1);
+if (result.status !== "merged") {
+  // A refusal of the agent's own work counts toward the job's escalation (J-115, kit E9 interim): after three, the
+  // frontier stops picking it until the owner sends it back.
+  if (result.status === "refused" && patch.stage === "implementation" && result.reason !== undefined && COUNTED_REFUSALS.includes(result.reason)) {
+    // What the attempt learned, from its pull request's own checks (J-117, ADR-0035): the next attempt is shown it.
+    // The reports are read with the workflow's own token, as for evidence; a fact that cannot be gathered is left out.
+    let fact: AttemptFact | undefined;
+    if (result.pr) {
+      const token = env["GITHUB_TOKEN"]?.trim();
+      const NAMES = { "test-report": ["unit.txt", "playwright.json"], "typecheck-report": ["typecheck.txt"] } as const;
+      try {
+        fact = await attemptFactFromGitHub(app, {
+          repository: patch.repository, pr: result.pr, patch,
+          readReports: async (runLink, artifact) => {
+            const a = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact, names: NAMES[artifact], ...(token ? { token } : {}) });
+            return a.ok ? a : { ok: false, detail: `${a.reason}: ${a.detail}`.slice(0, 1000) };
+          },
+        });
+      } catch (e) {
+        console.log(`The refused attempt's fact was not gathered: ${(e as Error).message}.`);
+      }
+    }
+    const rec = await attemptRecords(app).refused({
+      repository: patch.repository, job: patch.job, reason: result.reason, detail: result.detail.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 1000),
+      ...(result.pr ? { pr: result.pr } : {}), ...(fact !== undefined ? { fact } : {}),
+    });
+    const said = rec.ok ? `Recorded the refused attempt at ${patch.job}${rec.commit ? ` (records commit ${rec.commit})` : ""}.` : `Did not record the refused attempt (${rec.reason}): ${rec.detail}`;
+    console.log(said);
+    if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${said}\n`);
+    // J-119: the refused pull request is closed once its refusal is recorded; a failure to close is only logged.
+    if (rec.ok && result.pr) {
+      let closed: string;
+      try {
+        const c = await closeRefusedPull(app, { repository: patch.repository, pr: result.pr, reason: result.reason, detail: result.detail });
+        closed = c.ok ? `Closed the refused pull request ${result.pr}.` : `Left the refused pull request open (${c.reason}): ${c.detail}`;
+      } catch (e) {
+        closed = `Could not close the refused pull request ${result.pr}: ${(e as Error).message}.`;
+      }
+      console.log(closed);
+    }
+  }
+  process.exit(1);
+}
+
+// The agent's version (ADR-0029, J-107), computed by the gate from the role and the pinned model.
+// The paths the builder read (J-113, ADR-0031 point 7), from the agent job's output. A bad list is reported, never
+// fatal: the pull request is already merged, and its evidence is still to be recorded.
+let reads: string[] = [];
+try {
+  reads = decodeReads(env["READS"] ?? "");
+} catch (e) {
+  console.log(`The paths read are not recorded: ${(e as Error).message}.`);
+}
+const work = await recordWorkLine(app, env["AGENT_MODEL"], {
+  repository: patch.repository, role: patch.stage === "tests" ? "test-writer" : "implementer", jobs: [patch.job],
+  what: `${patch.stage === "tests" ? "tests" : "code"} pull request ${result.pr}`, ...(reads.length > 0 ? { reads } : {}),
+});
+console.log(work);
+if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${work}\n`);
 
 if (patch.stage === "implementation") {
   const pr = /\/pull\/([0-9]+)$/.exec(result.pr)?.[1] ?? "";

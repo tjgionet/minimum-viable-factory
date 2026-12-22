@@ -71,6 +71,10 @@ export const J1_PULL = (): Pull => ({
 });
 export const TEST_CHECK = (o: Partial<CheckRun> = {}): CheckRun =>
   ({ name: "test", status: "completed", conclusion: "success", html_url: RUN_LINK, completed_at: COMPLETED, ...o });
+/** The product's type check (ADR-0027, J-108): required beside `test` for a job to be proven. */
+export const TYPECHECK_LINK = "https://github.com/tjgionet/tictactoe/actions/runs/50508957201/job/155848713777";
+export const TYPECHECK_CHECK = (o: Partial<CheckRun> = {}): CheckRun =>
+  ({ name: "typecheck", status: "completed", conclusion: "success", html_url: TYPECHECK_LINK, completed_at: COMPLETED, ...o });
 export const J1_TESTS = { "tests/J-1/scaffold.test.ts": "// J-1's tests\n" };
 
 export function github(w: Partial<World> = {}) {
@@ -93,7 +97,7 @@ export function github(w: Partial<World> = {}) {
     main: { "graph.md": GRAPH, [PRD_PATH]: PRD, ...J1_TESTS },
     headFiles: { "graph.md": GRAPH, [PRD_PATH]: PRD, ...J1_TESTS, "index.html": "<!doctype html>\n", "src/main.ts": "export {};\n", "src/style.css": "\n" },
     pulls: { "6": J1_PULL() },
-    checks: { [HEAD]: [TEST_CHECK()] },
+    checks: { [HEAD]: [TEST_CHECK(), TYPECHECK_CHECK()] },
     compare: "ahead",
     refs: {},
     refused: 0,
