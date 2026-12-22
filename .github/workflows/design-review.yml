@@ -90,6 +90,10 @@ jobs:
       - name: Review the proven jobs' screenshots
         id: review
         run: node src/reviewer/design-review-cli.ts "$OUTCOME"
+        env:
+          # The job's own token, read-only (contents: read): reads the product's records
+          # without the shared anonymous rate limit.
+          RECORDS_READ_TOKEN: ${{ github.token }}
       - name: Remove the token
         if: always()
         run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
@@ -173,6 +177,10 @@ jobs:
       - name: Propose which open design findings say the same thing
         id: report
         run: node src/reviewer/merge-cli.ts "$OUTCOME"
+        env:
+          # The job's own token, read-only (contents: read): reads the product's records
+          # without the shared anonymous rate limit.
+          RECORDS_READ_TOKEN: ${{ github.token }}
       - name: Remove the token
         if: always()
         run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
