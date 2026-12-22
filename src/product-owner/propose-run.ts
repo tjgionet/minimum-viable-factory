@@ -3,7 +3,7 @@
 // model call through a meter that enforces the run's caps, and returns the checked patch. The patch crosses to the
 // gate's job as one base64 line, and the gate reads it back strictly: it trusts nothing an agent job hands it.
 // Nothing here writes anywhere. Tests: tests/J-102/product-owner-workflow.test.ts.
-import { CapReached, type MeteredCall, type Model, type RunCaps } from "../run/run.ts";
+import { CapReached, ModelCallError, type MeteredCall, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
 import { outcomeRepository, proposeJobs, type ProductPatch, type Proposal, type Refusal } from "./product-owner.ts";
 
@@ -18,7 +18,7 @@ const OUTCOME_FILE = /^outcomes\/[a-z0-9][a-z0-9-]{0,99}\.md$/;
 type Fetch = (url: string, init?: { headers?: Record<string, string> }) => Promise<Response>;
 
 /** A call that counts usage and refuses, before calling the model, once any cap is reached (ADR-0012 rule 6). */
-export function meteredCall(model: Model, caps: RunCaps, now: () => Date): { call: MeteredCall; usage: RunUsage } {
+export function meteredCall(model: Model, caps: RunCaps, now: () => Date, log: (line: string) => void = (l) => console.error(l)): { call: MeteredCall; usage: RunUsage } {
   const usage: RunUsage = { calls: 0, tokens: 0, costUsd: 0 };
   const call: MeteredCall = async (request) => {
     if (usage.calls >= caps.calls) throw new CapReached("calls");
@@ -26,7 +26,23 @@ export function meteredCall(model: Model, caps: RunCaps, now: () => Date): { cal
     if (usage.costUsd >= caps.costUsd) throw new CapReached("cost");
     if (now().getTime() >= caps.deadline.getTime()) throw new CapReached("deadline");
     usage.calls++;
-    const r = await model(request);
+    let r: Awaited<ReturnType<Model>>;
+    try {
+      r = await model(request);
+    } catch (e) {
+      // A failed call still counts what it cost, or is counted as unpriced, and says so in the log (kit E12).
+      if (e instanceof ModelCallError) {
+        if (e.usage !== undefined) {
+          usage.tokens += e.usage.tokens;
+          usage.costUsd = Math.round((usage.costUsd + e.usage.costUsd) * 1e9) / 1e9;
+          log(`Failed model call: 1 call(s), ${e.usage.tokens} tokens, $${e.usage.costUsd.toFixed(4)} (${e.message.slice(0, 200)})`);
+        } else {
+          usage.unpricedCalls = (usage.unpricedCalls ?? 0) + 1;
+          log(`Failed model call: 1 call(s), cost unknown (${e.message.slice(0, 200)})`);
+        }
+      }
+      throw e;
+    }
     usage.tokens += r.tokens;
     // Summed to the billionth of a dollar, so a run's cost does not drift with floating point (0.01 six times is 0.06).
     usage.costUsd = Math.round((usage.costUsd + r.costUsd) * 1e9) / 1e9;

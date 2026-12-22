@@ -48,6 +48,16 @@ export interface ModelResponse {
 }
 
 export type Model = (request: ModelRequest) => Promise<ModelResponse>;
+
+/** A model call that failed; usage is what it cost when the provider reported it (kit E12: every call has a cost). */
+export class ModelCallError extends Error {
+  readonly usage?: { tokens: number; costUsd: number };
+  constructor(message: string, usage?: { tokens: number; costUsd: number }) {
+    super(message);
+    this.name = "ModelCallError";
+    if (usage !== undefined) this.usage = usage;
+  }
+}
 export type MeteredCall = (request: ModelRequest) => Promise<ModelResponse>;
 export type Work = (intentId: string, call: MeteredCall, store: GraphStore) => Promise<void>;
 
