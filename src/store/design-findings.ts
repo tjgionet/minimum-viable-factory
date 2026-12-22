@@ -64,7 +64,7 @@ export async function designReviewTargets(store: GraphStore, jobIds: readonly st
 }
 
 /** Records one design review of a job and its findings; returns the findings' IDs. Throws on a bad record, writing nothing. */
-export async function recordDesignReview(store: GraphStore, r: { job: string; runLink: string; findings: readonly { what: string; why: string }[]; at: Date }): Promise<string[]> {
+export async function recordDesignReview(store: GraphStore, r: { job: string; runLink: string; findings: readonly { what: string; why: string }[]; at: Date; viewed?: readonly string[]; used?: readonly string[] }): Promise<string[]> {
   if (!JOB_ID.test(r.job)) throw new Error(`${JSON.stringify(r.job)} is not a job ID`);
   const job = await store.getNode(r.job);
   if (job?.graph !== "prd" || job.kind !== "job") throw new Error(`${r.job} is not a job in the product's graph`);
@@ -73,7 +73,8 @@ export async function recordDesignReview(store: GraphStore, r: { job: string; ru
   const at = r.at.toISOString();
   await store.addNode({
     id: randomUUID(), graph: "exploration", kind: DESIGN_REVIEW_RECORD, title: `design review of ${r.job}`,
-    payload: { jobId: r.job, runLink: r.runLink, findings: r.findings.length, at },
+    // J-121 (ADR-0038 point 7): the screenshots the reviewer looked at, and those its findings cite.
+    payload: { jobId: r.job, runLink: r.runLink, findings: r.findings.length, at, ...(r.viewed === undefined ? {} : { viewed: [...r.viewed] }), ...(r.used === undefined ? {} : { used: [...r.used] }) },
   });
   const ids: string[] = [];
   for (const f of r.findings) {
@@ -105,6 +106,18 @@ export async function openDesignFindings(store: GraphStore, o: { stale?: Readonl
     out.push({ id: n.id, job: String(p["jobId"]), jobs: await jobsOf(n.id, []), what: String(p["what"]), why: String(p["why"]), runLink: String(p["runLink"]) });
   }
   return out;
+}
+
+/** The owner's dismissals of the product's design findings, oldest first: each finding's job, what, and the reason (J-121). */
+export async function designDismissals(store: GraphStore): Promise<{ job: string; what: string; reason: string }[]> {
+  const out: { job: string; what: string; reason: string; at: string }[] = [];
+  for (const d of await store.listNodes({ graph: "exploration", kind: DISMISSAL_RECORD })) {
+    const p = d.payload as { findingId?: unknown; reason?: unknown; at?: unknown } | undefined;
+    const f = typeof p?.findingId === "string" ? await store.getNode(p.findingId) : undefined;
+    if (f?.kind !== DESIGN_FINDING_RECORD || typeof p?.reason !== "string") continue;
+    out.push({ job: String(f.payload?.["jobId"]), what: String(f.payload?.["what"]), reason: p.reason, at: typeof p.at === "string" ? p.at : "" });
+  }
+  return out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map(({ job, what, reason }) => ({ job, what, reason }));
 }
 
 /** The owner dismisses one open design finding, with a reason. */

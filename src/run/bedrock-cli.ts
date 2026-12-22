@@ -64,6 +64,10 @@ export type ForcedTool = ModelTool;
 
 const toolSpec = (t: ModelTool) => ({ toolSpec: { name: t.name, description: t.description, inputSchema: { json: t.schema }, ...(t.strict === true ? { strict: true } : {}) } });
 
+/** Converse image blocks; the CLI's JSON input carries their bytes as base64 (J-109; in a tool's result, J-121). */
+const imageBlocks = (images: readonly { format: "png"; bytes: Uint8Array }[] | undefined) =>
+  (images ?? []).map((i) => ({ image: { format: i.format, source: { bytes: Buffer.from(i.bytes).toString("base64") } } }));
+
 export function bedrockCliModel(o: { modelId: string; region: string; maxTokens: number; tool?: ForcedTool; exec?: Exec }): Model {
   costUsd(o.modelId, 0, 0); // throws now, before any call, if the model has no price
   const exec = o.exec ?? awsExec();
@@ -77,10 +81,10 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
     const messages: { role: string; content: unknown[] }[] = [{ role: "user", content: [
         { text: request.prompt },
         // Images follow the text, in order; the CLI's JSON input carries their bytes as base64 (J-109).
-        ...(request.images ?? []).map((i) => ({ image: { format: i.format, source: { bytes: Buffer.from(i.bytes).toString("base64") } } })),
+        ...imageBlocks(request.images),
       ] }, ...(tools === undefined ? [] : turns.flatMap((t) => [
         { role: "assistant", content: t.calls.map((c) => ({ toolUse: { toolUseId: c.id, name: c.name, input: c.input } })) },
-        { role: "user", content: t.results.map((r) => ({ toolResult: { toolUseId: r.id, content: [{ text: r.text }], ...(r.error === true ? { status: "error" } : {}) } })) },
+        { role: "user", content: t.results.map((r) => ({ toolResult: { toolUseId: r.id, content: [{ text: r.text }, ...imageBlocks(r.images)], ...(r.error === true ? { status: "error" } : {}) } })) },
       ]))];
     // ADR-0034: a turn of a conversation (tools offered, none forced) caches the conversation so far, after the last
     // block of its last user message, and reads what the previous turn cached, after the user message before it.
