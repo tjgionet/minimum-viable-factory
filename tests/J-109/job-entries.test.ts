@@ -8,14 +8,15 @@
 //     readScreenshots({ fetch, runLink, token?, jobs? }): with jobs, only PNGs in a folder whose name starts with
 //       "<job>-" for one of them; an archive with PNGs but none of theirs is { ok: true, screenshots: [] }; an archive
 //       with no PNG at all is still no_artifact
-//   src/reviewer/design-review-run.ts: readScreenshots(runLink, jobs) is called once per run, with the IDs of every
-//     job it reviews from that run
+//   src/reviewer/design-review-run.ts: each run's archive is read once (readArchive(runLink)), and every job it
+//     reviews from that run gets an index of its own screenshots in it (J-121, ADR-0038: changed from naming the jobs
+//     to unpack; the owner approved this locked-test change, ADR-0028)
 // No network calls: fetch is faked. Locked once merged (ADR-0005).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MAX_ENTRIES, MAX_INDEX_ENTRIES, MAX_UNPACKED_BYTES, readScreenshots, SCREENSHOT_REFUSALS } from "../../src/reviewer/screenshots.ts";
 import { designReviewForOutcome } from "../../src/reviewer/design-review-run.ts";
-import type { RunCaps } from "../../src/run/run.ts";
+import type { ModelRequest, RunCaps } from "../../src/run/run.ts";
 import { FACTORY, OUTCOME, OUTCOME_FILE, GRAPH, PRD, PRD_PATH, PRODUCT } from "../J-103/tictactoe.ts";
 import { png, zip } from "./fixture.ts";
 
@@ -77,7 +78,7 @@ test("none of the jobs' screenshots is an empty list; no PNG at all is still a r
   assert.equal(!none.ok && none.reason, SCREENSHOT_REFUSALS.noArtifact);
 });
 
-test("the design run reads each run once, naming the jobs it reviews from it", async () => {
+test("the design run reads each run once, and indexes each job it reviews from it", async () => {
   const NOW = new Date("2026-12-21T12:00:00Z");
   const CAPS: RunCaps = { calls: 5, tokens: 100_000, costUsd: 1, deadline: new Date(NOW.getTime() + 60_000) };
   const line = (o: unknown) => JSON.stringify(o) + "\n";
@@ -89,20 +90,22 @@ test("the design run reads each run once, naming the jobs it reviews from it", a
       files["state/evidence.jsonl"] += line({ op: "evidence", evidence: { testNode: t, checkType, runAt: "2026-12-21T04:00:00.000Z", passed: true, commit: "c".repeat(40), runLink: RUN } });
     }
   }
-  const reads: [string, readonly string[] | undefined][] = [];
+  const reads: string[] = [];
+  const prompts: string[] = [];
   const r = await designReviewForOutcome({
     outcomeFile: OUTCOME_FILE, readOutcome: () => OUTCOME, factoryRepository: FACTORY,
     readFile: async (repository: string, path: string) => (repository === PRODUCT ? ({ "graph.md": GRAPH, [PRD_PATH]: PRD } as Record<string, string>)[path] : undefined),
     readRecords: async () => (f: string) => files[`state/${f}`],
-    readScreenshots: async (runLink: string, jobs?: readonly string[]) => {
-      reads.push([runLink, jobs]);
-      return { ok: true, screenshots: [{ name: "test-results/J-2-board-x-phone/test-finished-1.png", bytes: png(2, 2) }, { name: "test-results/J-3-move-x-phone/test-finished-1.png", bytes: png(3, 3) }] };
+    readArchive: async (runLink: string) => {
+      reads.push(runLink);
+      return { ok: true, archive: zip([{ name: "test-results/J-2-board-x-phone/test-finished-1.png", bytes: png(2, 2) }, { name: "test-results/J-3-move-x-phone/test-finished-1.png", bytes: png(3, 3) }]) };
     },
-    model: async () => ({ output: JSON.stringify({ findings: [] }), tokens: 10, costUsd: 0.001 }),
+    model: async (q: ModelRequest) => { prompts.push(q.prompt); return { output: "", calls: [{ id: "f", name: "record_findings", input: { findings: [] } }], tokens: 10, costUsd: 0.001 }; },
     caps: CAPS, now: () => NOW,
   } as any);
   assert.ok(r.ok, JSON.stringify(r));
-  assert.equal(reads.length, 1, "the run is read once");
-  assert.equal(reads[0]![0], RUN);
-  assert.deepEqual([...(reads[0]![1] ?? [])].sort(), ["J-2", "J-3"]);
+  assert.deepEqual(reads, [RUN], "the run is read once");
+  assert.equal(prompts.length, 2);
+  assert.ok(prompts[0]!.includes("test-results/J-2-board-x-phone/test-finished-1.png (job J-2"), "J-2's index");
+  assert.ok(prompts[1]!.includes("test-results/J-3-move-x-phone/test-finished-1.png (job J-3"), "J-3's index (J-3 requires J-2, so J-2's is there too)");
 });
