@@ -68,6 +68,10 @@ jobs:
       - name: Propose the job's tests
         id: propose
         run: node src/build-job/build-cli.ts tests
+        env:
+          # The job's own token, read-only (contents: read): reads the product's records
+          # without the shared anonymous rate limit.
+          RECORDS_READ_TOKEN: ${{ github.token }}
       - name: Remove the token
         if: always()
         run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
@@ -158,6 +162,10 @@ jobs:
       - name: Propose the job's implementation
         id: propose
         run: node src/build-job/build-cli.ts implementation
+        env:
+          # The job's own token, read-only (contents: read): reads the product's records
+          # without the shared anonymous rate limit.
+          RECORDS_READ_TOKEN: ${{ github.token }}
       - name: Remove the token
         if: always()
         run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
