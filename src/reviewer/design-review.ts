@@ -142,7 +142,9 @@ export const DESIGN_RETRIEVAL_INSTRUCTIONS = [
   `at most ${VIEWS_PER_TURN} at a time. Look again if you need to. Then record your findings with record_findings.`,
   `You have at most ${REVIEW_TURNS} turns; on the last you must record.`,
   "Report only what the screenshots you looked at show, not guesses about code; each finding names the screenshots it",
-  "rests on, from those you looked at. Report nothing that the criteria already decide. Judge only what this job's",
+  `rests on, from those you looked at. A finding's what and why are each one short line, at most ${MAX_FIELD} characters, with`,
+  `no line breaks; at most ${MAX_FINDINGS} findings. A recording that breaks these rules is refused and shown to you once to correct.`,
+  "Besides that, report nothing that the criteria already decide. Judge only what this job's",
   "criteria are about: a screen, control or message this job does not make belongs to another job.",
   "The owner has dismissed some earlier findings, with reasons, listed below when there are any: do not raise them",
   "again unless the screenshots show something the reason does not cover.",
@@ -212,12 +214,23 @@ export async function reviewDesignByRetrieval(o: {
   const tools = [VIEW_SCREENSHOTS_TOOL, CITED_FINDINGS_TOOL];
   const turns: ToolTurn[] = [];
   const viewed: string[] = [];
-  for (let t = 0; t < REVIEW_TURNS; t++) {
-    const last = t === REVIEW_TURNS - 1;
+  // REVIEW_TURNS turns, the last forced to record; a recording the checks refuse is shown to the reviewer once, with
+  // the reason, and it records again in one more forced turn (live run 51110658782 lost a whole review to one finding).
+  let corrected = false;
+  for (let t = 0; t < REVIEW_TURNS + 1; t++) {
+    const last = t >= REVIEW_TURNS - 1;
+    if (t === REVIEW_TURNS && !corrected) break;
     const response = await o.call({ intentId: o.intentId, prompt, tools, choice: last ? CITED_FINDINGS_TOOL.name : "any", turns });
     const calls = response.calls ?? [];
     const record = calls.find((c) => c.name === CITED_FINDINGS_TOOL.name);
-    if (record !== undefined) return checkCitedFindings(record.input, o.job.id, new Set(viewed));
+    if (record !== undefined) {
+      const checked = checkCitedFindings(record.input, o.job.id, new Set(viewed));
+      if (checked.ok || corrected || t === REVIEW_TURNS) return checked;
+      corrected = true;
+      turns.push({ calls, results: calls.map((c) => ({ id: c.id, error: true as const,
+        text: c === record ? `Refused: ${checked.detail}. Record your findings again, following the rules.` : "Not run: findings were recorded in this turn." })) });
+      continue;
+    }
     if (last) return refuse(DESIGN_REVIEW_REFUSALS.badOutput, "the last turn did not record findings");
     let shown = 0;
     const results: ToolTurn["results"][number][] = [];
@@ -260,12 +273,14 @@ function checkCitedFindings(input: Record<string, unknown>, job: string, viewed:
   if (list.length > MAX_FINDINGS) return refuse(DESIGN_REVIEW_REFUSALS.badOutput, `at most ${MAX_FINDINGS} findings`);
   const findings: DesignFinding[] = [];
   const used: string[] = [];
-  for (const f of list) {
+  for (const [i, f] of list.entries()) {
+    const field = (k: "what" | "why") => (typeof f?.[k] !== "string" ? "is missing" : f[k].length > MAX_FIELD ? `is ${f[k].length} characters` : "is empty or has a line break");
     if (!exactKeys(f, ["what", "why", "screenshots"]) || !oneLine(f.what) || !oneLine(f.why) || !Array.isArray(f.screenshots)) {
-      return refuse(DESIGN_REVIEW_REFUSALS.badOutput, `each finding is exactly a what and a why, each one line of at most ${MAX_FIELD} characters, and the screenshots it rests on`);
+      const which = !exactKeys(f, ["what", "why", "screenshots"]) ? "has other fields" : !oneLine(f.what) ? `its what ${field("what")}` : !oneLine(f.why) ? `its why ${field("why")}` : "has no list of screenshots";
+      return refuse(DESIGN_REVIEW_REFUSALS.badOutput, `each finding is exactly a what and a why, each one line of at most ${MAX_FIELD} characters, and the screenshots it rests on; finding ${i + 1} ${which}`);
     }
     if (f.screenshots.length === 0 || f.screenshots.some((n: unknown) => typeof n !== "string" || !viewed.has(n))) {
-      return refuse(DESIGN_REVIEW_REFUSALS.badOutput, "each finding names at least one screenshot, and only screenshots the reviewer looked at");
+      return refuse(DESIGN_REVIEW_REFUSALS.badOutput, `each finding names at least one screenshot, and only screenshots the reviewer looked at; finding ${i + 1} does not`);
     }
     for (const n of f.screenshots as string[]) if (!used.includes(n)) used.push(n);
     findings.push({ job, what: f.what.trim(), why: f.why.trim() });
