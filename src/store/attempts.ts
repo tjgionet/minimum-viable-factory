@@ -78,17 +78,21 @@ export async function escalatedJobs(store: GraphStore): Promise<{ job: string; r
  * brief decides from the fact's tests hash whether it still applies.
  */
 export async function latestFact(store: GraphStore, job: string): Promise<AttemptFact | undefined> {
-  let latest: { at: string; fact: AttemptFact } | undefined;
+  return (await jobFacts(store, job)).at(-1);
+}
+
+/** Every refused attempt's fact at the job, oldest first, send-backs or not (ADR-0036, ADR-0037). */
+export async function jobFacts(store: GraphStore, job: string): Promise<AttemptFact[]> {
+  const found: { at: string; fact: AttemptFact }[] = [];
   for (const n of await store.listNodes({ graph: "exploration", kind: REFUSED_ATTEMPT })) {
     const p = n.payload ?? {};
     if (p["jobId"] !== job || !str(p["at"])) continue;
-    let fact: AttemptFact;
     try {
-      fact = checkFact(p["fact"]);
+      found.push({ at: p["at"], fact: checkFact(p["fact"]) });
     } catch {
       continue;
     }
-    if (latest === undefined || p["at"] >= latest.at) latest = { at: p["at"], fact };
   }
-  return latest?.fact;
+  // A stable sort: attempts recorded at the same time keep the order they were recorded in.
+  return found.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map((f) => f.fact);
 }

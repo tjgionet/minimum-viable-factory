@@ -16,8 +16,8 @@ import type { RunUsage } from "../store/graph-store.ts";
 import type { ReadState } from "../store/records.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
 import { nextProductJob, parseProductJobs, productStore, type ProductJob } from "./product-jobs.ts";
-import { latestFact } from "../store/attempts.ts";
-import { factText, testsHash, type AttemptFact } from "../gate/attempt-fact.ts";
+import { jobFacts } from "../store/attempts.ts";
+import { EARLIER_ATTEMPTS, factText, testsHash, type AttemptFact } from "../gate/attempt-fact.ts";
 import { checkJobPatch, JOB_PATCH_REFUSALS, plainPath, type JobPatch, type JobPatchRefusal, type Stage } from "./job-patch.ts";
 
 /** The product's main branch at one commit, as the agent job reads it. */
@@ -251,7 +251,7 @@ const fileItem = (path: string, content: string): OutsideContent =>
   ({ label: "a file in the product repository (its path is the first line)", content: `${path}\n\n${content}` });
 
 /** The first prompt: instructions, the job, the brief's files and the index, within BRIEF_CHARS (ADR-0031 points 2, 3). */
-function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; snapshot: ProductSnapshot; scope: readonly string[]; brief: unknown; marker: string; previous?: AttemptFact }): string {
+function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; snapshot: ProductSnapshot; scope: readonly string[]; brief: unknown; marker: string; previous?: AttemptFact; earlier?: readonly AttemptFact[] }): string {
   const sizes = new Map<string, string>();
   for (const p of o.scope) {
     const c = o.snapshot.read(p);
@@ -270,7 +270,7 @@ function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; sna
       // J-117 (ADR-0035): what the job's last refused attempt learned, from the product's own CI report.
       ...(o.previous !== undefined ? [{
         label: "Your previous attempt at this job was refused: what the product's CI reported, and the change it made",
-        content: factText(o.previous),
+        content: factText(o.previous, o.earlier ?? []),
       }] : []),
       ...files.map((p) => fileItem(p, sizes.get(p)!)),
       {
@@ -368,13 +368,20 @@ export async function proposeStage(o: {
   const scope = readScope(job, jobs, o.snapshot.paths);
   // J-117 and J-118 (ADR-0035, ADR-0036): the implementer sees its job's latest refused attempt that has a fact, even
   // after a send-back, unless the job's own tests changed since it (a fact with no tests hash predates the hash).
+  // J-120 (ADR-0037): with the failures of up to four earlier attempts against the same tests.
   let previous: AttemptFact | undefined;
+  let earlier: AttemptFact[] = [];
   if (o.stage === "implementation") {
-    const fact = await latestFact(await productStore(jobs, o.snapshot.records), job.id);
+    const facts = await jobFacts(await productStore(jobs, o.snapshot.records), job.id);
+    const fact = facts.at(-1);
     const own = o.snapshot.paths.filter((p) => p.startsWith(`tests/${job.id}/`)).map((p) => ({ path: p, content: o.snapshot.read(p) ?? "" }));
-    if (fact !== undefined && (fact.testsSha256 === undefined || fact.testsSha256 === testsHash(own))) previous = fact;
+    const hash = testsHash(own);
+    if (fact !== undefined && (fact.testsSha256 === undefined || fact.testsSha256 === hash)) {
+      previous = fact;
+      earlier = facts.slice(0, -1).filter((f) => f.testsSha256 === hash).slice(-EARLIER_ATTEMPTS);
+    }
   }
-  const prompt = briefPrompt({ stage: o.stage, job, repository: o.repository, snapshot: o.snapshot, scope, brief, marker, ...(previous !== undefined ? { previous } : {}) });
+  const prompt = briefPrompt({ stage: o.stage, job, repository: o.repository, snapshot: o.snapshot, scope, brief, marker, ...(previous !== undefined ? { previous, earlier } : {}) });
 
   // The conversation (ADR-0031 point 6): each turn is one metered call; write_files ends it; the last turn must write.
   const reads: string[] = [];
