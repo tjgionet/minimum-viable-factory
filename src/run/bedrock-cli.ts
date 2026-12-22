@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { costUsd } from "../console/spend.ts";
-import type { Model, ModelTool, ToolCall } from "./run.ts";
+import { ModelCallError, type Model, type ModelTool, type ToolCall } from "./run.ts";
 
 export type Exec = (args: string[], request: string) => { status: number | null; stdout: string; stderr: string };
 
@@ -101,7 +101,7 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
     });
     const r = exec(converseArgs(o.region), input);
     if (r.status !== 0) {
-      throw new Error(`Bedrock refused the call: ${(r.stderr || "no message").trim().split("\n")[0]!.slice(0, 300)}`);
+      throw new ModelCallError(`Bedrock refused the call: ${(r.stderr || "no message").trim().split("\n")[0]!.slice(0, 300)}`);
     }
     let reply: any;
     try {
@@ -110,7 +110,17 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
       throw new Error("Bedrock's reply was not JSON");
     }
     const expected = toolConfig === undefined ? "end_turn" : "tool_use";
-    if (reply?.stopReason !== expected) throw new Error(`Bedrock's reply stopped with ${String(reply?.stopReason)}, not ${expected}`);
+    if (reply?.stopReason !== expected) {
+      // The call was made and billed: its usage goes with the error (kit E12).
+      let usage: { tokens: number; costUsd: number } | undefined;
+      const inT = Number(reply?.usage?.inputTokens), outT = Number(reply?.usage?.outputTokens);
+      if (Number.isFinite(inT) && Number.isFinite(outT)) {
+        const n = (f: string) => (typeof reply.usage[f] === "number" && reply.usage[f] >= 0 ? reply.usage[f] : 0);
+        const cache = { readTokens: n("cacheReadInputTokens"), writeTokens: n("cacheWriteInputTokens") };
+        usage = { tokens: inT + cache.readTokens + cache.writeTokens + outT, costUsd: costUsd(o.modelId, inT, outT, cache) };
+      }
+      throw new ModelCallError(`Bedrock's reply stopped with ${String(reply?.stopReason)}, not ${expected}`, usage);
+    }
     const content: unknown[] = Array.isArray(reply?.output?.message?.content) ? reply.output.message.content : [];
     let text: string;
     let calls: ToolCall[] | undefined;
