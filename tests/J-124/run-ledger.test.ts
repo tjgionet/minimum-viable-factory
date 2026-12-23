@@ -131,7 +131,9 @@ for (const [wf, jobs] of [["build-job", ["tests", "implementation"]], ["product-
     const text = readFileSync(new URL(`../../.github/workflows/${wf}.yml`, import.meta.url), "utf8");
     const ledger = text.slice(text.indexOf("\n  ledger:\n"));
     assert.ok(ledger.length > 20, "a ledger job");
-    assert.match(ledger, /if: \$\{\{ !cancelled\(\) && github\.repository == 'tjgionet\/minimum-viable-factory' && github\.actor == github\.repository_owner \}\}/);
+    // The owner-only condition first, as every job's (tests/J-103/revise-workflow.test.ts), then !cancelled(): the
+    // ledger runs whatever its agent jobs' end (fixed 2026-12-23: the first form put !cancelled() first).
+    assert.match(ledger, /if: github\.repository == 'tjgionet\/minimum-viable-factory' && github\.actor == github\.repository_owner && !cancelled\(\)\n/);
     assert.match(ledger, /environment: factory-gate/);
     assert.match(ledger, new RegExp(`needs: \\[${jobs.join(", ")}\\]`));
     for (const j of jobs) {
