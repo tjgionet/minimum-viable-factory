@@ -2,7 +2,7 @@
 
 Status: Accepted by the owner, 2026-12-22.
 
-Kit lineage: [SPEC V1 (deterministic validation), V4 (mutation testing, deferred), E10 (variant search after escaped defects, deferred); section 12, the E10 sign of a gap](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0028](ADR-0028-a-locked-test-is-changed-only-in-a-tests-pull-request-the-owner-approves.md), [ADR-0032](ADR-0032-evidence-follows-the-code.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md).
+Kit lineage: [SPEC V1 (deterministic validation), V4 (mutation testing, deferred), E10 (variant search after escaped defects, deferred); section 12, the E10 sign of a gap](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0041](ADR-0041-a-test-changes-only-under-a-rule-the-gate-checks.md), [ADR-0032](ADR-0032-evidence-follows-the-code.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md).
 
 ## Context
 
@@ -23,7 +23,7 @@ A job's tests are written before its code (ADR-0005), so the work they prove is 
 2. **At least one of the job's new test files must fail there.** That shows the tests detect the missing work. When one does, the build goes on as today.
 3. **If every one of them passes, the gate merges no code for the job and asks the owner.** The check runs when the gate is about to merge the job's implementation, once that commit's `test` check has finished, so builds take no longer (the owner's choice, 2026-12-22). The gate refuses and closes the implementation's pull request, empty or not, and opens a challenge of a new kind on the job, tests passing before code, with the commit, the run and the test files. An open challenge keeps the job unproven and off the frontier until the owner acts.
 4. **The owner decides, with a reason:**
-   - **Replace the tests:** the tests prove nothing new. New tests that fail are added in a new file, under ADR-0028; until the test writer can do this on a send-back, the owner adds them.
+   - **Replace the tests:** the tests prove nothing new. New tests that fail are added in a new file, under ADR-0041; until the test writer can do this on a send-back, the owner adds them.
    - **Accept:** earlier jobs already met the criteria, as for J-3. The owner dismisses the challenge with the reason, and the job is proven by its tests.
 
    Nothing decides this for the owner.
@@ -42,6 +42,6 @@ The kit's answer to tests that do not detect anything is mutation testing (V4), 
 
 ## Consequences
 
-- A new job under PRD-001 builds this: tests first, then the gate's check, the finding and the owner's two actions in the Product records workflow. It changes how the gate proves a job, so it follows ADR-0005 and changes no locked test. The #164/#165 path, an empty code PR as proof, is replaced by the owner's acceptance; its locked test changes under ADR-0028 if it must.
+- A new job under PRD-001 builds this: tests first, then the gate's check, the finding and the owner's two actions in the Product records workflow. It changes how the gate proves a job, so it follows ADR-0005 and changes no locked test. The #164/#165 path, an empty code PR as proof, is replaced by the owner's acceptance; its locked test changes under ADR-0041 if it must.
 - A job whose tests pass early costs its test-writing call and one implementation call that is not merged, then waits for the owner. The owner chose this over waiting for the tests' checks before writing code, which would add about 15 minutes to every build.
 - PRD-001's E10 and V4 deferral rows note this check at the next revisit.

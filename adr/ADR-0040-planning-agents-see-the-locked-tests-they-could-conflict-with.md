@@ -2,11 +2,11 @@
 
 Status: Accepted by the owner, 2026-12-22.
 
-Kit lineage: [SPEC section 5, "Context: brief, index, and retrieval (E11)"; section 12, the E11 sign of a gap](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0031](ADR-0031-builders-get-a-brief-an-index-and-scoped-retrieval.md), [ADR-0038](ADR-0038-the-design-reviewer-gets-a-brief-an-index-and-scoped-retrieval.md), [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0025](ADR-0025-review-rounds-are-limited-then-the-owner-decides.md), [ADR-0028](ADR-0028-a-locked-test-is-changed-only-in-a-tests-pull-request-the-owner-approves.md).
+Kit lineage: [SPEC section 5, "Context: brief, index, and retrieval (E11)"; section 12, the E11 sign of a gap](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0031](ADR-0031-builders-get-a-brief-an-index-and-scoped-retrieval.md), [ADR-0038](ADR-0038-the-design-reviewer-gets-a-brief-an-index-and-scoped-retrieval.md), [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0025](ADR-0025-review-rounds-are-limited-then-the-owner-decides.md), [ADR-0041](ADR-0041-a-test-changes-only-under-a-rule-the-gate-checks.md).
 
 ## Context
 
-E11 is still deferred for the product owner and the criteria reviewer, "whose inputs are small and fixed": the outcome and the PRD. Neither sees the product's locked tests. Yet every new criterion must hold beside them: a criterion that a locked test forbids cannot be built until the owner changes that test (ADR-0028). Nothing finds such a conflict before code is written.
+E11 is still deferred for the product owner and the criteria reviewer, "whose inputs are small and fixed": the outcome and the PRD. Neither sees the product's locked tests. Yet every new criterion must hold beside them: a criterion that a locked test forbids cannot be built until the owner changes that test (ADR-0041). Nothing finds such a conflict before code is written.
 
 - **v5 of Tic Tac Toe (2026-12-22).**
   - The outcome asked for a robot's turn of about one second. A locked J-4 test required 100 to 500 ms, and fifteen others assumed a short turn. The product owner wrote the jobs, and the reviewer passed the criteria, without either knowing. The conflict was found by hand, by running the suite with a slower robot (tictactoe #125).
@@ -23,7 +23,7 @@ E11 is still deferred for the product owner and the criteria reviewer, "whose in
    Contents are not pushed.
 3. **Retrieval (pulled):** `read_files(paths)`, scoped by code to the product's `tests/` and `prd/` on main, as ADR-0031's tool. Each read is wrapped as untrusted data and recorded with the agent's work.
 4. **What they do with it:**
-   - The product owner writes criteria that hold beside the locked tests. Where the outcome itself requires changing a locked test, it says so in the PRD, naming the test and why, so the owner can approve that change (ADR-0028) before any build.
+   - The product owner writes criteria that hold beside the locked tests. Where the outcome itself requires changing a locked test, it says so in the PRD, naming the test and why, so the owner can approve that change (ADR-0041) before any build.
    - The criteria reviewer challenges a criterion that conflicts with a locked test, naming the test. Such a challenge goes to the owner after the rounds of ADR-0025, like any other.
 5. **Turns and caps** are as ADR-0031's: a few turns, each counted against the run's caps (E7).
 

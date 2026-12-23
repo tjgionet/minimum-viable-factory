@@ -49,7 +49,7 @@ The repository holds only the current ADRs and the implementation. A decision th
 
 ## Changing a locked test or an agent
 
-- A locked test changes only in a pull request that touches nothing but tests, approved by the owner before it merges. The pull request names each locked test it changes and why: the test is wrong (how), or a deliberate harness change requires it (which). Prefer adding a new test file to changing a locked one (ADR-0028).
+- A locked test changes only in a pull request that touches nothing but tests, under a rule the gate checks in code: the owner's approved outcome names it, it is the unproven job's own test, or code shows it broken. No test is deleted or removed without the owner. Prefer adding a new test file to changing a locked one ([ADR-0041](adr/ADR-0041-a-test-changes-only-under-a-rule-the-gate-checks.md)).
 - A change to an agent's instructions or tools is its own pull request. It names the failure that led to it, with a link to the run, and adds a test that the instructions say it. A lesson in a prompt holds for any product of its kind; know-how about one product belongs in that product's repository (ADR-0029).
 
 ## Bootstrapping
