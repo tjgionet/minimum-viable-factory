@@ -6,7 +6,7 @@ import { githubApiCall, readRecords } from "../store/github-records.ts";
 import { parseProductJobs, prdFiles } from "../build-job/product-jobs.ts";
 import { productMeasures } from "./product-measures.ts";
 import { runSummary } from "./outcomes.ts";
-import { criteriaWithoutTests, testsWithoutCriteria } from "../planning/gaps.ts";
+import { criteriaWithoutTests, testsWithoutCriteria, undecidedPairsIn } from "../planning/gaps.ts";
 import { productStore } from "../build-job/product-jobs.ts";
 
 const repository = process.argv[2] ?? "";
@@ -28,3 +28,6 @@ const store = await productStore(jobs, (f) => snap.texts.get(f));
 const noTest = await criteriaWithoutTests(store);
 const orphans = await testsWithoutCriteria(store);
 console.log(`Gaps: ${noTest.length} criterion(s) with no test${noTest.length ? ` (${noTest.slice(0, 20).join(", ")}${noTest.length > 20 ? ", …" : ""})` : ""}; ${orphans.length} test(s) with no criterion${orphans.length ? ` (${orphans.slice(0, 20).join(", ")})` : ""}.`);
+// J-129 (ADR-0042 point 3): same-subject pairs no criterion has decided.
+const pairs = await undecidedPairsIn(store);
+console.log(`Undecided pairs: ${pairs.length}${pairs.length ? ` (${pairs.slice(0, 40).map((p) => `${p.by} ~ ${p.other}: ${p.subject}`).join("; ")}${pairs.length > 40 ? "; …" : ""})` : ""}.`);

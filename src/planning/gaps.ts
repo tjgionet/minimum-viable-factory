@@ -3,7 +3,7 @@
 //   - a test with no criterion: a test node that proves no job in the graph;
 //   - two current ADRs that fix the same decision: each ADR may name it on a line "Fixes: <decision>", compared exactly.
 import type { GraphStore } from "../store/graph-store.ts";
-import { replacedCriteria } from "./criteria.ts";
+import { replacedCriteria, undecidedPairs, type CriterionNode, type UndecidedPair } from "./criteria.ts";
 
 export async function criteriaWithoutTests(store: GraphStore): Promise<string[]> {
   const replaced = await replacedCriteria(store as never);
@@ -24,6 +24,19 @@ export async function testsWithoutCriteria(store: GraphStore): Promise<string[]>
     if (!proves.some((e) => jobs.has(e.dst))) out.push(t.id);
   }
   return out;
+}
+
+/** J-129 (ADR-0042 point 3): the product's undecided same-subject pairs, from its criterion nodes. */
+export async function undecidedPairsIn(store: GraphStore): Promise<UndecidedPair[]> {
+  const replaced = await replacedCriteria(store as never);
+  const strings = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : undefined);
+  const nodes: CriterionNode[] = (await store.listNodes({ graph: "prd", kind: "criterion" })).map((n) => {
+    const p = n.payload ?? {};
+    const subject = typeof p["subject"] === "string" ? p["subject"] : undefined;
+    const replaces = strings(p["replaces"]), refines = strings(p["refines"]), unrelated = strings(p["unrelated"]);
+    return { id: n.id, job: String(p["job"]), text: String(p["text"] ?? ""), ...(subject ? { subject } : {}), ...(replaces ? { replaces } : {}), ...(refines ? { refines } : {}), ...(unrelated ? { unrelated } : {}) };
+  });
+  return undecidedPairs(nodes, replaced);
 }
 
 /** The decision an ADR says it fixes, from its "Fixes:" line, lowercased; undefined if it has none. */
