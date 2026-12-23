@@ -1,0 +1,133 @@
+// J-124 (kit SPEC E7, E12, section 14 WO5; the kit's `runs` table): every agent workflow run leaves a run record in its
+// product's records, whatever its end: done, refused, at a cap, or crashed. The ledger wraps the agent's model, counts
+// every call (a failed call's reported usage too, or the call as unpriced, as the meter does), and writes the run
+// record to the job's outputs after every call, so a run that crashes still hands its cost to the gate. The gate's
+// ledger step records it (src/gate/run-record-cli.ts); src/measure/outcomes.ts computes cost per proven job from it.
+import { appendFileSync, readFileSync } from "node:fs";
+import { ModelCallError, type Model, type RunCaps } from "./run.ts";
+import { outcomeRepository } from "../product-owner/product-owner.ts";
+import type { RunRecord, RunUsage } from "../store/graph-store.ts";
+
+type EndedBy = RunRecord["endedBy"];
+const ENDINGS: readonly EndedBy[] = ["frontier-empty", "cap", "no-progress", "error"];
+const CAPS = ["calls", "tokens", "cost", "deadline"] as const;
+
+export interface Ledger {
+  /** The agent's model, counted. */
+  model: Model;
+  usage: RunUsage;
+  /** The run's end: done ("frontier-empty"), refused ("no-progress"), at a cap, or an error. Writes the final record. */
+  finish(endedBy: EndedBy, o?: { cap?: RunRecord["cap"]; intentId?: string; error?: string }): RunRecord;
+}
+
+export function runLedger(o: { model: Model; runId: string; caps: RunCaps; now: () => Date; write: (record: string) => void }): Ledger {
+  const startedAt = o.now();
+  const usage: RunUsage = { calls: 0, tokens: 0, costUsd: 0 };
+  const record = (endedBy: EndedBy, extra: { cap?: RunRecord["cap"]; intentId?: string; error?: string } = {}): RunRecord => ({
+    runId: o.runId, startedAt, endedAt: o.now(), endedBy, usage: { ...usage }, caps: o.caps,
+    ...(extra.cap ? { cap: extra.cap } : {}), ...(extra.intentId ? { intentId: extra.intentId } : {}), ...(extra.error ? { error: extra.error.slice(0, 500) } : {}),
+  });
+  // Until the run says how it ended, the latest record says it did not finish: a crash leaves exactly that.
+  const interim = () => o.write(encodeRunRecord(record("error", { error: "the run did not finish" })));
+  const model: Model = async (request) => {
+    usage.calls++;
+    try {
+      const r = await model0(request);
+      usage.tokens += r.tokens;
+      usage.costUsd = Math.round((usage.costUsd + r.costUsd) * 1e9) / 1e9;
+      if (r.cacheReadTokens !== undefined) usage.cacheReadTokens = (usage.cacheReadTokens ?? 0) + r.cacheReadTokens;
+      return r;
+    } catch (e) {
+      if (e instanceof ModelCallError) {
+        if (e.usage) {
+          usage.tokens += e.usage.tokens;
+          usage.costUsd = Math.round((usage.costUsd + e.usage.costUsd) * 1e9) / 1e9;
+        } else {
+          usage.unpricedCalls = (usage.unpricedCalls ?? 0) + 1;
+        }
+      }
+      throw e;
+    } finally {
+      interim();
+    }
+  };
+  const model0 = o.model;
+  return {
+    model, usage,
+    finish(endedBy, extra = {}) {
+      const r = record(endedBy, extra);
+      // A run that made no model call has no cost to record.
+      if (usage.calls > 0) o.write(encodeRunRecord(r));
+      return r;
+    },
+  };
+}
+
+/** One base64 line: the run record as JSON, dates as ISO strings. */
+export function encodeRunRecord(r: RunRecord): string {
+  return Buffer.from(JSON.stringify({ ...r, startedAt: r.startedAt.toISOString(), endedAt: r.endedAt.toISOString(), caps: { ...r.caps, deadline: r.caps.deadline.toISOString() } }), "utf8").toString("base64");
+}
+
+/** The run record, or throws on anything that is not exactly one. */
+export function decodeRunRecord(text: string): RunRecord {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text)) throw new Error("the run record is not one base64 line");
+  let v: any;
+  try {
+    v = JSON.parse(Buffer.from(text, "base64").toString("utf8"));
+  } catch {
+    throw new Error("the run record is not JSON");
+  }
+  const num = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x >= 0;
+  const date = (x: unknown) => typeof x === "string" && !Number.isNaN(Date.parse(x));
+  if (typeof v !== "object" || v === null) throw new Error("the run record is not an object");
+  const allowed = new Set(["runId", "startedAt", "endedAt", "endedBy", "cap", "intentId", "usage", "caps", "error"]);
+  if (Object.keys(v).some((k) => !allowed.has(k))) throw new Error("the run record has fields it may not have");
+  if (typeof v.runId !== "string" || !/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/actions\/runs\/[0-9]+\/attempts\/[0-9]+#[a-z-]+$/.test(v.runId)) throw new Error("the run record's runId is not a workflow run");
+  if (!date(v.startedAt) || !date(v.endedAt)) throw new Error("the run record's times are not dates");
+  if (!ENDINGS.includes(v.endedBy)) throw new Error("the run record's end is not one the kit names");
+  if (v.cap !== undefined && !(CAPS as readonly string[]).includes(v.cap)) throw new Error("the run record's cap is not a cap");
+  if (v.intentId !== undefined && (typeof v.intentId !== "string" || v.intentId.length > 300)) throw new Error("the run record's intent is malformed");
+  if (v.error !== undefined && (typeof v.error !== "string" || v.error.length > 500)) throw new Error("the run record's error is malformed");
+  const u = v.usage;
+  if (typeof u !== "object" || u === null || !num(u.calls) || !num(u.tokens) || !num(u.costUsd)
+    || (u.cacheReadTokens !== undefined && !num(u.cacheReadTokens)) || (u.unpricedCalls !== undefined && !num(u.unpricedCalls))) throw new Error("the run record's usage is malformed");
+  const c = v.caps;
+  if (typeof c !== "object" || c === null || !num(c.calls) || !num(c.tokens) || !num(c.costUsd) || !date(c.deadline)) throw new Error("the run record's caps are malformed");
+  return {
+    runId: v.runId, startedAt: new Date(v.startedAt), endedAt: new Date(v.endedAt), endedBy: v.endedBy,
+    usage: { calls: u.calls, tokens: u.tokens, costUsd: u.costUsd, ...(u.cacheReadTokens !== undefined ? { cacheReadTokens: u.cacheReadTokens } : {}), ...(u.unpricedCalls !== undefined ? { unpricedCalls: u.unpricedCalls } : {}) },
+    caps: { calls: c.calls, tokens: c.tokens, costUsd: c.costUsd, deadline: new Date(c.deadline) },
+    ...(v.cap ? { cap: v.cap } : {}), ...(v.intentId ? { intentId: v.intentId } : {}), ...(v.error ? { error: v.error } : {}),
+  };
+}
+
+/** The run's ID: its workflow run, attempt and the agent job's role, as a link. */
+export function workflowRunId(env: Record<string, string | undefined>, role: string): string {
+  const repo = env["GITHUB_REPOSITORY"] ?? "";
+  return `https://github.com/${repo}/actions/runs/${env["GITHUB_RUN_ID"] ?? "0"}/attempts/${env["GITHUB_RUN_ATTEMPT"] ?? "1"}#${role}`;
+}
+
+/**
+ * The ledger as an agent CLI uses it in a GitHub workflow: the run record goes to the job's output `run`, and the
+ * product to `run_repository`, for the gate's ledger step. Outside a workflow nothing is written.
+ */
+export function githubLedger(o: { env: Record<string, string | undefined>; role: string; model: Model; caps: RunCaps; now: () => Date; repository?: string }): Ledger {
+  const out = o.env["GITHUB_OUTPUT"];
+  if (out && o.repository) appendFileSync(out, `run_repository=${o.repository}\n`);
+  return runLedger({ model: o.model, runId: workflowRunId(o.env, o.role), caps: o.caps, now: o.now, write: (rec) => { if (out) appendFileSync(out, `run=${rec}\n`); } });
+}
+
+/** The product an outcome names, read from this repository's outcomes/; undefined if it cannot be read. */
+export function outcomeProduct(outcomeFile: string): string | undefined {
+  if (!/^outcomes\/[a-z0-9][a-z0-9-]{0,99}\.md$/.test(outcomeFile)) return undefined;
+  try {
+    return outcomeRepository(readFileSync(new URL(`../../${outcomeFile}`, import.meta.url), "utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
+/** How a run ended, from its result: done, at a cap, or refused. */
+export function endedBy(result: { ok: boolean; reason?: string }): RunRecord["endedBy"] {
+  return result.ok ? "frontier-empty" : result.reason === "cap_reached" ? "cap" : "no-progress";
+}

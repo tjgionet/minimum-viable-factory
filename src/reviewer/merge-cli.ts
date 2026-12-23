@@ -3,6 +3,7 @@
 // duplicates in its own copy, leaves stale findings out (J-112), and asks the reporter, in one metered call through its strict tool, which of the
 // remaining open design findings say the same thing. Hands the groups to the gate's job as the step output "merge";
 // writes nothing anywhere.
+import { endedBy, githubLedger, outcomeProduct } from "../run/run-ledger.ts";
 import { appendFileSync, readFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
 import { bedrockCliModel } from "../run/bedrock-cli.ts";
@@ -21,6 +22,9 @@ const need = (name: string) => {
 };
 const outcomeFile = process.argv[2] ?? "";
 const now = () => new Date();
+// J-124: every call this run makes is counted, and the run record handed to the gate's ledger step.
+const ledgerCaps = capsFromEnv(env, now());
+const ledger = githubLedger({ env, role: "reporter", model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 4000, tool: REPORTER_TOOL }), caps: ledgerCaps, now, ...((outcomeProduct(outcomeFile)) ? { repository: (outcomeProduct(outcomeFile))! } : {}) });
 const result = await proposeMergesForOutcome({
   outcomeFile,
   readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),
@@ -30,12 +34,13 @@ const result = await proposeMergesForOutcome({
     const snap = await readRecords(githubApiCall(globalThis.fetch as any, repository, env["RECORDS_READ_TOKEN"]));
     return (f) => snap.texts.get(f);
   },
-  model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 4000, tool: REPORTER_TOOL }),
-  caps: capsFromEnv(env, now()),
+  model: ledger.model,
+  caps: ledgerCaps,
   now,
   // Stale findings are left out (J-112): what changed on the product's default branch since each finding's run.
   changedSince: (repository) => githubChangedSince(githubApiCall(globalThis.fetch as any, repository, env["RECORDS_READ_TOKEN"]), "HEAD"),
 });
+ledger.finish(endedBy(result));
 const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };
 if (!result.ok) {

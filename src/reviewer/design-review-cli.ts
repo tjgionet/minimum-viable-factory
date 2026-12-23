@@ -4,6 +4,7 @@
 // workflow's own token: the product is public). Every archive is read before any model call; the reviewer then views
 // the screenshots it chooses (J-121). Hands its reviews to
 // the gate's job as the step output "design"; writes nothing anywhere.
+import { endedBy, githubLedger, outcomeProduct } from "../run/run-ledger.ts";
 import { appendFileSync, readFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
 import { bedrockCliModel } from "../run/bedrock-cli.ts";
@@ -22,6 +23,9 @@ const need = (name: string) => {
 const outcomeFile = process.argv[2] ?? "";
 const now = () => new Date();
 const token = env["ARTIFACT_READ_TOKEN"]?.trim();
+// J-124: every call this run makes is counted, and the run record handed to the gate's ledger step.
+const ledgerCaps = capsFromEnv(env, now());
+const ledger = githubLedger({ env, role: "design-reviewer", model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 4000 }), caps: ledgerCaps, now, ...((outcomeProduct(outcomeFile)) ? { repository: (outcomeProduct(outcomeFile))! } : {}) });
 const result = await designReviewForOutcome({
   outcomeFile,
   readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),
@@ -33,11 +37,12 @@ const result = await designReviewForOutcome({
   },
   readArchive: (runLink) => downloadScreenshotArchive({ fetch: globalThis.fetch as any, runLink, ...(token ? { token } : {}) }),
   // The tools are offered turn by turn (J-121): view_screenshots, then record_findings.
-  model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 4000 }),
-  caps: capsFromEnv(env, now()),
+  model: ledger.model,
+  caps: ledgerCaps,
   now,
 });
 
+ledger.finish(endedBy(result));
 const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };
 const cell = (s: string) => s.replace(/\|/g, "\\|");
