@@ -21,10 +21,10 @@ A job's tests are written before its code (ADR-0005), so the work they prove is 
 
 1. **The check is code.** For each job, the gate reads the per-file results of the product's `test` check at the commit that added the job's tests to main, before any of the job's code, as ADR-0032 reads them for main.
 2. **At least one of the job's new test files must fail there.** That shows the tests detect the missing work. When one does, the build goes on as today.
-3. **If every one of them passes, the gate builds no code for the job and asks the owner.** It records a finding of a new kind, tests passing before code, on the job: the commit, the run and the test files. It does not merge an implementation, empty or not. The job leaves the frontier until the owner acts.
+3. **If every one of them passes, the gate merges no code for the job and asks the owner.** The check runs when the gate is about to merge the job's implementation, once that commit's `test` check has finished, so builds take no longer (the owner's choice, 2026-12-22). The gate refuses and closes the implementation's pull request, empty or not, and opens a challenge of a new kind on the job, tests passing before code, with the commit, the run and the test files. An open challenge keeps the job unproven and off the frontier until the owner acts.
 4. **The owner decides, with a reason:**
-   - **Send the job back:** the tests prove nothing new. The test writer reads the reason (ADR-0035, ADR-0036). The existing tests are locked, so new tests are added in a new file, under ADR-0028.
-   - **Accept:** earlier jobs already met the criteria, as for J-3. The job is proven by its tests, and the acceptance and its reason are recorded with the evidence.
+   - **Replace the tests:** the tests prove nothing new. New tests that fail are added in a new file, under ADR-0028; until the test writer can do this on a send-back, the owner adds them.
+   - **Accept:** earlier jobs already met the criteria, as for J-3. The owner dismisses the challenge with the reason, and the job is proven by its tests.
 
    Nothing decides this for the owner.
 5. **Tests the owner adds to a proven job are not checked this way.** An owner-added test for an escaped defect is meant to fail on main, and it reopens the job (ADR-0032).
@@ -43,5 +43,5 @@ The kit's answer to tests that do not detect anything is mutation testing (V4), 
 ## Consequences
 
 - A new job under PRD-001 builds this: tests first, then the gate's check, the finding and the owner's two actions in the Product records workflow. It changes how the gate proves a job, so it follows ADR-0005 and changes no locked test. The #164/#165 path, an empty code PR as proof, is replaced by the owner's acceptance; its locked test changes under ADR-0028 if it must.
-- A job whose tests pass early costs one test-writing call and no implementation call, then waits for the owner.
+- A job whose tests pass early costs its test-writing call and one implementation call that is not merged, then waits for the owner. The owner chose this over waiting for the tests' checks before writing code, which would add about 15 minutes to every build.
 - PRD-001's E10 and V4 deferral rows note this check at the next revisit.
