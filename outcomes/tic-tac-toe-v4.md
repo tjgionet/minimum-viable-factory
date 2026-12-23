@@ -6,6 +6,7 @@ Repository: tjgionet/tictactoe
 Version 3 removed the words a child had to read during play, but the factory's design review of it (2026-12-22) found words still shown before the first move and after the game ends: "Tap a square to start!", the result message, and "Play Again". It also found a link symbol a child cannot interpret between the player pairs, a turn indicator that is easy to miss and does not show the robot's turn, and a winning line marked by colour alone. Version 4 removes the remaining visible words and keeps every v3, v2 and v1 behaviour.
 
 ## Done when
+- The game's title ("Tic Tac Toe") is the one exception: it is for adults and stays as words (owner, 2026-12-23)
 - Before the first move, the invitation to start shows no words: a picture or motion (such as a hand pointing at a square) invites the child to tap; words may remain for screen readers only, not visible
 - After a game ends, the result (the child won, the robot won, or a draw) is shown by pictures with no visible words; words may remain for screen readers only
 - The play-again button shows no visible words: a picture (such as a replay arrow) alone tells the child it starts a new game; its accessible name may keep words
