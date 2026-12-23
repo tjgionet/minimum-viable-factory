@@ -57,6 +57,9 @@ jobs:
       id-token: write
     outputs:
       design: ${{ steps.review.outputs.design }}
+      # J-124: this job's run record and its product, for the ledger job.
+      run: ${{ steps.review.outputs.run }}
+      run_repository: ${{ steps.review.outputs.run_repository }}
     env:
       AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
       AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
@@ -146,6 +149,9 @@ jobs:
       id-token: write
     outputs:
       merge: ${{ steps.report.outputs.merge }}
+      # J-124: this job's run record and its product, for the ledger job.
+      run: ${{ steps.report.outputs.run }}
+      run_repository: ${{ steps.report.outputs.run_repository }}
     env:
       AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
       AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
@@ -256,6 +262,45 @@ jobs:
           printf '%s' "$token" > "$token_file"
       - name: Dismiss the design finding
         run: node src/gate/design-records-cli.ts dismiss
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  ledger:
+    # J-124: the run records of this workflow's agent jobs, whatever their end, go to the product's records (kit runs).
+    if: ${{ !cancelled() && github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner }}
+    needs: [review, report]
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      RUNS: ${{ needs.review.outputs.run }} ${{ needs.report.outputs.run }}
+      RUN_REPOSITORIES: ${{ needs.review.outputs.run_repository }} ${{ needs.report.outputs.run_repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Record the agent jobs' run records in the product's records
+        run: node src/gate/run-record-cli.ts
       - name: Remove the token
         if: always()
         run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
