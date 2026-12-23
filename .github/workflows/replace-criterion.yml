@@ -1,0 +1,65 @@
+# J-127 (ADR-0042, ADR-0004, ADR-0022, ADR-0023): the owner's yes to a replacement a product's PRD states: a new
+# criterion replaces an earlier one. The gate records a "supersedes" link in the product's records
+# (src/gate/replace-criterion-cli.ts); the job waiting on it can then be built, and the replaced criterion's tests may
+# change under ADR-0041. Started only by the owner, and the gate checks again that the one confirming is the owner.
+# One job, in factory-gate; it calls no model and holds no write access to this repository.
+# Nothing secret is in GitHub: AWS credentials come from GitHub OIDC and expire within the hour.
+name: Replace criterion
+
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: "The product repository, owner/name, for example tjgionet/tictactoe"
+        required: true
+        type: string
+      by:
+        description: "The new criterion, J-n#m, as the PRD numbers it"
+        required: true
+        type: string
+      replaces:
+        description: "The criterion it replaces, J-n#m"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      PRODUCT: ${{ inputs.product }}
+      BY: ${{ inputs.by }}
+      REPLACES: ${{ inputs.replaces }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Record the owner's yes to the replacement
+        run: node src/gate/replace-criterion-cli.ts
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
