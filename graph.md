@@ -87,6 +87,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-129 | Every same-subject pair is decided, by code | J-127, J-128 | ADR-0042 | open |
 | J-130 | The product owner and the criteria reviewer see the constraints a product must keep | J-128, J-123 | ADR-0044, ADR-0016, ADR-0040 | open |
 | J-131 | A proposal refused for an undecided pair gets one more answer | J-129 | ADR-0042, ADR-0029 | open |
+| J-132 | Tests that passed before the code reach the owner even when the code fails its checks | J-122 | ADR-0039 | open |
 | J-106 | A first real outcome is proven end to end | every other job | all | open |
 
 The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (PRD-001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.
