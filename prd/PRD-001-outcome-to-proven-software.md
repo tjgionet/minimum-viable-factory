@@ -154,6 +154,12 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - A second refusal ends the run as before; there is no third answer, and no other refusal is retried.
 - Test: a proposal with an undecided pair, then one that names the pair, is accepted after two answers, and the second prompt shows the refusal; two undecided answers are refused after exactly two; the product owner's retry rules say to fix only what the refusal names.
 
+### J-132 Tests that passed before the code reach the owner even when the code fails its checks (ADR-0039)
+- The gate runs J-122's check, whether the job's tests passed where they were added, before it refuses a job's implementation for a failed check, so a failing code pull request cannot hide an early pass.
+- When the tests passed early, the refusal is tests passing before code: the pull request is closed, the challenge is opened for the owner, and the attempt is not counted toward the job's escalation; otherwise a failed check is refused as today.
+- Live failure: tictactoe J-33's tests passed on main at 111f1ac before any of its code, but its code failed J-6's check and was refused as check_failed with no challenge ([run 51441572868](https://github.com/tjgionet/minimum-viable-factory/actions/runs/51441572868), tictactoe #161).
+- Test: a code pull request whose checks failed, for a job whose tests passed where added, is refused as tests passing before code and no attempt is recorded; the same with tests that failed where added is refused as check_failed and counted; a pending early-pass read leaves the merge pending.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
