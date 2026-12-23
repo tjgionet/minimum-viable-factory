@@ -401,6 +401,13 @@ export function checkPairs(proposal: Proposal, live: readonly CriterionNode[]): 
   return refuse(REFUSALS.undecidedPair, `name each live criterion a new one shares a subject with, as replaces, refines or unrelated: ${open.map((p) => `${p.by} and ${p.other} (${p.subject})`).join("; ")}`);
 }
 
+/** The product owner's rules with the constraints every product must keep (J-130, ADR-0044). */
+export const PRODUCT_OWNER_CONSTRAINT_RULES = [
+  "The constraints every product must keep are listed below, each with its ID: enterprise requirements (ER-nnn) and",
+  "decisions that bind products (ADR-nnnn). Write criteria that keep every one. Where the outcome cannot be met without",
+  "breaking one, say so in the criterion that needs it, naming the constraint's ID, so the owner decides.",
+].join("\n");
+
 /** Checks the outcome's repository, asks the model once, checks its proposal, and returns the patch as data. */
 export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; proposal: Proposal; patch: ProductPatch } | Refused> {
   let outcome;
@@ -428,15 +435,16 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
     { label: `graph.md in ${repository}`, content: graph ?? "(none yet)" },
     ...(o.constraints !== undefined ? [constraintsBlock(o.constraints)] : []),
   ];
+  const instructions = o.constraints !== undefined ? `${PRODUCT_OWNER_INSTRUCTIONS}\n${PRODUCT_OWNER_CONSTRAINT_RULES}` : PRODUCT_OWNER_INSTRUCTIONS;
   let output: string;
   let live: CriterionNode[] = [];
   if (o.planning === undefined) {
-    output = (await o.call({ intentId: o.intentId, prompt: buildPrompt(PRODUCT_OWNER_INSTRUCTIONS, blocks, marker) })).output;
+    output = (await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, blocks, marker) })).output;
   } else {
     // J-129: the live criteria by subject, computed by code from the PRDs graph.md links.
     live = await liveCriteria(graph, o.planning.read);
     const subjects = liveSubjectsBlock(live);
-    const prompt = buildPrompt(`${PRODUCT_OWNER_INSTRUCTIONS}\n${PRODUCT_OWNER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning), { label: `the live criteria of ${repository}, by subject`, content: subjects || "(none has a subject yet)" }], marker);
+    const prompt = buildPrompt(`${instructions}\n${PRODUCT_OWNER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning), { label: `the live criteria of ${repository}, by subject`, content: subjects || "(none has a subject yet)" }], marker);
     output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
   }
 

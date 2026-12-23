@@ -101,6 +101,12 @@ export const REVIEWER_PLANNING_RULES = [
   "the test file and the test in it, and what the conflict is.",
 ].join("\n");
 
+/** The criteria reviewer's rules with the constraints every product must keep (J-130, ADR-0044). */
+export const REVIEWER_CONSTRAINT_RULES = [
+  "The constraints every product must keep are listed below, each with its ID (ER-nnn or ADR-nnnn). Raise a challenge on",
+  "any criterion that breaks one: name the constraint's ID in missing, and how the criterion breaks it in why.",
+].join("\n");
+
 /** Asks the model once to read the jobs' criteria against the outcome, and returns its checked challenges. */
 export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; challenges: Challenge[] } | ReviewRefused> {
   try {
@@ -116,11 +122,12 @@ export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; chal
     { label: "the jobs and their acceptance criteria", content: JSON.stringify(jobs, null, 2) },
     ...(o.constraints !== undefined ? [constraintsBlock(o.constraints)] : []),
   ];
+  const instructions = o.constraints !== undefined ? `${REVIEWER_INSTRUCTIONS}\n${REVIEWER_CONSTRAINT_RULES}` : REVIEWER_INSTRUCTIONS;
   if (o.planning === undefined) {
-    const response = await o.call({ intentId: o.intentId, prompt: buildPrompt(REVIEWER_INSTRUCTIONS, blocks, marker) });
+    const response = await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, blocks, marker) });
     return checkReview(response.output, jobs.map((j) => j.id));
   }
-  const prompt = buildPrompt(`${REVIEWER_INSTRUCTIONS}\n${REVIEWER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning)], marker);
+  const prompt = buildPrompt(`${instructions}\n${REVIEWER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning)], marker);
   const output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
   return checkReview(output, jobs.map((j) => j.id));
 }
