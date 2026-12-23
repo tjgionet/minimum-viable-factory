@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-22.
 
+Fixes: what must fail before a job's code merges
+
 Kit lineage: [SPEC V1 (deterministic validation), V4 (mutation testing, deferred), E10 (variant search after escaped defects, deferred); section 12, the E10 sign of a gap](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0041](ADR-0041-a-test-changes-only-under-a-rule-the-gate-checks.md), [ADR-0032](ADR-0032-evidence-follows-the-code.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md).
 
 ## Context

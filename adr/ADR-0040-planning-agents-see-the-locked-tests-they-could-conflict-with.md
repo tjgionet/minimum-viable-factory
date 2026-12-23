@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-22.
 
+Fixes: what context the product owner and the criteria reviewer get
+
 Kit lineage: [SPEC section 5, "Context: brief, index, and retrieval (E11)"; section 12, the E11 sign of a gap](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0031](ADR-0031-builders-get-a-brief-an-index-and-scoped-retrieval.md), [ADR-0038](ADR-0038-the-design-reviewer-gets-a-brief-an-index-and-scoped-retrieval.md), [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0025](ADR-0025-review-rounds-are-limited-then-the-owner-decides.md), [ADR-0041](ADR-0041-a-test-changes-only-under-a-rule-the-gate-checks.md).
 
 ## Context

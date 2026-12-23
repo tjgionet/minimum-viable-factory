@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-14. Replaces the 2026-12-12 decision that workers only return patches.
 
+Fixes: who merges agents' work to main
+
 Kit lineage: [SPEC §9 (H3), §10 (V6)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
 
 ## Context

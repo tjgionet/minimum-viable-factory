@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-18. Temporary; superseded when Sonnet 5.5 or Opus 5.5 can be called from this account.
 
+Fixes: which model agents use
+
 Kit lineage: [SPEC §6 (V7)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0012](ADR-0012-bedrock-through-oidc.md).
 
 The pinned model moves from Claude Opus 5.5 to Claude Sonnet 4.6, for as long as AWS keeps the Claude 5.x models closed to this account.

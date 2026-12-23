@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-19.
 
+Fixes: where a product's code and graph live
+
 Kit lineage: [SPEC §2 and §4](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-001](../prd/PRD-001-outcome-to-proven-software.md).
 
 ## Context

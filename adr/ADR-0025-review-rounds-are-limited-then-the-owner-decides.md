@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-19.
 
+Fixes: how many review rounds a job gets
+
 Kit lineage: [SPEC E1](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-001 J-103](../prd/PRD-001-outcome-to-proven-software.md), [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0022](ADR-0022-each-product-has-its-own-repository.md).
 
 ## Context

@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-20.
 
+Fixes: how a proven ui job's design is reviewed
+
 Kit lineage: [SPEC E1, V5, section 6 (review and human checks)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-001 J-103](../prd/PRD-001-outcome-to-proven-software.md), [ADR-0004](ADR-0004-agents-push-branches-gate-merges.md), [ADR-0024](ADR-0024-products-with-a-ui-are-tested-in-a-browser.md), [ADR-0025](ADR-0025-review-rounds-are-limited-then-the-owner-decides.md).
 
 ## Context

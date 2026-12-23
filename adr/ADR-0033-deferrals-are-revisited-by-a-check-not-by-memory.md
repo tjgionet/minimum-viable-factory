@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-21.
 
+Fixes: how deferrals are revisited
+
 Kit lineage: [SPEC section 12 (signs of a gap), H2 (a deferral has a reason and an owner)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-001 "Minimum definition"](../prd/PRD-001-outcome-to-proven-software.md), [ADR-0030](ADR-0030-design-findings-are-merged-by-code-then-by-a-reporter.md), [ADR-0031](ADR-0031-builders-get-a-brief-an-index-and-scoped-retrieval.md), [ADR-0032](ADR-0032-evidence-follows-the-code.md).
 
 ## Context

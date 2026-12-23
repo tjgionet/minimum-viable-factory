@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-21. Amends [ADR-0035](ADR-0035-a-refused-attempt-leaves-a-fact-the-next-attempt-reads.md) point 2.
 
+Fixes: whether a send-back keeps the job's last fact
+
 Kit lineage: [SPEC section 5 (facts are stamped with the commit they were observed at)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [E9 and its sign of a gap in section 12](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md) (J-115), [ADR-0041](ADR-0041-a-test-changes-only-under-a-rule-the-gate-checks.md).
 
 ## Context

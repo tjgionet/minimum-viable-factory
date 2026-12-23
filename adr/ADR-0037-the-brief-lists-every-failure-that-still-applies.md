@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-22 ("A it is. Yes per your recommendation"). Amends [ADR-0035](ADR-0035-a-refused-attempt-leaves-a-fact-the-next-attempt-reads.md) point 2 and [ADR-0036](ADR-0036-a-send-back-keeps-the-last-fact-unless-the-tests-changed.md).
 
+Fixes: which failures the implementer's brief lists
+
 Kit lineage: [SPEC section 5 (facts reach later intents)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [E9's sign of a gap in section 12](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md).
 
 ## Context

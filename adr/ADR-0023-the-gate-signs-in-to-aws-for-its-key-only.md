@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-19.
 
+Fixes: what the gate signs in to aws for
+
 Kit lineage: [SPEC §9 (H3)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0012](ADR-0012-bedrock-through-oidc.md), [ADR-0022](ADR-0022-each-product-has-its-own-repository.md).
 
 Amends ADR-0012: AWS access through GitHub OIDC is allowed in two environments, not one.

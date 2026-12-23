@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-12.
 
+Fixes: the factory's language
+
 ## Context
 
 The owner chose TypeScript as the first language the factory builds (ADR-0009), and chose to write the factory itself in TypeScript too, so there is one toolchain, one test setup, and one package system to harden.
