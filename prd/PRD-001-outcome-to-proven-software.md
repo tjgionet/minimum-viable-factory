@@ -142,6 +142,13 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - The gap list names the product's undecided pairs.
 - Test: a tag with refines and unrelated parses; each kind of link settles a pair and an unlinked one does not; the prompt shows the live subjects; a proposal with an undecided pair is refused and the same proposal with "refines" passes; the gap list names a pair.
 
+### J-130 The product owner and the criteria reviewer see the constraints a product must keep (ADR-0044)
+- Every current ADR has a `Fixes:` line, and an ADR that binds products has a `Binds: products` line; CI refuses an ADR without a `Fixes:` line.
+- Code lists a product's constraints: every in-force enterprise requirement and every ADR that binds products, one line each with its ID, title and statement or decision; drafts and factory-only ADRs are left out.
+- The product owner and the criteria reviewer get that list as a block in their prompt; the reviewer's rules say to raise a challenge naming the constraint a criterion breaks.
+- A CLI prints a product's constraints.
+- Test: the list holds exactly the in-force requirements and the ADRs that bind products; an ADR with no `Fixes:` line fails; both prompts carry the block when constraints are given and not otherwise; the CLI prints the list.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
