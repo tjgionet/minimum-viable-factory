@@ -80,6 +80,10 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-122 | A job's new tests must fail before its code; if they pass, the owner decides | J-106, J-111 | ADR-0039, ADR-0032, ADR-0005 | open |
 | J-123 | The product owner and the criteria reviewer see the product's locked tests | J-102, J-103, J-113 | ADR-0040, ADR-0031 | open |
 | J-124 | Every agent workflow run leaves a run record, and a product's outcomes are computed from them | J-106, J-201 | ADR-0012, ADR-0004 | open |
+| J-125 | A test changes only under a rule the gate checks | J-106, J-122 | ADR-0041, ADR-0005, ADR-0039 | open |
+| J-126 | Criteria are graph nodes with a subject, and tests prove criteria | J-102, J-201 | ADR-0042 | open |
+| J-127 | A new outcome names what it replaces; only a replacement reaches the owner | J-126, J-123 | ADR-0042, ADR-0041 | open |
+| J-128 | The graph lists its gaps and overlaps | J-126 | ADR-0042 | open |
 | J-106 | A first real outcome is proven end to end | every other job | all | open |
 
 The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (PRD-001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.

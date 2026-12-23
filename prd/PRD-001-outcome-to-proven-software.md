@@ -115,6 +115,26 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - A job's creation time is the earliest product-owner work record that names it; `node src/measure/product-measures-cli.ts <product>` prints the product's outcomes (lead time, jobs proven per week, cost and calls per proven job) from its records.
 - Test: the ledger counts calls, failed ones too, and writes the record after each call; the record decodes strictly; the gate records a run once and only its own workflow's; creation times come from the product owner's work; cost per proven job is the runs' cost over the jobs proven; every agent CLI and workflow is wired.
 
+### J-125 A test changes only under a rule the gate checks (ADR-0041)
+- The gate accepts a tests pull request that changes an existing test only when one rule holds, checked by code: the owner's approved outcome or its PRD names the test as changing; the test is the unproven job's own, with no passing evidence; or the test file fails the product's type check by an error in itself, or has a passing and a failing run at one commit.
+- Whatever the rule, it changes only test files, deletes no test file, keeps every test name of each changed file, and for an unproven job its tests still fail before its code (ADR-0039). A change no rule allows, and any deletion or removal, waits for the owner.
+- The rule and its evidence are recorded with the change.
+- Test: each rule admits its case and nothing else; a removed test name, a deleted file or a non-test file is refused; the record names the rule and the evidence.
+
+### J-126 Criteria are graph nodes with a subject, and tests prove criteria (ADR-0042)
+- Each job's criteria become nodes in the product's graph, each with a subject from the product's list, as the product owner writes them; a test proves the criteria it covers.
+- Tic Tac Toe's existing criteria get subjects, and its four settled contradictions their "replaces" links, from the owner's mapping of 2026-12-23.
+- Test: a PRD's criteria load as nodes with subjects; a test's criteria are read from it; an unknown subject is refused.
+
+### J-127 A new outcome names what it replaces; only a replacement reaches the owner (ADR-0042)
+- When the product owner proposes jobs, each new criterion that shares a subject with a live one is paired with it, and the product owner marks each pair refines, replaces or unrelated; only "replaces" opens a question to the owner, naming both criteria.
+- The owner's yes records the "replaces" link: the old criterion stops counting toward proof, and its tests may change under ADR-0041.
+- Test: a refinement passes silently; a replacement opens one question; after the owner's yes the old criterion no longer counts and its tests are named as changing.
+
+### J-128 The graph lists its gaps and overlaps (ADR-0042)
+- A criterion with no test, a test with no criterion, and two current ADRs that name the same decision are listed with the product's status and the factory's checks.
+- Test: each kind of gap or overlap is listed; none is listed when there are none.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
