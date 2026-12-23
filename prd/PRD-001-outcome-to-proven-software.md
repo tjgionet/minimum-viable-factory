@@ -135,6 +135,13 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - A criterion with no test, a test with no criterion, and two current ADRs that name the same decision are listed with the product's status and the factory's checks.
 - Test: each kind of gap or overlap is listed; none is listed when there are none.
 
+### J-129 Every same-subject pair is decided, by code (ADR-0042)
+- A criterion's tag may name, besides the criteria it replaces, the live criteria it refines ("refines J-n#m") or shares only a subject with ("unrelated J-n#m"), in any order: "[subject: <label>; refines J-4#2; replaces J-5#1]".
+- Two live criteria of different jobs with the same subject, where neither names the other as replaced, refined or unrelated, are an undecided pair; a replaced criterion is in no pair.
+- The product owner's prompt lists the product's live criteria by subject, computed by code, and the proposal is refused while a new criterion leaves a pair with a live one undecided, naming both.
+- The gap list names the product's undecided pairs.
+- Test: a tag with refines and unrelated parses; each kind of link settles a pair and an unlinked one does not; the prompt shows the live subjects; a proposal with an undecided pair is refused and the same proposal with "refines" passes; the gap list names a pair.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
