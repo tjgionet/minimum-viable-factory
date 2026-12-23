@@ -448,6 +448,7 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
   const instructions = o.constraints !== undefined ? `${PRODUCT_OWNER_INSTRUCTIONS}\n${PRODUCT_OWNER_CONSTRAINT_RULES}` : PRODUCT_OWNER_INSTRUCTIONS;
   let output: string;
   let live: CriterionNode[] = [];
+  let retry: ((refused: string, refusal: Refused) => Promise<string>) | undefined;
   if (o.planning === undefined) {
     output = (await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, blocks, marker) })).output;
   } else {
@@ -456,13 +457,25 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
     const subjects = liveSubjectsBlock(live);
     const prompt = buildPrompt(`${instructions}\n${PRODUCT_OWNER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning), { label: `the live criteria of ${repository}, by subject`, content: subjects || "(none has a subject yet)" }], marker);
     output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
+    // J-131: one more answer after a refusal for an undecided pair, with the refused answer and the refusal.
+    const planning = o.planning;
+    retry = (refused, refusal) => planningAsk({ intentId: o.intentId, call: o.call, planning, marker,
+      prompt: buildPrompt(`${instructions}\n${PRODUCT_OWNER_PLANNING_RULES}\n${PRODUCT_OWNER_RETRY_RULES}`, [...blocks, indexBlock(planning),
+        { label: `the live criteria of ${repository}, by subject`, content: subjects || "(none has a subject yet)" },
+        { label: "your refused answer", content: refused },
+        { label: "the refusal", content: `${refusal.reason}: ${refusal.detail}` }], marker) });
   }
 
-  const checked = checkProposal(output, { repository, factoryRepository: o.factoryRepository, productGraph });
-  if (!checked.ok) return checked;
-  const paired = checkPairs(checked.proposal, live);
-  if (!paired.ok) return paired;
-  return { ok: true, proposal: checked.proposal, patch: buildPatch(checked.proposal, outcome, o.factoryRepository, graph) };
+  const check = (text: string) => {
+    const checked = checkProposal(text, { repository, factoryRepository: o.factoryRepository, productGraph });
+    if (!checked.ok) return checked;
+    const paired = checkPairs(checked.proposal, live);
+    return paired.ok ? checked : paired;
+  };
+  let result = check(output);
+  if (!result.ok && result.reason === REFUSALS.undecidedPair && retry !== undefined) result = check(await retry(output, result));
+  if (!result.ok) return result;
+  return { ok: true, proposal: result.proposal, patch: buildPatch(result.proposal, outcome, o.factoryRepository, graph) };
 }
 
 // ---- the gate's check before it applies a patch ----
