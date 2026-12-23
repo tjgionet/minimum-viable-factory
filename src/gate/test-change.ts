@@ -1,0 +1,67 @@
+// J-125 (ADR-0041): a test changes only under a rule the gate checks in code. This is the check, pure: given the files a
+// tests pull request changes (with their content before and after), what the owner's approved PRDs name as changing,
+// the jobs' proof, the type errors in test files, and flaky evidence, it says which rule allows each changed file, or
+// why the change must wait for the owner. Adding a new test file needs no rule. The implementer never reaches here:
+// the gate refuses any implementation patch that touches tests/ (ADR-0005).
+import { testNames } from "../planning/locked-tests.ts";
+
+export type TestChangeRule = "new-file" | "named-by-outcome" | "own-unproven" | "broken-typecheck" | "flaky";
+
+export interface ChangedFile { path: string; status: "added" | "modified" | "removed" | "renamed"; before?: string; after?: string }
+
+export interface TestChangeFacts {
+  /** The PRDs' text on main: a line "Owner: change locked test <path> …" names a file as changing (ADR-0040). */
+  prds: readonly string[];
+  /** The jobs the proof query says are proven. */
+  proven: ReadonlySet<string>;
+  /** Jobs with any passing evidence recorded. */
+  everPassed: ReadonlySet<string>;
+  /** Test files with a type error in the file itself (not a missing module), from the product's type check. */
+  typeErrors: ReadonlySet<string>;
+  /** Test files with a passing and a failing run of the same check at one commit. */
+  flaky: ReadonlySet<string>;
+}
+
+export type TestChangeDecision =
+  | { ok: true; rules: { path: string; rule: TestChangeRule; evidence: string }[] }
+  | { ok: false; detail: string };
+
+const TEST_PATH = /^tests\/(J-[0-9]{1,6})\/[A-Za-z0-9._\/-]+$/;
+
+/** The paths the owner's PRDs name as changing: each "Owner: change locked test <path>" line. */
+export function namedTestChanges(prds: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const prd of prds) {
+    for (const line of prd.split("\n")) {
+      const m = /Owner: change locked test (tests\/J-[0-9]{1,6}\/[A-Za-z0-9._\/-]+)/.exec(line);
+      if (m && !out.has(m[1]!)) out.set(m[1]!, line.replace(/^\s*-\s*/, "").trim().slice(0, 300));
+    }
+  }
+  return out;
+}
+
+export function checkTestChange(files: readonly ChangedFile[], facts: TestChangeFacts): TestChangeDecision {
+  if (files.length === 0) return { ok: false, detail: "the pull request changes no file" };
+  const named = namedTestChanges(facts.prds);
+  const rules: { path: string; rule: TestChangeRule; evidence: string }[] = [];
+  for (const f of files) {
+    const m = TEST_PATH.exec(f.path);
+    if (!m) return { ok: false, detail: `${f.path} is not a test file; a tests pull request changes only tests/` };
+    if (f.status === "removed" || f.status === "renamed") return { ok: false, detail: `${f.path} would be ${f.status}; only the owner removes a test` };
+    if (f.status === "added") { rules.push({ path: f.path, rule: "new-file", evidence: "a new test file" }); continue; }
+    const before = testNames(f.before ?? "");
+    const after = new Set(testNames(f.after ?? ""));
+    const lost = before.filter((n) => !after.has(n));
+    if (lost.length > 0) return { ok: false, detail: `${f.path} would lose the test "${lost[0]}"; only the owner removes a test` };
+    if (/\.(skip|fixme|fail)\(/.test(f.after ?? "") && !/\.(skip|fixme|fail)\(/.test(f.before ?? "")) {
+      return { ok: false, detail: `${f.path} would skip or expect a test to fail; only the owner does that` };
+    }
+    const job = m[1]!;
+    if (named.has(f.path)) rules.push({ path: f.path, rule: "named-by-outcome", evidence: named.get(f.path)! });
+    else if (!facts.proven.has(job) && !facts.everPassed.has(job)) rules.push({ path: f.path, rule: "own-unproven", evidence: `${job} is not proven and has no passing evidence` });
+    else if (facts.typeErrors.has(f.path)) rules.push({ path: f.path, rule: "broken-typecheck", evidence: `${f.path} fails the type check by an error in itself` });
+    else if (facts.flaky.has(f.path)) rules.push({ path: f.path, rule: "flaky", evidence: `${f.path} passed and failed at one commit` });
+    else return { ok: false, detail: `no rule allows changing ${f.path}: no approved PRD names it, ${job} has proof, and it is neither broken nor flaky; it waits for the owner` };
+  }
+  return { ok: true, rules };
+}
