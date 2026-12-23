@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-13.
 
+Fixes: how authentication and provisioning failures are logged
+
 Kit lineage: [SPEC §8 (E12, E13)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
 
 ## Context

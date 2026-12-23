@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-20.
 
+Fixes: how design findings are merged
+
 Kit lineage: [SPEC E8, section 5 ("Duplicates"), section 1 (Reporter)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-001 deferrals](../prd/PRD-001-outcome-to-proven-software.md), [ADR-0026](ADR-0026-a-design-reviewer-reads-the-screenshots.md), [ADR-0007](ADR-0007-untrusted-input-and-tool-allowlist.md).
 
 ## Context

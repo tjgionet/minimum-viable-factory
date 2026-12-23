@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-22.
 
+Fixes: what context the design reviewer gets
+
 Kit lineage: [SPEC section 5, "Context: brief, index, and retrieval (E11)"; section 12, the E11 sign of a gap](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0031](ADR-0031-builders-get-a-brief-an-index-and-scoped-retrieval.md), [ADR-0026](ADR-0026-a-design-reviewer-reads-the-screenshots.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md), [ADR-0041](ADR-0041-a-test-changes-only-under-a-rule-the-gate-checks.md), [ADR-0029](ADR-0029-agent-changes-are-versioned-and-lessons-must-be-general.md).
 
 ## Context

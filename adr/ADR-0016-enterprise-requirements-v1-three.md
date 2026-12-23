@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-13.
 
+Fixes: how enterprise requirements reach jobs
+
 Kit lineage: [SPEC, Enterprise requirements (E14)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
 
 ## Context

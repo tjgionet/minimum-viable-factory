@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-20.
 
+Fixes: what proves a product job
+
 Kit lineage: [SPEC section 6 (required checks)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0009](ADR-0009-dependencies-verified.md), [ADR-0022](ADR-0022-each-product-has-its-own-repository.md), [ADR-0024](ADR-0024-products-with-a-ui-are-tested-in-a-browser.md).
 
 ## Context

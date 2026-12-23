@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-12.
 
+Fixes: how agents treat outside content and which tools they may use
+
 Kit lineage: [SPEC §9 (H1, H2)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
 
 ## Context

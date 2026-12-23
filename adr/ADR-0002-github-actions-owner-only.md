@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-12.
 
+Fixes: who can start the factory's runs
+
 Kit lineage: [SPEC §9 (H3)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
 
 ## Context

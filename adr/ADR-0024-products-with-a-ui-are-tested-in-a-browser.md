@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-19.
 
+Fixes: how products with a user interface are tested
+
 Kit lineage: [SPEC §6 (V1)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0004](ADR-0004-agents-push-branches-gate-merges.md), [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0009](ADR-0009-dependencies-verified.md), [ADR-0022](ADR-0022-each-product-has-its-own-repository.md).
 
 ## Context

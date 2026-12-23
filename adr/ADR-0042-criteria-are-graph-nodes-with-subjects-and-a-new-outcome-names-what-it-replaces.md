@@ -2,6 +2,8 @@
 
 Status: Accepted by the owner, 2026-12-23.
 
+Fixes: how criteria are related and replaced
+
 Kit lineage: [SPEC section 2 (the graph), section 5 (E5 coverage; "exact before similar"), section 6 (tests prove criteria)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0040](ADR-0040-planning-agents-see-the-locked-tests-they-could-conflict-with.md), [ADR-0041](ADR-0041-a-test-changes-only-under-a-rule-the-gate-checks.md).
 
 ## Context
