@@ -110,6 +110,11 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - The product owner names, in the PRD, any locked test an outcome requires changing; the reviewer challenges a criterion that conflicts with a locked test, naming it.
 - Test: the index lists each locked test file with its test names; a read outside `tests/` and `prd/` is refused; the reads are recorded; the instructions say to check criteria against the locked tests.
 
+### J-124 Every agent workflow run leaves a run record, and a product's outcomes are computed from them (kit E7, E12, WO1, WO5)
+- Each agent job counts every model call (a failed call's reported usage too, or the call as unpriced) and hands the run record (the kit's runs table) to a ledger job in the same workflow, which the gate runs whatever the agent job's end and records in the product's records, once.
+- A job's creation time is the earliest product-owner work record that names it; `node src/measure/product-measures-cli.ts <product>` prints the product's outcomes (lead time, jobs proven per week, cost and calls per proven job) from its records.
+- Test: the ledger counts calls, failed ones too, and writes the record after each call; the record decodes strictly; the gate records a run once and only its own workflow's; creation times come from the product owner's work; cost per proven job is the runs' cost over the jobs proven; every agent CLI and workflow is wired.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
