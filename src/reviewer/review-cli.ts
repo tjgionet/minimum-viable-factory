@@ -6,6 +6,7 @@
 // gate records them in the product's records (src/gate/challenge-records.ts). It reads the product's records and
 // tests with no credential, and does not read a job ADR-0025 holds; the summary lists the challenges waiting for the
 // owner, by ID. If every job is held it calls no model, hands on nothing and ends without failing.
+import { factoryConstraints } from "../planning/constraints.ts";
 import { endedBy, githubLedger, outcomeProduct } from "../run/run-ledger.ts";
 import { githubPlanningContext, type PlanningContext } from "../planning/locked-tests.ts";
 import { appendFileSync, readFileSync } from "node:fs";
@@ -31,6 +32,8 @@ const ledgerCaps = capsFromEnv(env, now());
 const ledger = githubLedger({ env, role: "reviewer", model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 8000 }), caps: ledgerCaps, now, ...((outcomeProduct(outcomeFile)) ? { repository: (outcomeProduct(outcomeFile))! } : {}) });
 const result = await reviewForOutcome({
   planning: async (repository: string) => (planned = await githubPlanningContext(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"])),
+  // J-130 (ADR-0044): the constraints every product must keep, from this repository's enterprise/ and adr/.
+  constraints: factoryConstraints(new URL("../../", import.meta.url)),
   outcomeFile,
   readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),
   factoryRepository: need("GITHUB_REPOSITORY"),

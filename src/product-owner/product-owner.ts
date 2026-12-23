@@ -11,6 +11,7 @@
 //   ## Jobs       | Job | Title | Requires | Anchors | Status | one row per job; requires comma-separated, anchors in backticks
 // Each PRD file holds the outcome's personas and done-when list, and a "### J-n Title" section per job with its
 // requires, anchors and criteria.
+import { constraintsBlock, type Constraint } from "../planning/constraints.ts";
 import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
 import { criteriaOf, splitCriterion, undecidedPairs, type CriterionNode } from "../planning/criteria.ts";
 import { prdJobs } from "../reviewer/reviewer.ts";
@@ -349,6 +350,8 @@ export interface ProposeOptions {
   marker?: string;
   /** The product's locked tests, to read before proposing (J-123, ADR-0040). Without it, one call as before. */
   planning?: PlanningContext;
+  /** The constraints every product must keep (J-130, ADR-0044), shown as one block. Without them, as before. */
+  constraints?: readonly Constraint[];
 }
 
 /** The product owner's rules with the locked tests' index (J-123, ADR-0040). */
@@ -423,6 +426,7 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
   const blocks = [
     { label: `the outcome ${o.outcome.file}`, content: o.outcome.text },
     { label: `graph.md in ${repository}`, content: graph ?? "(none yet)" },
+    ...(o.constraints !== undefined ? [constraintsBlock(o.constraints)] : []),
   ];
   let output: string;
   let live: CriterionNode[] = [];
