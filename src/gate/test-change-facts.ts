@@ -1,4 +1,5 @@
 // J-125 (ADR-0041): the facts the test-change rules read, from a product's records and its type check, by code.
+import { replacedCriteria } from "../planning/criteria.ts";
 import { randomUUID } from "node:crypto";
 import type { CheckType, GraphStore } from "../store/graph-store.ts";
 import { provenJobIds } from "../proof/proven.ts";
@@ -31,7 +32,8 @@ export async function testChangeFacts(store: GraphStore, o: { prds: readonly str
       if ([...seen.values()].some((s) => s.size === 2)) flaky.add(e.src);
     }
   }
-  return { prds: o.prds, proven, everPassed, typeErrors: ownTypeErrors(o.typecheckText ?? ""), flaky };
+  const replacedJobs = new Set([...(await replacedCriteria(store as never))].map((c) => c.split("#")[0]!));
+  return { prds: o.prds, proven, everPassed, typeErrors: ownTypeErrors(o.typecheckText ?? ""), flaky, replacedJobs };
 }
 
 export const TEST_CHANGE_RECORD = "test-change";

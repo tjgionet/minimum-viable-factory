@@ -350,6 +350,10 @@ export interface ProposeOptions {
 /** The product owner's rules with the locked tests' index (J-123, ADR-0040). */
 export const PRODUCT_OWNER_PLANNING_RULES = [
   PLANNING_RULES,
+  "End each criterion with its subject, the behaviour it fixes, as \"[subject: <a few lowercase words>]\"; reuse a subject",
+  "the existing criteria already use for the same behaviour. Where a new criterion changes an existing one (same subject,",
+  "and both cannot hold), say so in its tag: \"[subject: <label>; replaces J-n#m]\", numbering the existing job's criteria",
+  "from 1 in their PRD; the owner confirms each replacement before the job is built (ADR-0042).",
   "Write criteria that hold beside the locked tests. Where the outcome itself requires a locked test to change, give",
   "the job that needs it a criterion that begins 'Owner: change locked test <path> \"<test name>\"' and says why, so",
   "the owner can approve that change before any build.",

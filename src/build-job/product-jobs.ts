@@ -32,6 +32,8 @@ export interface ProductJob {
   criteria: string[];
   /** J-126 (ADR-0042): each criterion's subject, where the PRD gives one; absent when none does. */
   subjects?: (string | undefined)[];
+  /** J-127: the criteria each criterion replaces, where the PRD names any. */
+  replaces?: (string[] | undefined)[];
 }
 
 const JOB_ID = /^J-[0-9]{1,6}$/;
@@ -71,10 +73,11 @@ export function prdFiles(graph: string): string[] {
 export function parseProductJobs(graph: string, readPrd: (path: string) => string | undefined): ProductJob[] {
   const criteria = new Map<string, string[]>();
   const subjects = new Map<string, (string | undefined)[]>();
+  const replacing = new Map<string, (string[] | undefined)[]>();
   for (const path of prdFiles(graph)) {
     const text = readPrd(path);
     if (text === undefined) throw new Error(`${path} is linked from graph.md but is not in the repository`);
-    for (const j of prdJobs(text)) { criteria.set(j.id, j.criteria); if (j.subjects) subjects.set(j.id, j.subjects); }
+    for (const j of prdJobs(text)) { criteria.set(j.id, j.criteria); if (j.subjects) subjects.set(j.id, j.subjects); if (j.replaces) replacing.set(j.id, j.replaces); }
   }
   const jobs: ProductJob[] = [];
   for (const row of tableRows(graph.split("\n"), "Jobs", JOBS_HEADER)) {
@@ -89,7 +92,8 @@ export function parseProductJobs(graph: string, readPrd: (path: string) => strin
     const bare = anchorList.map((a) => /^`([^`]+)`$/.exec(a)?.[1]);
     if (bare.some((a) => a === undefined)) throw new Error(`${id}'s anchors are not a list of \`paths\`: ${anchors}`);
     const subj = subjects.get(id);
-    jobs.push({ id, title, requires: req, anchors: bare as string[], criteria: criteria.get(id) ?? [], ...(subj ? { subjects: subj } : {}) });
+    const repl = replacing.get(id);
+    jobs.push({ id, title, requires: req, anchors: bare as string[], criteria: criteria.get(id) ?? [], ...(subj ? { subjects: subj } : {}), ...(repl ? { replaces: repl } : {}) });
   }
   for (const j of jobs) {
     const missing = j.requires.find((r) => !jobs.some((k) => k.id === r));
@@ -121,7 +125,7 @@ export async function productStore(jobs: readonly ProductJob[], records?: ReadSt
   }
   // J-126 (ADR-0042): each criterion is a node of the product graph, with its job and its subject.
   for (const c of criteriaOf(jobs)) {
-    await store.addNode({ id: c.id, graph: "prd", kind: CRITERION_NODE, title: c.text.slice(0, 200), payload: { job: c.job, text: c.text, ...(c.subject ? { subject: c.subject } : {}) } });
+    await store.addNode({ id: c.id, graph: "prd", kind: CRITERION_NODE, title: c.text.slice(0, 200), payload: { job: c.job, text: c.text, ...(c.subject ? { subject: c.subject } : {}), ...(c.replaces ? { replaces: c.replaces } : {}) } });
   }
   for (const j of jobs) {
     for (const r of j.requires) await store.addEdge({ src: j.id, dst: r, kind: "requires" });
