@@ -13,6 +13,7 @@
 //                    at all is not enough.
 // Like the product owner's writer, it never reads a pull request's title or body. Every write uses a token limited
 // to the one product repository. Tests: tests/J-106/job-writer.test.ts.
+import type { EarlyPass } from "./early-pass.ts";
 import { createHash } from "node:crypto";
 import {
   gateAppClient, mergePull, readCheckRuns, readPullFiles, readPullMetadata, type GateAppOptions, type MergeResult, type RepositoryClient,
@@ -35,6 +36,8 @@ export const JOB_WRITER_REFUSALS = {
   notTheGatePr: "not_the_gate_pr",
   checkFailed: "check_failed",
   mergeRefused: "merge_refused",
+  /** J-122 (ADR-0039): the job's tests passed before its code, so no code is merged; the owner decides. */
+  testsPassBeforeCode: "tests_pass_before_code",
 } as const;
 export type JobWriterRefusal = (typeof JOB_WRITER_REFUSALS)[keyof typeof JOB_WRITER_REFUSALS];
 
@@ -53,7 +56,10 @@ class Refusal extends Error {
   }
 }
 
-export function jobWriter(o: GateAppOptions) {
+export function jobWriter(o: GateAppOptions & {
+  /** J-122 (ADR-0039): whether the job's tests passed where they were added, before its code; asked before a merge. */
+  earlyPass?: (job: string, call: (path: string) => Promise<Response>) => Promise<EarlyPass>;
+}) {
   const { granted, repositoryClient, botLogin } = gateAppClient(o);
 
   /** Everything the gate checks against the product's main, before it writes and again before it merges. */
@@ -173,6 +179,14 @@ export function jobWriter(o: GateAppOptions) {
       // Every check the proof query needs (ADR-0027, J-108): `test`, and `typecheck`.
       for (const name of [REQUIRED_CHECK, ...Object.keys(PRODUCT_CHECK_TYPES).filter((n) => n !== REQUIRED_CHECK)]) {
         if (!runs.some((r) => r.name === name && r.conclusion === "success")) return { status: "pending", detail: `waiting for a passing check named ${name}` };
+      }
+      // J-122 (ADR-0039): the job's tests must have failed where they were added, before its code.
+      if (o.earlyPass) {
+        const ep = await o.earlyPass(patch.job, (path) => c.call(path));
+        if (ep.status === "pending") return { status: "pending", detail: ep.detail };
+        if (ep.status === "detected") {
+          return refused(JOB_WRITER_REFUSALS.testsPassBeforeCode, `${patch.job}'s tests passed at ${ep.commit.slice(0, 7)}, before its code (${ep.files.join(", ")}); the owner decides (ADR-0039)`);
+        }
       }
     }
 

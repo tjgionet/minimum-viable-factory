@@ -7,10 +7,12 @@
 // GitHub; if that fails, the merge stands and the job fails, and the owner can record it later with
 // src/gate/records-cli.ts evidence.
 // The key is read into memory from Secrets Manager and never printed or written.
+import { earlyPassCheck, recordEarlyPass, type EarlyPass } from "./early-pass.ts";
+import { productRecords } from "./product-records.ts";
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { decodeReads, decodeJobPatch } from "../build-job/job-patch.ts";
-import { jobWriter } from "./job-writer.ts";
+import { jobWriter, JOB_WRITER_REFUSALS } from "./job-writer.ts";
 import { applyAndMerge } from "./product-apply.ts";
 import { jobEvidence } from "./job-evidence.ts";
 import { recordWorkLine } from "./agent-work-records.ts";
@@ -36,7 +38,24 @@ if (r.status !== 0) throw new Error(`reading ${GATE_SECRET_ID} failed: ${(r.stde
 const privateKey = r.stdout;
 
 const app = { fetch: globalThis.fetch as any, appId, privateKey, factoryRepository: need("GITHUB_REPOSITORY"), now: () => new Date() };
-const writer = jobWriter(app);
+// J-122 (ADR-0039): before it merges code, the gate checks that the job's tests failed where they were added. The
+// reports are read with the workflow's own token, as for evidence; the last detection is kept to record it.
+let earlyPass: Extract<EarlyPass, { status: "detected" }> | undefined;
+const writer = jobWriter({
+  ...app,
+  earlyPass: async (job, call) => {
+    const token = env["GITHUB_TOKEN"]?.trim();
+    const ep = await earlyPassCheck({
+      call, job,
+      readReports: async (runLink, artifact) => {
+        const a = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact, names: ["unit.txt", "playwright.json"], ...(token ? { token } : {}) });
+        return a.ok ? a : { ok: false, detail: `${a.reason}: ${a.detail}`.slice(0, 300) };
+      },
+    });
+    if (ep.status === "detected") earlyPass = ep;
+    return ep;
+  },
+});
 const result = await applyAndMerge({
   writer, patch, attempts: 80, pollMs: 15_000, // 20 minutes: a product's checks took 14.5 (run 51133516170)
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -86,6 +105,27 @@ if (result.status !== "merged") {
         closed = `Could not close the refused pull request ${result.pr}: ${(e as Error).message}.`;
       }
       console.log(closed);
+    }
+  }
+  if (result.status === "refused" && result.reason === JOB_WRITER_REFUSALS.testsPassBeforeCode && earlyPass) {
+    // The challenge keeps the job unproven and off the frontier until the owner decides; then the pull request is closed.
+    const ep = earlyPass;
+    const records = productRecords(app);
+    try {
+      const ctx = await records.open(patch.repository);
+      const done = await records.append(ctx, `${patch.job}: its tests passed before its code`, (store) =>
+        recordEarlyPass(store, { job: patch.job, commit: ep.commit, runLink: ep.runLink, files: ep.files, ...(result.pr ? { pr: result.pr } : {}), at: new Date() }));
+      console.log(`Opened the challenge "tests pass before code" on ${patch.job} (${done.result})${done.commit ? `, records commit ${done.commit}` : ""}.`);
+    } catch (e) {
+      console.log(`Did not record the challenge on ${patch.job}: ${(e as Error).message}.`);
+    }
+    if (result.pr) {
+      try {
+        const c = await closeRefusedPull(app, { repository: patch.repository, pr: result.pr, reason: result.reason ?? JOB_WRITER_REFUSALS.testsPassBeforeCode, detail: result.detail });
+        console.log(c.ok ? `Closed ${result.pr}.` : `Left ${result.pr} open (${c.reason}): ${c.detail}`);
+      } catch (e) {
+        console.log(`Could not close ${result.pr}: ${(e as Error).message}.`);
+      }
     }
   }
   process.exit(1);
