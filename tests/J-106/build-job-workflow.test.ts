@@ -49,7 +49,7 @@ test("the workflow is owner-started for one product, and passes the consistency 
 test("model jobs run in factory-agents and cannot write; gate jobs run in factory-gate, after them, and call no model", () => {
   const text = readFileSync(WORKFLOW, "utf8");
   const jobs = [...text.matchAll(/\n {2}([a-z-]+):\n/g)].map((m) => m[1]);
-  assert.deepEqual(jobs, ["tests", "merge-tests", "implementation", "merge-implementation"]);
+  assert.deepEqual(jobs, ["tests", "merge-tests", "implementation", "merge-implementation", "ledger"]); // ledger: J-124, a locked-test change the owner approved (ADR-0028)
   for (const [name, stage] of [["tests", "tests"], ["implementation", "implementation"]] as const) {
     const b = jobBlock(text, name);
     assert.match(b, /environment: factory-agents/);

@@ -57,7 +57,7 @@ function commonChecks(name: string, text: string) {
 test("the reviewer's model job hands on its review, and the gate's job records it", () => {
   const text = read("reviewer.yml");
   commonChecks("reviewer.yml", text);
-  assert.deepEqual(jobsOf(text), ["review", "record"]);
+  assert.deepEqual(jobsOf(text), ["review", "record", "ledger"]); // ledger: J-124, a locked-test change the owner approved (ADR-0028)
 
   const review = jobBlock(text, "review");
   assert.match(review, /environment: factory-agents/);

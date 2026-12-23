@@ -48,7 +48,7 @@ test("the revision workflow passes the consistency check, is the owner's only, a
   for (const line of TEXT.split("\n").filter((l) => /^\s*(run:|-\s*run:)/.test(l) || /^\s{10,}\S/.test(l))) {
     assert.doesNotMatch(line, /\$\{\{\s*(inputs|github\.event|needs)/, `an input reaches a script only through env: ${line.trim()}`);
   }
-  assert.deepEqual(jobsOf(TEXT), ["revise", "apply"]);
+  assert.deepEqual(jobsOf(TEXT), ["revise", "apply", "ledger"]); // ledger: J-124, a locked-test change the owner approved (ADR-0028)
   for (const job of jobsOf(TEXT)) {
     const b = jobBlock(TEXT, job);
     assert.match(b, /if: github\.repository == 'tjgionet\/minimum-viable-factory' && github\.actor == github\.repository_owner/, `${job} is the owner's only`);
