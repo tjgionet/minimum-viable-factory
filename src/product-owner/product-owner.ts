@@ -370,6 +370,16 @@ export const PRODUCT_OWNER_PLANNING_RULES = [
   "the owner can approve that change before any build.",
 ].join("\n");
 
+/**
+ * J-131 (ADR-0042, ADR-0029): the product owner's rules for its one more answer after a refusal for an undecided pair.
+ * Lesson from run 51401429395 (tictactoe v8): the refusal named every pair, but the run ended with nothing.
+ */
+export const PRODUCT_OWNER_RETRY_RULES = [
+  "Your previous answer, shown below, was refused for the reason shown below it. Answer again with the same JSON object,",
+  "changed only where the refusal says: for each pair it lists, name the live criterion in the new criterion's tag as",
+  "replaces, refines or unrelated, as your rules above define them.",
+].join("\n");
+
 /** J-129: the live criteria by subject, one line per criterion, "<subject>: <J-n#m> <text>", grouped by subject. */
 export function liveSubjectsBlock(nodes: readonly CriterionNode[]): string {
   const withSubject = nodes.filter((n) => n.subject !== undefined);
