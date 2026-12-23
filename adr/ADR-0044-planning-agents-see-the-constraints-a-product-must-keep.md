@@ -1,6 +1,6 @@
 # ADR-0044: The product owner and the criteria reviewer see the constraints a product must keep
 
-Status: Proposed, for the owner, 2026-12-23.
+Status: Accepted by the owner, 2026-12-23.
 
 Fixes: which constraints product planning sees
 
