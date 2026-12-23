@@ -7,7 +7,7 @@ export const SUBJECT = /^[a-z0-9](?:[a-z0-9 -]{0,58}[a-z0-9])?$/;
 const TAG = /\s*\[subject:\s*([^\]]*)\]\s*$/i;
 
 /** A criterion's text without its subject tag, and the subject (lowercased). Throws on a malformed subject. */
-export function splitCriterion(line: string): { text: string; subject?: string; replaces?: string[] } {
+export function splitCriterion(line: string): { text: string; subject?: string; replaces?: string[]; refines?: string[]; unrelated?: string[] } {
   const m = TAG.exec(line);
   if (!m) {
     if (/\[subject:/i.test(line)) throw new Error(`a subject tag must end the criterion: ${line.slice(0, 120)}`);
@@ -16,28 +16,61 @@ export function splitCriterion(line: string): { text: string; subject?: string; 
   const [subjectPart, ...rest] = m[1]!.split(";");
   const subject = subjectPart!.trim().toLowerCase();
   if (!SUBJECT.test(subject)) throw new Error(`"${subjectPart}" is not a subject: lowercase words, digits and hyphens, at most 60 characters`);
-  let replaces: string[] | undefined;
+  // J-129: besides "replaces", a part may name the live criteria this one refines or shares only a subject with.
+  const links: { replaces?: string[]; refines?: string[]; unrelated?: string[] } = {};
   for (const part of rest) {
-    const r = /^\s*replaces\s+(J-[0-9]{1,6}#[0-9]{1,3}(?:\s*,\s*J-[0-9]{1,6}#[0-9]{1,3})*)\s*$/.exec(part);
-    if (!r) throw new Error(`"${part.trim()}" is not "replaces J-n#m[, …]"`);
-    replaces = [...(replaces ?? []), ...r[1]!.split(",").map((x) => x.trim())];
+    const r = /^\s*(replaces|refines|unrelated)\s+(J-[0-9]{1,6}#[0-9]{1,3}(?:\s*,\s*J-[0-9]{1,6}#[0-9]{1,3})*)\s*$/.exec(part);
+    if (!r) throw new Error(`"${part.trim()}" is not "replaces J-n#m[, …]", "refines J-n#m[, …]" or "unrelated J-n#m[, …]"`);
+    const kind = r[1] as "replaces" | "refines" | "unrelated";
+    links[kind] = [...(links[kind] ?? []), ...r[2]!.split(",").map((x) => x.trim())];
   }
-  return { text: line.slice(0, m.index).trimEnd(), subject, ...(replaces ? { replaces } : {}) };
+  return { text: line.slice(0, m.index).trimEnd(), subject, ...(links.replaces ? { replaces: links.replaces } : {}), ...(links.refines ? { refines: links.refines } : {}), ...(links.unrelated ? { unrelated: links.unrelated } : {}) };
 }
 
-export interface CriterionNode { id: string; job: string; text: string; subject?: string; replaces?: string[] }
+export interface CriterionNode { id: string; job: string; text: string; subject?: string; replaces?: string[]; refines?: string[]; unrelated?: string[] }
+
+type Lists = readonly (readonly string[] | undefined)[];
 
 /** Every criterion of the given jobs as a node, in job and list order. */
-export function criteriaOf(jobs: readonly { id: string; criteria: readonly string[]; subjects?: readonly (string | undefined)[]; replaces?: readonly (readonly string[] | undefined)[] }[]): CriterionNode[] {
+export function criteriaOf(jobs: readonly { id: string; criteria: readonly string[]; subjects?: readonly (string | undefined)[]; replaces?: Lists; refines?: Lists; unrelated?: Lists }[]): CriterionNode[] {
   const out: CriterionNode[] = [];
+  const list = (l: Lists | undefined, i: number) => { const x = l?.[i]; return x && x.length ? [...x] : undefined; };
   for (const j of jobs) {
     j.criteria.forEach((text, i) => {
       const subject = j.subjects?.[i];
-      const replaces = j.replaces?.[i];
-      out.push({ id: `${j.id}#${i + 1}`, job: j.id, text, ...(subject ? { subject } : {}), ...(replaces && replaces.length ? { replaces: [...replaces] } : {}) });
+      const replaces = list(j.replaces, i), refines = list(j.refines, i), unrelated = list(j.unrelated, i);
+      out.push({ id: `${j.id}#${i + 1}`, job: j.id, text, ...(subject ? { subject } : {}), ...(replaces ? { replaces } : {}), ...(refines ? { refines } : {}), ...(unrelated ? { unrelated } : {}) });
     });
   }
   return out;
+}
+
+/** The criteria a criterion names as replaced, refined or unrelated. */
+export function namedBy(c: Pick<CriterionNode, "replaces" | "refines" | "unrelated">): string[] {
+  return [...(c.replaces ?? []), ...(c.refines ?? []), ...(c.unrelated ?? [])];
+}
+
+export interface UndecidedPair { by: string; other: string; subject: string }
+
+const jobNumber = (id: string) => Number(/^J-([0-9]+)/.exec(id)?.[1] ?? 0);
+const placeOf = (id: string) => Number(id.split("#")[1] ?? 0);
+const byId = (a: string, b: string) => jobNumber(a) - jobNumber(b) || placeOf(a) - placeOf(b);
+
+/**
+ * J-129 (ADR-0042 point 3): two criteria of different jobs with the same subject, where neither names the other as
+ * replaced, refined or unrelated and neither is replaced. "by" is the criterion of the later job.
+ */
+export function undecidedPairs(nodes: readonly CriterionNode[], replaced: ReadonlySet<string>): UndecidedPair[] {
+  const live = nodes.filter((n) => n.subject !== undefined && !replaced.has(n.id));
+  const out: UndecidedPair[] = [];
+  for (const a of live) {
+    for (const b of live) {
+      if (a.job === b.job || a.subject !== b.subject || jobNumber(a.job) <= jobNumber(b.job)) continue;
+      if (namedBy(a).includes(b.id) || namedBy(b).includes(a.id)) continue;
+      out.push({ by: a.id, other: b.id, subject: a.subject! });
+    }
+  }
+  return out.sort((x, y) => byId(x.by, y.by) || byId(x.other, y.other));
 }
 
 export const SUPERSEDES = "supersedes";

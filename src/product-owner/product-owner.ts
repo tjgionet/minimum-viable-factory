@@ -12,6 +12,9 @@
 // Each PRD file holds the outcome's personas and done-when list, and a "### J-n Title" section per job with its
 // requires, anchors and criteria.
 import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
+import { criteriaOf, splitCriterion, undecidedPairs, type CriterionNode } from "../planning/criteria.ts";
+import { prdJobs } from "../reviewer/reviewer.ts";
+import { prdFiles } from "../build-job/product-jobs.ts";
 import { createHash } from "node:crypto";
 import { parseOutcome } from "../outcomes/parse.ts";
 import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
@@ -33,6 +36,7 @@ export const REFUSALS = {
   duplicateId: "duplicate_id",
   badAnchor: "bad_anchor",
   pathNotAllowed: "path_not_allowed",
+  undecidedPair: "undecided_pair",
 } as const;
 export type Refusal = (typeof REFUSALS)[keyof typeof REFUSALS];
 export type Refused = { ok: false; reason: Refusal; detail: string };
@@ -354,10 +358,45 @@ export const PRODUCT_OWNER_PLANNING_RULES = [
   "the existing criteria already use for the same behaviour. Where a new criterion changes an existing one (same subject,",
   "and both cannot hold), say so in its tag: \"[subject: <label>; replaces J-n#m]\", numbering the existing job's criteria",
   "from 1 in their PRD; the owner confirms each replacement before the job is built (ADR-0042).",
+  "The live criteria are listed below by subject. A new criterion that shares a subject with live ones must name each of",
+  "them in its tag: \"replaces J-n#m\" (both cannot hold), \"refines J-n#m\" (both hold, the new one adds to it) or",
+  "\"unrelated J-n#m\" (the subject was too broad), for example \"[subject: <label>; refines J-4#2; unrelated J-9#1]\";",
+  "a proposal that leaves one unnamed is refused (J-129).",
   "Write criteria that hold beside the locked tests. Where the outcome itself requires a locked test to change, give",
   "the job that needs it a criterion that begins 'Owner: change locked test <path> \"<test name>\"' and says why, so",
   "the owner can approve that change before any build.",
 ].join("\n");
+
+/** J-129: the live criteria by subject, one line per criterion, "<subject>: <J-n#m> <text>", grouped by subject. */
+export function liveSubjectsBlock(nodes: readonly CriterionNode[]): string {
+  const withSubject = nodes.filter((n) => n.subject !== undefined);
+  const subjects = [...new Set(withSubject.map((n) => n.subject!))].sort();
+  return subjects.flatMap((s) => withSubject.filter((n) => n.subject === s).map((n) => `${s}: ${n.id} ${n.text}`)).join("\n");
+}
+
+/** The product's live criteria, from the PRDs graph.md links, read with the factory's own reads; replaced ones left out. */
+async function liveCriteria(graph: string | undefined, read: (path: string) => Promise<string | undefined>): Promise<CriterionNode[]> {
+  if (graph === undefined) return [];
+  const nodes: CriterionNode[] = [];
+  for (const path of prdFiles(graph)) {
+    const text = await read(path);
+    if (text !== undefined) nodes.push(...criteriaOf(prdJobs(text)));
+  }
+  const replaced = new Set(nodes.flatMap((n) => n.replaces ?? []));
+  return nodes.filter((n) => !replaced.has(n.id));
+}
+
+/** J-129 (ADR-0042 point 3): refuses a proposal whose new criterion leaves a same-subject pair with a live one undecided. */
+export function checkPairs(proposal: Proposal, live: readonly CriterionNode[]): { ok: true } | Refused {
+  const proposed = proposal.jobs.flatMap((j) => j.criteria.map((line, i) => {
+    let c: ReturnType<typeof splitCriterion>;
+    try { c = splitCriterion(line); } catch { c = { text: line }; }
+    return { id: `${j.id}#${i + 1}`, job: j.id, ...c } as CriterionNode;
+  }));
+  const open = undecidedPairs([...live, ...proposed], new Set()).filter((p) => proposed.some((n) => n.id === p.by) && live.some((n) => n.id === p.other));
+  if (open.length === 0) return { ok: true };
+  return refuse(REFUSALS.undecidedPair, `name each live criterion a new one shares a subject with, as replaces, refines or unrelated: ${open.map((p) => `${p.by} and ${p.other} (${p.subject})`).join("; ")}`);
+}
 
 /** Checks the outcome's repository, asks the model once, checks its proposal, and returns the patch as data. */
 export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; proposal: Proposal; patch: ProductPatch } | Refused> {
@@ -386,15 +425,21 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
     { label: `graph.md in ${repository}`, content: graph ?? "(none yet)" },
   ];
   let output: string;
+  let live: CriterionNode[] = [];
   if (o.planning === undefined) {
     output = (await o.call({ intentId: o.intentId, prompt: buildPrompt(PRODUCT_OWNER_INSTRUCTIONS, blocks, marker) })).output;
   } else {
-    const prompt = buildPrompt(`${PRODUCT_OWNER_INSTRUCTIONS}\n${PRODUCT_OWNER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning)], marker);
+    // J-129: the live criteria by subject, computed by code from the PRDs graph.md links.
+    live = await liveCriteria(graph, o.planning.read);
+    const subjects = liveSubjectsBlock(live);
+    const prompt = buildPrompt(`${PRODUCT_OWNER_INSTRUCTIONS}\n${PRODUCT_OWNER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning), { label: `the live criteria of ${repository}, by subject`, content: subjects || "(none has a subject yet)" }], marker);
     output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
   }
 
   const checked = checkProposal(output, { repository, factoryRepository: o.factoryRepository, productGraph });
   if (!checked.ok) return checked;
+  const paired = checkPairs(checked.proposal, live);
+  if (!paired.ok) return paired;
   return { ok: true, proposal: checked.proposal, patch: buildPatch(checked.proposal, outcome, o.factoryRepository, graph) };
 }
 

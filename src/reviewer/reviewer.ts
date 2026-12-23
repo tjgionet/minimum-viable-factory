@@ -20,7 +20,7 @@ export const REVIEW_REFUSALS = {
 export type ReviewRefusal = (typeof REVIEW_REFUSALS)[keyof typeof REVIEW_REFUSALS];
 export type ReviewRefused = { ok: false; reason: ReviewRefusal; detail: string };
 
-export interface ReviewedJob { id: string; title: string; criteria: string[]; subjects?: (string | undefined)[]; replaces?: (string[] | undefined)[] }
+export interface ReviewedJob { id: string; title: string; criteria: string[]; subjects?: (string | undefined)[]; replaces?: (string[] | undefined)[]; refines?: (string[] | undefined)[]; unrelated?: (string[] | undefined)[] }
 export interface Challenge { job: string; missing: string; why: string }
 
 export const MAX_OUTPUT_BYTES = 64 * 1024;
@@ -149,10 +149,15 @@ export function prdJobs(text: string): ReviewedJob[] {
         current.replaces ??= [];
         current.replaces[current.criteria.length - 1] = c.replaces;
       }
+      // J-129: the live criteria it refines, or shares only a subject with.
+      for (const k of ["refines", "unrelated"] as const) {
+        if (c[k] !== undefined) { current[k] ??= []; current[k]![current.criteria.length - 1] = c[k]; }
+      }
     }
   }
   // Subjects line up with criteria; a job with none keeps no subjects field.
   for (const j of jobs) if (j.subjects) j.subjects = j.criteria.map((_, i) => j.subjects![i]);
   for (const j of jobs) if (j.replaces) j.replaces = j.criteria.map((_, i) => j.replaces![i]);
+  for (const j of jobs) for (const k of ["refines", "unrelated"] as const) if (j[k]) j[k] = j.criteria.map((_, i) => j[k]![i]);
   return jobs;
 }
