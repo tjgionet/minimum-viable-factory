@@ -15,11 +15,14 @@
 // the job's own tests there. The gate records `test` as one "integration" evidence record per test file of the job,
 // and `typecheck` as one "type_check" record each (src/gate/job-evidence.ts); PRODUCT_CHECKS are the two check types
 // the proof query requires of a product job.
+import { criteriaOf } from "../planning/criteria.ts";
 import type { CheckType } from "../store/graph-store.ts";
 import { MemoryGraphStore } from "../store/memory.ts";
 import { replayInto, type ReadState, type StateRecord } from "../store/records.ts";
 import { buildBrief, dispatchNext, type Brief } from "../coordinator/coordinator.ts";
 import { prdJobs } from "../reviewer/reviewer.ts";
+
+export const CRITERION_NODE = "criterion";
 
 export interface ProductJob {
   id: string;
@@ -27,6 +30,8 @@ export interface ProductJob {
   requires: string[];
   anchors: string[];
   criteria: string[];
+  /** J-126 (ADR-0042): each criterion's subject, where the PRD gives one; absent when none does. */
+  subjects?: (string | undefined)[];
 }
 
 const JOB_ID = /^J-[0-9]{1,6}$/;
@@ -65,10 +70,11 @@ export function prdFiles(graph: string): string[] {
 /** The product's jobs: the Jobs table of graph.md, with each job's criteria from its PRD. Malformed is an error. */
 export function parseProductJobs(graph: string, readPrd: (path: string) => string | undefined): ProductJob[] {
   const criteria = new Map<string, string[]>();
+  const subjects = new Map<string, (string | undefined)[]>();
   for (const path of prdFiles(graph)) {
     const text = readPrd(path);
     if (text === undefined) throw new Error(`${path} is linked from graph.md but is not in the repository`);
-    for (const j of prdJobs(text)) criteria.set(j.id, j.criteria);
+    for (const j of prdJobs(text)) { criteria.set(j.id, j.criteria); if (j.subjects) subjects.set(j.id, j.subjects); }
   }
   const jobs: ProductJob[] = [];
   for (const row of tableRows(graph.split("\n"), "Jobs", JOBS_HEADER)) {
@@ -82,7 +88,8 @@ export function parseProductJobs(graph: string, readPrd: (path: string) => strin
     const anchorList = anchors === "" ? [] : anchors.split(",").map((a) => a.trim());
     const bare = anchorList.map((a) => /^`([^`]+)`$/.exec(a)?.[1]);
     if (bare.some((a) => a === undefined)) throw new Error(`${id}'s anchors are not a list of \`paths\`: ${anchors}`);
-    jobs.push({ id, title, requires: req, anchors: bare as string[], criteria: criteria.get(id) ?? [] });
+    const subj = subjects.get(id);
+    jobs.push({ id, title, requires: req, anchors: bare as string[], criteria: criteria.get(id) ?? [], ...(subj ? { subjects: subj } : {}) });
   }
   for (const j of jobs) {
     const missing = j.requires.find((r) => !jobs.some((k) => k.id === r));
@@ -111,6 +118,10 @@ export async function productStore(jobs: readonly ProductJob[], records?: ReadSt
   for (const j of jobs) {
     const created = o.createdAt?.get(j.id);
     await store.addNode({ id: j.id, graph: "prd", kind: "job", title: j.title, payload: { criteria: j.criteria, ...(created ? { createdAt: created } : {}) } });
+  }
+  // J-126 (ADR-0042): each criterion is a node of the product graph, with its job and its subject.
+  for (const c of criteriaOf(jobs)) {
+    await store.addNode({ id: c.id, graph: "prd", kind: CRITERION_NODE, title: c.text.slice(0, 200), payload: { job: c.job, text: c.text, ...(c.subject ? { subject: c.subject } : {}) } });
   }
   for (const j of jobs) {
     for (const r of j.requires) await store.addEdge({ src: j.id, dst: r, kind: "requires" });

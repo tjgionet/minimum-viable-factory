@@ -4,6 +4,7 @@
 // run's metered call. Its output is untrusted: parsed strictly and checked here; a challenge may name only a job it
 // was given. The reviewer writes nothing: src/reviewer/challenges.ts records what it raises.
 // Tests: tests/J-103/reviewer.test.ts.
+import { splitCriterion } from "../planning/criteria.ts";
 import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
 import { parseOutcome } from "../outcomes/parse.ts";
 import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
@@ -19,7 +20,7 @@ export const REVIEW_REFUSALS = {
 export type ReviewRefusal = (typeof REVIEW_REFUSALS)[keyof typeof REVIEW_REFUSALS];
 export type ReviewRefused = { ok: false; reason: ReviewRefusal; detail: string };
 
-export interface ReviewedJob { id: string; title: string; criteria: string[] }
+export interface ReviewedJob { id: string; title: string; criteria: string[]; subjects?: (string | undefined)[] }
 export interface Challenge { job: string; missing: string; why: string }
 
 export const MAX_OUTPUT_BYTES = 64 * 1024;
@@ -136,7 +137,17 @@ export function prdJobs(text: string): ReviewedJob[] {
       continue;
     }
     const item = /^\s*-\s+(.*\S)\s*$/.exec(line);
-    if (current && item) current.criteria.push(item[1]!);
+    if (current && item) {
+      // J-126 (ADR-0042): a criterion may end with its subject, "[subject: <label>]"; the text is kept without it.
+      const c = splitCriterion(item[1]!);
+      current.criteria.push(c.text);
+      if (c.subject !== undefined) {
+        current.subjects ??= [];
+        current.subjects[current.criteria.length - 1] = c.subject;
+      }
+    }
   }
+  // Subjects line up with criteria; a job with none keeps no subjects field.
+  for (const j of jobs) if (j.subjects) j.subjects = j.criteria.map((_, i) => j.subjects![i]);
   return jobs;
 }
