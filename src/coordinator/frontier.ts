@@ -2,6 +2,7 @@
 // challenge, and under the attempt limit, ranked red on main first (a proving test's latest run fails), then by
 // `requires` depth, then priority (lower first; none is last), then id. Proof is the proof query's answer (J-201). Kept apart from the coordinator so the console (J-705) can show the
 // same frontier without the coordinator's git access.
+import { pendingReplacements } from "../planning/criteria.ts";
 import type { CheckType, GraphNode, GraphStore } from "../store/graph-store.ts";
 import { provenJobIds } from "../proof/proven.ts";
 import { isEscalated } from "../store/attempts.ts";
@@ -25,6 +26,7 @@ export async function frontierJobs(store: GraphStore, requiredChecks: readonly C
     return d;
   };
 
+  const held = new Set((await pendingReplacements(store as never, "criterion")).map((p) => p.by.split("#")[0]!));
   const eligible: GraphNode[] = [];
   for (const j of jobs) {
     if (proven.has(j.id)) continue;
@@ -33,6 +35,8 @@ export async function frontierJobs(store: GraphStore, requiredChecks: readonly C
     if ((await failedAttempts(store, j.id)) >= ATTEMPT_LIMIT) continue;
     // A product job the gate refused three times waits for the owner (J-115, kit E9 interim).
     if (await isEscalated(store, j.id)) continue;
+    // J-127 (ADR-0042): a job whose PRD replaces an earlier criterion waits for the owner's yes.
+    if (held.has(j.id)) continue;
     eligible.push(j);
   }
   // A job red on main (a proving test's latest run fails: tests merged before their code, or a job reopened by a

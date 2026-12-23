@@ -5,7 +5,7 @@
 // the gate refuses any implementation patch that touches tests/ (ADR-0005).
 import { testNames } from "../planning/locked-tests.ts";
 
-export type TestChangeRule = "new-file" | "named-by-outcome" | "own-unproven" | "broken-typecheck" | "flaky";
+export type TestChangeRule = "new-file" | "named-by-outcome" | "replaced-criterion" | "own-unproven" | "broken-typecheck" | "flaky";
 
 export interface ChangedFile { path: string; status: "added" | "modified" | "removed" | "renamed"; before?: string; after?: string }
 
@@ -20,6 +20,8 @@ export interface TestChangeFacts {
   typeErrors: ReadonlySet<string>;
   /** Test files with a passing and a failing run of the same check at one commit. */
   flaky: ReadonlySet<string>;
+  /** J-127: jobs with a criterion the owner confirmed as replaced by a later outcome (ADR-0042 point 4). */
+  replacedJobs?: ReadonlySet<string>;
 }
 
 export type TestChangeDecision =
@@ -58,6 +60,7 @@ export function checkTestChange(files: readonly ChangedFile[], facts: TestChange
     }
     const job = m[1]!;
     if (named.has(f.path)) rules.push({ path: f.path, rule: "named-by-outcome", evidence: named.get(f.path)! });
+    else if (facts.replacedJobs?.has(job)) rules.push({ path: f.path, rule: "replaced-criterion", evidence: `a criterion of ${job} was replaced by a later outcome, with the owner's yes` });
     else if (!facts.proven.has(job) && !facts.everPassed.has(job)) rules.push({ path: f.path, rule: "own-unproven", evidence: `${job} is not proven and has no passing evidence` });
     else if (facts.typeErrors.has(f.path)) rules.push({ path: f.path, rule: "broken-typecheck", evidence: `${f.path} fails the type check by an error in itself` });
     else if (facts.flaky.has(f.path)) rules.push({ path: f.path, rule: "flaky", evidence: `${f.path} passed and failed at one commit` });
