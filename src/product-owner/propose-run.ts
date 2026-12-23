@@ -4,6 +4,7 @@
 // gate's job as one base64 line, and the gate reads it back strictly: it trusts nothing an agent job hands it.
 // Nothing here writes anywhere. Tests: tests/J-102/product-owner-workflow.test.ts.
 import type { PlanningContext } from "../planning/locked-tests.ts";
+import type { Constraint } from "../planning/constraints.ts";
 import { CapReached, ModelCallError, type MeteredCall, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
 import { outcomeRepository, proposeJobs, type ProductPatch, type Proposal, type Refusal } from "./product-owner.ts";
@@ -110,6 +111,8 @@ export async function proposeForOutcome(o: {
   readGraph(repository: string): Promise<string | undefined>;
   /** The product's locked tests for the planning agent (J-123, ADR-0040); without it, one call as before. */
   planning?(repository: string): Promise<PlanningContext>;
+  /** The constraints every product must keep (J-130, ADR-0044); without them, as before. */
+  constraints?: readonly Constraint[];
   model: Model;
   caps: RunCaps;
   now: () => Date;
@@ -144,6 +147,7 @@ export async function proposeForOutcome(o: {
       readGraph,
       call: meter.call,
       ...(o.planning && repository !== undefined && repository.toLowerCase() !== o.factoryRepository.toLowerCase() ? { planning: await o.planning(repository) } : {}),
+      ...(o.constraints !== undefined ? { constraints: o.constraints } : {}),
     });
     if (!r.ok) return refused(r.reason, r.detail);
     return { ok: true, proposal: r.proposal, patch: r.patch, usage: { ...meter.usage } };

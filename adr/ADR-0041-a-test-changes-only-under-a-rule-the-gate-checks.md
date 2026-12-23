@@ -3,6 +3,7 @@
 Status: Accepted by the owner, 2026-12-23.
 
 Fixes: when a test may change
+Binds: products
 
 Kit lineage: [SPEC V2 (the code judged cannot change its judge), V6 (no model approval stands alone), section 6 ("tests change only through a testing intent")](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0039](ADR-0039-a-jobs-new-tests-must-fail-before-its-code.md), [ADR-0040](ADR-0040-planning-agents-see-the-locked-tests-they-could-conflict-with.md). Replaces ADR-0028.
 

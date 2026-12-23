@@ -5,6 +5,7 @@
 // was given. The reviewer writes nothing: src/reviewer/challenges.ts records what it raises.
 // Tests: tests/J-103/reviewer.test.ts.
 import { splitCriterion } from "../planning/criteria.ts";
+import { constraintsBlock, type Constraint } from "../planning/constraints.ts";
 import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
 import { parseOutcome } from "../outcomes/parse.ts";
 import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
@@ -89,6 +90,8 @@ export interface ReviewOptions {
   marker?: string;
   /** The product's locked tests, to read before reviewing (J-123, ADR-0040). Without it, one call as before. */
   planning?: PlanningContext;
+  /** The constraints every product must keep (J-130, ADR-0044), shown as one block. Without them, as before. */
+  constraints?: readonly Constraint[];
 }
 
 /** The criteria reviewer's rules with the locked tests' index (J-123, ADR-0040). */
@@ -111,6 +114,7 @@ export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; chal
   const blocks = [
     { label: `the outcome ${o.outcome.file}`, content: o.outcome.text },
     { label: "the jobs and their acceptance criteria", content: JSON.stringify(jobs, null, 2) },
+    ...(o.constraints !== undefined ? [constraintsBlock(o.constraints)] : []),
   ];
   if (o.planning === undefined) {
     const response = await o.call({ intentId: o.intentId, prompt: buildPrompt(REVIEWER_INSTRUCTIONS, blocks, marker) });

@@ -2,6 +2,7 @@
 // The propose job of .github/workflows/product-owner.yml (J-102, ADR-0022, ADR-0023). Runs in factory-agents with
 // the agents' AWS credentials. Makes the product owner's one model call through the run's caps, and hands the checked
 // patch to the gate's job as the step output "patch". Writes nothing anywhere else.
+import { factoryConstraints } from "../planning/constraints.ts";
 import { endedBy, githubLedger, outcomeProduct } from "../run/run-ledger.ts";
 import { githubPlanningContext, type PlanningContext } from "../planning/locked-tests.ts";
 import { appendFileSync, readFileSync } from "node:fs";
@@ -24,6 +25,8 @@ const ledgerCaps = capsFromEnv(env, now());
 const ledger = githubLedger({ env, role: "product-owner", model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 16000 }), caps: ledgerCaps, now, ...((outcomeProduct(outcomeFile)) ? { repository: (outcomeProduct(outcomeFile))! } : {}) });
 const result = await proposeForOutcome({
   planning: async (repository: string) => (planned = await githubPlanningContext(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"])),
+  // J-130 (ADR-0044): the constraints every product must keep, from this repository's enterprise/ and adr/.
+  constraints: factoryConstraints(new URL("../../", import.meta.url)),
   outcomeFile,
   readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),
   factoryRepository: need("GITHUB_REPOSITORY"),

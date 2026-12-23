@@ -7,6 +7,7 @@
 // hold (tested, has evidence, rounds used, waiting for the owner), and makes no model call if none is left. It
 // returns the jobs it skipped and why, and the challenges waiting for the owner. Tests: tests/J-103/rounds-run.test.ts.
 import type { PlanningContext } from "../planning/locked-tests.ts";
+import type { Constraint } from "../planning/constraints.ts";
 import { CapReached, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
@@ -96,6 +97,8 @@ export async function reviewForOutcome(o: {
   hasTests?(repository: string, job: string): Promise<boolean>;
   /** The product's locked tests for the planning agent (J-123, ADR-0040); without it, one call as before. */
   planning?(repository: string): Promise<PlanningContext>;
+  /** The constraints every product must keep (J-130, ADR-0044); without them, as before. */
+  constraints?: readonly Constraint[];
   model: Model;
   caps: RunCaps;
   now: () => Date;
@@ -149,6 +152,7 @@ export async function reviewForOutcome(o: {
     const r = await reviewCriteria({
       intentId: `review:${o.outcomeFile}`, outcome: { file: o.outcomeFile, text }, jobs, call: meter.call,
       ...(o.planning ? { planning: await o.planning(repository) } : {}),
+      ...(o.constraints !== undefined ? { constraints: o.constraints } : {}),
     });
     if (!r.ok) return refused(r.reason, r.detail);
     return { ok: true, repository, prd, jobs, challenges: r.challenges, skipped, waiting, usage: { ...meter.usage } };

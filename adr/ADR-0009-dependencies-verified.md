@@ -3,6 +3,7 @@
 Status: Accepted by the owner, 2026-12-12, with TypeScript and npm as the first ecosystem.
 
 Fixes: how dependencies are verified
+Binds: products
 
 Kit lineage: [SPEC §9 (H4)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
 

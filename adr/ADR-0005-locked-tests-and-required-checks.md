@@ -3,6 +3,7 @@
 Status: Accepted by the owner, 2026-12-12.
 
 Fixes: which tests are locked and which checks are required
+Binds: products
 
 Kit lineage: [SPEC §6 (V1 to V5)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
 
