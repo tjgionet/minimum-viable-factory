@@ -147,6 +147,7 @@ test("the reason codes are defined in code", () => {
     duplicateId: "duplicate_id",
     badAnchor: "bad_anchor",
     pathNotAllowed: "path_not_allowed",
+    undecidedPair: "undecided_pair",
   });
 });
 
