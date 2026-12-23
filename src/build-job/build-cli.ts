@@ -5,6 +5,7 @@
 // turns through the run's caps (J-113, ADR-0031), and hands the checked patch to the gate's job as the step output
 // "patch" (empty when the stage is skipped), the job as "job", and the paths the builder read as "reads"
 // (encodeReads), which the gate records with its work. Writes nothing anywhere else.
+import { endedBy, githubLedger, outcomeProduct } from "../run/run-ledger.ts";
 import { appendFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
 import { bedrockCliModel } from "../run/bedrock-cli.ts";
@@ -26,6 +27,9 @@ const expected = env["JOB"]?.trim();
 const now = () => new Date();
 const records = await readRecords(githubApiCall(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"]));
 const snapshot = gitSnapshot(repository);
+// J-124: every call this run makes is counted, and the run record handed to the gate's ledger step.
+const ledgerCaps = capsFromEnv(env, now());
+const ledger = githubLedger({ env, role: stage, model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 32000, tool: FILES_TOOL }), caps: ledgerCaps, now, ...((repository) ? { repository: (repository)! } : {}) });
 let result;
 try {
   result = await proposeStage({
@@ -34,14 +38,15 @@ try {
     factoryRepository: need("GITHUB_REPOSITORY"),
     snapshot: { ...snapshot, records: (f) => records.texts.get(f) },
     ...(expected ? { job: expected } : {}),
-    model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 32000, tool: FILES_TOOL }),
-    caps: capsFromEnv(env, now()),
+    model: ledger.model,
+    caps: ledgerCaps,
     now,
   });
 } finally {
   snapshot.dispose();
 }
 
+ledger.finish(endedBy(result));
 const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, ${result.usage.cacheReadTokens ?? 0} read from cache, $${result.usage.costUsd.toFixed(4)}`;
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };
 // What the builder read, and what it was refused, is shown on every run that called the model (ADR-0031 points 5, 7).

@@ -105,9 +105,13 @@ function admitProductRecord(jobs: readonly ProductJob[]) {
  * The product's jobs, and then its records if given, as a graph store for the coordinator's code and the proof
  * query. Throws, naming the file and line, if a record is refused or names a job the graph does not have.
  */
-export async function productStore(jobs: readonly ProductJob[], records?: ReadState): Promise<MemoryGraphStore> {
+export async function productStore(jobs: readonly ProductJob[], records?: ReadState, o: { createdAt?: ReadonlyMap<string, string> } = {}): Promise<MemoryGraphStore> {
   const store = new MemoryGraphStore();
-  for (const j of jobs) await store.addNode({ id: j.id, graph: "prd", kind: "job", title: j.title, payload: { criteria: j.criteria } });
+  // createdAt (J-124): when the job was proposed, for lead time (kit WO1); computed from the records by the caller.
+  for (const j of jobs) {
+    const created = o.createdAt?.get(j.id);
+    await store.addNode({ id: j.id, graph: "prd", kind: "job", title: j.title, payload: { criteria: j.criteria, ...(created ? { createdAt: created } : {}) } });
+  }
   for (const j of jobs) {
     for (const r of j.requires) await store.addEdge({ src: j.id, dst: r, kind: "requires" });
     for (const a of j.anchors) await store.addAnchor(j.id, a);

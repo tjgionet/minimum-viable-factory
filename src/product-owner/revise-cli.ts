@@ -5,6 +5,7 @@
 // criteria challenge), and hands the checked revision to the gate's job as the step output "revision". Writes
 // nothing anywhere else. It does not revise a job ADR-0025 holds; the summary lists the challenges waiting for the
 // owner, by ID. If every challenged job waits for the owner it calls no model and ends without failing.
+import { endedBy, githubLedger, outcomeProduct } from "../run/run-ledger.ts";
 import { githubPlanningContext, type PlanningContext } from "../planning/locked-tests.ts";
 import { appendFileSync, readFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
@@ -27,6 +28,9 @@ const now = () => new Date();
 const fetch = globalThis.fetch as any;
 // J-123 (ADR-0040): the product's locked tests, indexed, for the agent to read; what it read is printed below.
 let planned: PlanningContext | undefined;
+// J-124: every call this run makes is counted, and the run record handed to the gate's ledger step.
+const ledgerCaps = capsFromEnv(env, now());
+const ledger = githubLedger({ env, role: "reviser", model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 16000 }), caps: ledgerCaps, now, ...((outcomeProduct(outcomeFile)) ? { repository: (outcomeProduct(outcomeFile))! } : {}) });
 const result = await reviseForOutcome({
   planning: async (repository: string) => (planned = await githubPlanningContext(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"])),
   outcomeFile,
@@ -38,11 +42,12 @@ const result = await reviseForOutcome({
     return (f) => snap.texts.get(f);
   },
   hasTests: githubTestsReader(fetch, process.env["RECORDS_READ_TOKEN"]),
-  model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 16000 }),
-  caps: capsFromEnv(env, now()),
+  model: ledger.model,
+  caps: ledgerCaps,
   now,
 });
 
+ledger.finish(endedBy(result));
 const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
 if (planned) console.log(`Planning: ${planned.index.length} locked test file(s) indexed; read ${planned.reads.length}${planned.reads.length > 0 ? `: ${planned.reads.join(", ")}` : ""}${planned.refused.length > 0 ? `; refused ${planned.refused.join(", ")}` : ""}.`);
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };
