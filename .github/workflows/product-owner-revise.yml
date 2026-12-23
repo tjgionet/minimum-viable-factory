@@ -117,7 +117,7 @@ jobs:
 
   ledger:
     # J-124: the run records of this workflow's agent jobs, whatever their end, go to the product's records (kit runs).
-    if: ${{ !cancelled() && github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner }}
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && !cancelled()
     needs: [revise]
     runs-on: ubuntu-latest
     environment: factory-gate
