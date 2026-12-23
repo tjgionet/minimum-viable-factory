@@ -34,7 +34,7 @@ The last point is the risk. Today both meters (`src/run/bedrock-cli.ts` for the 
 - **Fewer turns or a smaller read allowance.** Cheaper, but it gives the builder less of the context the kit's progressive disclosure means it to have (E11). Caching keeps the context and drops most of its repeat cost.
 - **Bedrock's automatic caching (a top-level `cache_control`).** Bedrock's runtime refuses it with a 400 error; explicit cache points are the only way there.
 - **A 1-hour cache for the builders too.** It writes at 2 times, for turns that are seconds apart.
-- **Keep `toolChoice` "any" on the last turn, so it also hits the cache.** That would change J-113's locked rule that the last turn forces `write_files` (ADR-0028), for one turn's saving. Revisit once J-116's runs show how often the last turn is reached.
+- **Keep `toolChoice` "any" on the last turn, so it also hits the cache.** That would change J-113's locked rule that the last turn forces `write_files` (ADR-0041), for one turn's saving. Revisit once J-116's runs show how often the last turn is reached.
 
 ## Consequences
 

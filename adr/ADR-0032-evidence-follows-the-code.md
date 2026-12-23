@@ -2,7 +2,7 @@
 
 Status: Accepted by the owner, 2026-12-21.
 
-Kit lineage: [SPEC section 5 ("Staleness"), section 6 (V1, V5), section 7 (proof), section 5 E10 (escaped defects), section 11 ("Rework rate")](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0004](ADR-0004-the-gate.md), [ADR-0027](ADR-0027-a-product-job-is-proven-by-its-tests-and-its-type-check.md).
+Kit lineage: [SPEC section 5 ("Staleness"), section 6 (V1, V5), section 7 (proof), section 5 E10 (escaped defects), section 11 ("Rework rate")](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0004](ADR-0004-agents-push-branches-gate-merges.md), [ADR-0027](ADR-0027-a-product-job-is-proven-by-its-tests-and-its-type-check.md).
 
 ## Context
 
@@ -34,7 +34,7 @@ The owner's direction (2026-12-21): mark evidence failed whenever the code it re
    This is a change to the product's `.github/`, so the owner makes it.
 3. **A job whose latest evidence fails is no longer proven.** The proof query already does this; this ADR only feeds it current evidence. The gate also records a **regression finding** that challenges the job (kit E10, an escaped defect). The finding names the commit, the change that brought it in, and the failing test files. The job is not rebuilt automatically. The regression goes to the owner, who can:
    - send it to be rebuilt;
-   - fix the test (ADR-0028);
+   - fix the test (ADR-0041);
    - revert the change.
 
    A regression is also counted in the rework rate.

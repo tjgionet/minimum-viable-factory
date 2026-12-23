@@ -2,7 +2,7 @@
 
 Status: Accepted by the owner, 2026-12-22.
 
-Kit lineage: [SPEC section 5, "Context: brief, index, and retrieval (E11)"; section 12, the E11 sign of a gap](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0031](ADR-0031-builders-get-a-brief-an-index-and-scoped-retrieval.md), [ADR-0026](ADR-0026-a-design-reviewer-reads-the-screenshots.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md), [ADR-0028](ADR-0028-a-locked-test-is-changed-only-in-a-tests-pull-request-the-owner-approves.md), [ADR-0029](ADR-0029-agent-changes-are-versioned-and-lessons-must-be-general.md).
+Kit lineage: [SPEC section 5, "Context: brief, index, and retrieval (E11)"; section 12, the E11 sign of a gap](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0031](ADR-0031-builders-get-a-brief-an-index-and-scoped-retrieval.md), [ADR-0026](ADR-0026-a-design-reviewer-reads-the-screenshots.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md), [ADR-0041](ADR-0041-a-test-changes-only-under-a-rule-the-gate-checks.md), [ADR-0029](ADR-0029-agent-changes-are-versioned-and-lessons-must-be-general.md).
 
 ## Context
 
@@ -37,7 +37,7 @@ Raising the cap, keeping the first N per job, or reading each job's screenshots 
 
 ## Where locked tests change
 
-This is a deliberate harness change (ADR-0028). It changes what the locked J-109 tests say about how the run gets screenshots: today it unpacks a run's PNGs for the jobs it reviews and pushes them. The parts of these files that say so change, in one tests-only pull request that the owner approves, naming each test:
+This is a deliberate harness change (ADR-0041). It changes what the locked J-109 tests say about how the run gets screenshots: today it unpacks a run's PNGs for the jobs it reviews and pushes them. The parts of these files that say so change, in one tests-only pull request that the owner approves, naming each test:
 
 - `tests/J-109/design-run.test.ts`;
 - `tests/J-109/design-run-ui-only.test.ts`;
