@@ -29,3 +29,17 @@ jobs:
         run: npm run check:workflows
       - name: Every deferral has been revisited within ten proven jobs (ADR-0033)
         run: npm run check:deferrals
+
+  # J-142, J-143: the factory's proof. Every ADR criterion names tests the tests job runs, and the consistency step
+  # holds every ADR to criteria or concepts, so the factory's tree is green exactly when that job succeeded.
+  proof:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every ADR criterion's tests passed
+        env:
+          TESTS: ${{ needs.test.result }}
+        run: |
+          echo "The tests job: $TESTS"
+          test "$TESTS" = success

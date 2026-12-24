@@ -1,0 +1,44 @@
+// J-142 (ADR-0045 point 7): the gate posts the proof verdict as a check named `proof` on the product commit it was read
+// for. Its token is limited to the one product repository and to checks: write and contents: read; the job writer's
+// tokens keep checks: read (J-106). Tests: tests/J-142/proof-post.test.ts.
+import { gateAppClient, type GateAppOptions } from "./product-writer.ts";
+import type { ProofVerdict } from "../proof/check.ts";
+
+const SHA = /^[0-9a-f]{40}$/;
+const REPOSITORY = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+const MAX_SUMMARY = 65535;
+export const PROOF_PERMISSIONS = { checks: "write", contents: "read" } as const;
+
+/** The check run's body for a verdict on one commit. */
+export function proofCheckRun(v: ProofVerdict, sha: string) {
+  const n = v.summary.length;
+  let summary = v.green ? "Every outcome line is met or replaced, every live criterion is proven, and no mandate is unmet or unserved."
+    : v.summary.map((s) => `- ${s}`).join("\n");
+  if (summary.length > MAX_SUMMARY) {
+    const tail = `\n… and more; run src/proof/check-cli.ts for all ${n}.`;
+    summary = summary.slice(0, MAX_SUMMARY - tail.length) + tail;
+  }
+  return {
+    name: "proof", head_sha: sha, status: "completed", conclusion: v.green ? "success" : "failure",
+    output: { title: v.green ? "proof: green" : `proof: ${n} item${n === 1 ? "" : "s"} not green`, summary },
+  };
+}
+
+export type PostResult = { status: "posted"; url: string } | { status: "refused"; detail: string };
+
+export function proofPoster(o: GateAppOptions) {
+  const app = gateAppClient(o);
+  return {
+    async post(repository: string, sha: string, v: ProofVerdict): Promise<PostResult> {
+      if (!REPOSITORY.test(repository)) throw new Error(`not a repository: ${repository}`);
+      if (!SHA.test(sha)) throw new Error(`not a commit sha: ${sha}`);
+      const c = await app.repositoryClient(repository, PROOF_PERMISSIONS);
+      const res = await c.call("/check-runs", { method: "POST", body: proofCheckRun(v, sha) });
+      if (res.status === 403) {
+        return { status: "refused", detail: `GitHub refused the check (403): the gate app needs checks: write on ${repository}, which only the owner can grant` };
+      }
+      if (!res.ok) return { status: "refused", detail: `GitHub refused the check (${res.status})` };
+      return { status: "posted", url: String(((await res.json()) as { html_url?: unknown }).html_url ?? "") };
+    },
+  };
+}

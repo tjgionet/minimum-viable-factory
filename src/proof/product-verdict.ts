@@ -1,0 +1,24 @@
+// J-142 (ADR-0045 point 7): the proof verdict for a product's main, from its graph, PRDs, job files, records and the
+// factory's enterprise mandates. Reads only; calls no model. Used by check-cli.ts and the gate's proof-post-cli.ts.
+import { githubFileReader } from "../reviewer/review-run.ts";
+import { githubApiCall, readRecords } from "../store/github-records.ts";
+import { outcomeLines, parseProductJobs, jobFilePaths, prdFiles, PRODUCT_CHECKS, productStore, sourceCriteria } from "../build-job/product-jobs.ts";
+import { readEnterpriseMandates } from "../enterprise/mandates.ts";
+import { proofVerdict, type ProofVerdict } from "./check.ts";
+
+export async function productVerdict(repository: string, token?: string): Promise<ProofVerdict> {
+  if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(repository)) throw new Error("give the product repository, owner/name");
+  const read = githubFileReader(globalThis.fetch as any, token);
+  const graph = await read(repository, "graph.md");
+  if (graph === undefined) throw new Error(`${repository} has no graph.md`);
+  const prds = new Map<string, string | undefined>();
+  for (const p of prdFiles(graph)) prds.set(p, await read(repository, p));
+  for (const p of jobFilePaths(graph, prds.values())) prds.set(p, await read(repository, p));
+  const snap = await readRecords(githubApiCall(globalThis.fetch as any, repository, token));
+  const readPrd = (p: string) => prds.get(p);
+  const store = await productStore(parseProductJobs(graph, readPrd), (f) => snap.texts.get(f), {
+    lines: outcomeLines(graph, readPrd), criteria: sourceCriteria(graph, readPrd),
+    mandates: readEnterpriseMandates(new URL("../../enterprise/", import.meta.url).pathname),
+  });
+  return proofVerdict(store, PRODUCT_CHECKS, new Date());
+}
