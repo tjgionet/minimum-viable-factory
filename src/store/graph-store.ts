@@ -44,6 +44,8 @@ export interface Evidence {
   runLink?: string;
   artifact?: string;
   summary?: string;
+  /** J-133 (ADR-0042 point 1): the criteria the file's tests named at the commit; integration records only. */
+  criteria?: string[];
 }
 
 /** One job, one enterprise requirement, approved by the requirement's owner, until it expires. */

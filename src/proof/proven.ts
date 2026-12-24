@@ -1,6 +1,17 @@
 // The proof query (kit SPEC section 7; a port of proven_job_ids in the kit's schema.sql). Code decides what is
 // proven; a job's status field is a cache of this answer and is never read here (PRD-002, J-201).
 import type { CheckType, Evidence, GraphStore, RequirementWaiver } from "../store/graph-store.ts";
+import { replacedCriteria } from "../planning/criteria.ts";
+
+/** J-133: a test file's latest integration record (a failing one, if two share the newest time). */
+export function latestIntegrationRun(evidence: readonly Evidence[], stale: (ev: Evidence) => boolean = () => false): Evidence | undefined {
+  let best: Evidence | undefined;
+  for (const ev of evidence) {
+    if (ev.checkType !== "integration" || stale(ev)) continue;
+    if (!best || ev.runAt.getTime() > best.runAt.getTime() || (ev.runAt.getTime() === best.runAt.getTime() && !ev.passed)) best = ev;
+  }
+  return best;
+}
 
 /**
  * The ids of the jobs proven under the given required check types, at the given time (which decides whether a
@@ -34,6 +45,12 @@ export async function provenJobIds(store: GraphStore, requiredChecks: readonly C
     return byType;
   }
 
+  async function latestIntegration(testNode: string): Promise<Evidence | undefined> {
+    return latestIntegrationRun(await store.listEvidence(testNode), (ev) => o.stale?.(testNode, ev) === true);
+  }
+  let replacedSet: Set<string> | undefined;
+  const replacedOnce = async () => (replacedSet ??= await replacedCriteria(store));
+
   const proven: string[] = [];
   for (const job of await store.listNodes({ graph: "prd", kind: "job" })) {
     if (await isProven(job.id)) proven.push(job.id);
@@ -56,6 +73,18 @@ export async function provenJobIds(store: GraphStore, requiredChecks: readonly C
     for (const check of requiredChecks) {
       const results = runs.map((r) => r.latest.get(check)).filter((p) => p !== undefined);
       if (!results.includes(true) || results.includes(false)) return false;
+    }
+
+    // J-133 (ADR-0042 point 1): once the proving tests' latest integration records name criteria, each live criterion
+    // of the job needs a proving test that names it and whose latest integration run passed. Records from before
+    // J-133 name none, and keep the rule above alone.
+    const named = await Promise.all(provingTests.map((t) => latestIntegration(t)));
+    if (named.some((e) => e?.criteria !== undefined)) {
+      const replaced = await replacedOnce();
+      for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
+        if (c.payload?.["job"] !== jobId || replaced.has(c.id)) continue;
+        if (!named.some((e) => e !== undefined && e.passed && e.criteria?.includes(c.id))) return false;
+      }
     }
 
     const waivers = await store.listWaivers(jobId);

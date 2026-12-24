@@ -3,11 +3,13 @@
 // A criterion's ID is its job and its place in the job's list: "J-4#8".
 // J-127: the tag may also name the criteria it replaces: "[subject: <label>; replaces J-4#8, J-5#2]". A replacement
 // waits for the owner's yes (a "supersedes" link in the records), and holds the job off the frontier until then.
+import { testNames } from "./locked-tests.ts";
+
 export const SUBJECT = /^[a-z0-9](?:[a-z0-9 -]{0,58}[a-z0-9])?$/;
 const TAG = /\s*\[subject:\s*([^\]]*)\]\s*$/i;
 
 /** A criterion's text without its subject tag, and the subject (lowercased). Throws on a malformed subject. */
-export function splitCriterion(line: string): { text: string; subject?: string; replaces?: string[]; refines?: string[]; unrelated?: string[] } {
+export function splitCriterion(line: string): { text: string; subject?: string; replaces?: string[]; refines?: string[]; unrelated?: string[]; serves?: number[] } {
   const m = TAG.exec(line);
   if (!m) {
     if (/\[subject:/i.test(line)) throw new Error(`a subject tag must end the criterion: ${line.slice(0, 120)}`);
@@ -18,13 +20,40 @@ export function splitCriterion(line: string): { text: string; subject?: string; 
   if (!SUBJECT.test(subject)) throw new Error(`"${subjectPart}" is not a subject: lowercase words, digits and hyphens, at most 60 characters`);
   // J-129: besides "replaces", a part may name the live criteria this one refines or shares only a subject with.
   const links: { replaces?: string[]; refines?: string[]; unrelated?: string[] } = {};
+  let serves: number[] | undefined;
   for (const part of rest) {
+    // J-133: the outcome's Done when lines the criterion serves, numbered from 1.
+    const sv = /^\s*serves\s+([0-9]{1,3}(?:\s*,\s*[0-9]{1,3})*)\s*$/.exec(part);
+    if (sv) {
+      const ns = sv[1]!.split(",").map((x) => Number(x.trim()));
+      if (ns.some((n) => n < 1)) throw new Error(`"${part.trim()}" names line 0; lines are numbered from 1`);
+      serves = [...(serves ?? []), ...ns];
+      continue;
+    }
     const r = /^\s*(replaces|refines|unrelated)\s+(J-[0-9]{1,6}#[0-9]{1,3}(?:\s*,\s*J-[0-9]{1,6}#[0-9]{1,3})*)\s*$/.exec(part);
-    if (!r) throw new Error(`"${part.trim()}" is not "replaces J-n#m[, …]", "refines J-n#m[, …]" or "unrelated J-n#m[, …]"`);
+    if (!r) throw new Error(`"${part.trim()}" is not "replaces J-n#m[, …]", "refines J-n#m[, …]", "unrelated J-n#m[, …]" or "serves N[, …]"`);
     const kind = r[1] as "replaces" | "refines" | "unrelated";
     links[kind] = [...(links[kind] ?? []), ...r[2]!.split(",").map((x) => x.trim())];
   }
-  return { text: line.slice(0, m.index).trimEnd(), subject, ...(links.replaces ? { replaces: links.replaces } : {}), ...(links.refines ? { refines: links.refines } : {}), ...(links.unrelated ? { unrelated: links.unrelated } : {}) };
+  return { text: line.slice(0, m.index).trimEnd(), subject, ...(links.replaces ? { replaces: links.replaces } : {}), ...(links.refines ? { refines: links.refines } : {}), ...(links.unrelated ? { unrelated: links.unrelated } : {}), ...(serves ? { serves } : {}) };
+}
+
+// J-133 (ADR-0042 point 1): a test names the criteria it proves at the end of its name, "[J-33#1]" or "[J-33#1, J-33#3]".
+const TEST_TAG = /\s*\[(J-[0-9]{1,6}#[0-9]{1,3}(?:\s*,\s*J-[0-9]{1,6}#[0-9]{1,3})*)\]\s*/g;
+
+/** The criteria a test's name names, in order. */
+export function criterionTags(name: string): string[] {
+  return [...name.matchAll(TEST_TAG)].flatMap((m) => m[1]!.split(",").map((x) => x.trim()));
+}
+
+/** A test's name without its criterion tags. */
+export function stripCriterionTags(name: string): string {
+  return name.replace(TEST_TAG, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Each named test of a test file, with the criteria its name names. */
+export function testCriteria(source: string): { name: string; criteria: string[] }[] {
+  return testNames(source).map((name) => ({ name, criteria: criterionTags(name) }));
 }
 
 export interface CriterionNode { id: string; job: string; text: string; subject?: string; replaces?: string[]; refines?: string[]; unrelated?: string[] }

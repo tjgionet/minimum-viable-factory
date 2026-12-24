@@ -20,7 +20,7 @@ import type { CheckType } from "../store/graph-store.ts";
 import { MemoryGraphStore } from "../store/memory.ts";
 import { replayInto, type ReadState, type StateRecord } from "../store/records.ts";
 import { buildBrief, dispatchNext, type Brief } from "../coordinator/coordinator.ts";
-import { prdJobs } from "../reviewer/reviewer.ts";
+import { doneWhenOf, prdJobs } from "../reviewer/reviewer.ts";
 
 export const CRITERION_NODE = "criterion";
 
@@ -37,7 +37,14 @@ export interface ProductJob {
   /** J-129: the live criteria each criterion refines, or shares only a subject with. */
   refines?: (string[] | undefined)[];
   unrelated?: (string[] | undefined)[];
+  /** J-133: the PRD the job is in, and the outcome lines (its Done when, from 1) each criterion serves. */
+  prd?: string;
+  serves?: (number[] | undefined)[];
 }
+
+/** J-133 (ADR-0042 point 1): an outcome's Done when line, as a node of the product graph: "PRD-008#2". */
+export const OUTCOME_LINE = "outcome-line";
+export interface OutcomeLine { id: string; prd: string; text: string }
 
 const JOB_ID = /^J-[0-9]{1,6}$/;
 const JOBS_HEADER = "| Job | Title | Requires | Anchors | Status |";
@@ -65,11 +72,26 @@ function tableRows(lines: string[], heading: string, header: string): string[] {
 
 /** The PRD files the graph's Outcomes table links to. */
 export function prdFiles(graph: string): string[] {
+  return prdLinks(graph).map((l) => l.path);
+}
+
+function prdLinks(graph: string): { id: string; path: string }[] {
   return tableRows(graph.split("\n"), "Outcomes", OUTCOMES_HEADER).map((row) => {
     const m = PRD_LINK.exec(cells(row)[0] ?? "");
     if (!m) throw new Error(`the Outcomes table has a row with no PRD link: ${row}`);
-    return m[2]!;
+    return { id: m[1]!, path: m[2]! };
   });
+}
+
+/** J-133: every PRD's Done when lines, in the Outcomes table's order. */
+export function outcomeLines(graph: string, readPrd: (path: string) => string | undefined): OutcomeLine[] {
+  const out: OutcomeLine[] = [];
+  for (const { id, path } of prdLinks(graph)) {
+    const text = readPrd(path);
+    if (text === undefined) throw new Error(`${path} is linked from graph.md but is not in the repository`);
+    doneWhenOf(text).forEach((line, i) => out.push({ id: `${id}#${i + 1}`, prd: id, text: line }));
+  }
+  return out;
 }
 
 /** The product's jobs: the Jobs table of graph.md, with each job's criteria from its PRD. Malformed is an error. */
@@ -79,10 +101,12 @@ export function parseProductJobs(graph: string, readPrd: (path: string) => strin
   const replacing = new Map<string, (string[] | undefined)[]>();
   const refining = new Map<string, (string[] | undefined)[]>();
   const unrelating = new Map<string, (string[] | undefined)[]>();
-  for (const path of prdFiles(graph)) {
+  const prdOf = new Map<string, string>();
+  const serving = new Map<string, (number[] | undefined)[]>();
+  for (const { id: prdId, path } of prdLinks(graph)) {
     const text = readPrd(path);
     if (text === undefined) throw new Error(`${path} is linked from graph.md but is not in the repository`);
-    for (const j of prdJobs(text)) { criteria.set(j.id, j.criteria); if (j.subjects) subjects.set(j.id, j.subjects); if (j.replaces) replacing.set(j.id, j.replaces); if (j.refines) refining.set(j.id, j.refines); if (j.unrelated) unrelating.set(j.id, j.unrelated); }
+    for (const j of prdJobs(text)) { prdOf.set(j.id, prdId); if (j.serves) serving.set(j.id, j.serves); criteria.set(j.id, j.criteria); if (j.subjects) subjects.set(j.id, j.subjects); if (j.replaces) replacing.set(j.id, j.replaces); if (j.refines) refining.set(j.id, j.refines); if (j.unrelated) unrelating.set(j.id, j.unrelated); }
   }
   const jobs: ProductJob[] = [];
   for (const row of tableRows(graph.split("\n"), "Jobs", JOBS_HEADER)) {
@@ -98,7 +122,8 @@ export function parseProductJobs(graph: string, readPrd: (path: string) => strin
     if (bare.some((a) => a === undefined)) throw new Error(`${id}'s anchors are not a list of \`paths\`: ${anchors}`);
     const subj = subjects.get(id);
     const repl = replacing.get(id), refi = refining.get(id), unre = unrelating.get(id);
-    jobs.push({ id, title, requires: req, anchors: bare as string[], criteria: criteria.get(id) ?? [], ...(subj ? { subjects: subj } : {}), ...(repl ? { replaces: repl } : {}), ...(refi ? { refines: refi } : {}), ...(unre ? { unrelated: unre } : {}) });
+    const prd = prdOf.get(id), serv = serving.get(id);
+    jobs.push({ id, title, requires: req, anchors: bare as string[], criteria: criteria.get(id) ?? [], ...(prd && serv ? { prd, serves: serv } : {}), ...(subj ? { subjects: subj } : {}), ...(repl ? { replaces: repl } : {}), ...(refi ? { refines: refi } : {}), ...(unre ? { unrelated: unre } : {}) });
   }
   for (const j of jobs) {
     const missing = j.requires.find((r) => !jobs.some((k) => k.id === r));
@@ -121,7 +146,7 @@ function admitProductRecord(jobs: readonly ProductJob[]) {
  * The product's jobs, and then its records if given, as a graph store for the coordinator's code and the proof
  * query. Throws, naming the file and line, if a record is refused or names a job the graph does not have.
  */
-export async function productStore(jobs: readonly ProductJob[], records?: ReadState, o: { createdAt?: ReadonlyMap<string, string> } = {}): Promise<MemoryGraphStore> {
+export async function productStore(jobs: readonly ProductJob[], records?: ReadState, o: { createdAt?: ReadonlyMap<string, string>; lines?: readonly OutcomeLine[] } = {}): Promise<MemoryGraphStore> {
   const store = new MemoryGraphStore();
   // createdAt (J-124): when the job was proposed, for lead time (kit WO1); computed from the records by the caller.
   for (const j of jobs) {
@@ -131,6 +156,18 @@ export async function productStore(jobs: readonly ProductJob[], records?: ReadSt
   // J-126 (ADR-0042): each criterion is a node of the product graph, with its job and its subject.
   for (const c of criteriaOf(jobs)) {
     await store.addNode({ id: c.id, graph: "prd", kind: CRITERION_NODE, title: c.text.slice(0, 200), payload: { job: c.job, text: c.text, ...(c.subject ? { subject: c.subject } : {}), ...(c.replaces ? { replaces: c.replaces } : {}), ...(c.refines ? { refines: c.refines } : {}), ...(c.unrelated ? { unrelated: c.unrelated } : {}) } });
+  }
+  // J-133: the outcome's Done when lines, and a "derived_from" edge from each criterion to each line it serves.
+  const lineIds = new Set<string>();
+  for (const l of o.lines ?? []) {
+    await store.addNode({ id: l.id, graph: "prd", kind: OUTCOME_LINE, title: l.text.slice(0, 200), payload: { prd: l.prd, text: l.text } });
+    lineIds.add(l.id);
+  }
+  for (const j of jobs) {
+    if (!j.prd || !j.serves) continue;
+    for (const [i, ns] of j.serves.entries()) {
+      for (const n of ns ?? []) if (lineIds.has(`${j.prd}#${n}`)) await store.addEdge({ src: `${j.id}#${i + 1}`, dst: `${j.prd}#${n}`, kind: "derived_from" });
+    }
   }
   for (const j of jobs) {
     for (const r of j.requires) await store.addEdge({ src: j.id, dst: r, kind: "requires" });

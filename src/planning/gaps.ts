@@ -4,6 +4,7 @@
 //   - two current ADRs that fix the same decision: each ADR may name it on a line "Fixes: <decision>", compared exactly.
 import type { GraphStore } from "../store/graph-store.ts";
 import { replacedCriteria, undecidedPairs, type CriterionNode, type UndecidedPair } from "./criteria.ts";
+import { latestIntegrationRun } from "../proof/proven.ts";
 
 export async function criteriaWithoutTests(store: GraphStore): Promise<string[]> {
   const replaced = await replacedCriteria(store as never);
@@ -55,3 +56,48 @@ export function adrOverlaps(adrs: readonly { file: string; text: string }[]): st
   }
   return [...by.values()].filter((g) => g.length > 1).map((g) => g.sort());
 }
+
+// J-133 (ADR-0042 points 1 and 5): the gaps of the tree outcome line -> criterion -> test -> evidence.
+
+/** Outcome lines no criterion serves. A line whose every criterion was replaced was answered by a later outcome. */
+export async function linesWithoutCriteria(store: GraphStore): Promise<string[]> {
+  const out: string[] = [];
+  for (const l of await store.listNodes({ graph: "prd", kind: "outcome-line" })) {
+    if ((await store.listEdges({ kind: "derived_from", dst: l.id })).length === 0) out.push(l.id);
+  }
+  return out.sort(byLine);
+}
+
+/** Live criteria no proving test of their job names in a passing latest integration run. */
+export async function criteriaWithoutPassingTests(store: GraphStore): Promise<string[]> {
+  const replaced = await replacedCriteria(store as never);
+  const out: string[] = [];
+  for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
+    if (replaced.has(c.id)) continue;
+    const job = String(c.payload?.["job"]);
+    let ok = false;
+    for (const e of await store.listEdges({ kind: "proves", dst: job })) {
+      if ((await store.getNode(e.src))?.status === "superseded") continue;
+      const run = latestIntegrationRun(await store.listEvidence(e.src));
+      if (run?.passed && run.criteria?.includes(c.id)) { ok = true; break; }
+    }
+    if (!ok) out.push(c.id);
+  }
+  return out;
+}
+
+/** Test files on main whose latest integration record names no criterion, or was recorded before J-133. */
+export async function testsNamingNoCriterion(store: GraphStore): Promise<string[]> {
+  const out: string[] = [];
+  for (const t of await store.listNodes({ graph: "exploration", kind: "test" })) {
+    if (t.status === "superseded") continue;
+    const run = latestIntegrationRun(await store.listEvidence(t.id));
+    if (run !== undefined && (run.criteria === undefined || run.criteria.length === 0)) out.push(t.id);
+  }
+  return out.sort();
+}
+
+const byLine = (a: string, b: string) => {
+  const [pa, na] = a.split("#"), [pb, nb] = b.split("#");
+  return pa! < pb! ? -1 : pa! > pb! ? 1 : Number(na) - Number(nb);
+};

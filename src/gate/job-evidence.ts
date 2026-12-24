@@ -19,6 +19,7 @@
 // proving tests and none failing, and no challenge is open. No model output, report or Status column takes part.
 // Recording the same check run again writes nothing. It never reads a pull request's title or body.
 // Tests: tests/J-106/job-evidence.test.ts.
+import { testCriteria } from "../planning/criteria.ts";
 import { readPullFiles, readPullMetadata, type GateAppOptions } from "./product-writer.ts";
 import { productRecords, RecordsRefusal } from "./product-records.ts";
 import { allowedPath, MAX_FILES, TEST_FILE } from "../build-job/job-patch.ts";
@@ -123,12 +124,15 @@ export function jobEvidence(o: GateAppOptions) {
       if (failed) return refused(EVIDENCE_REFUSALS.checkFailed, `check ${failed.name} ended ${failed.conclusion} on ${head}`);
 
       const evidence: Evidence[] = [];
+      // J-133: the criteria each test file's tests name at the commit.
+      const named = await namedCriteria(c, tests, head);
       for (const [name, checkType] of Object.entries(PRODUCT_CHECK_TYPES)) {
         const passing = latestSuccess(runs, name);
         if (!passing) return refused(EVIDENCE_REFUSALS.checkMissing, `no successful check named ${name} on ${head}`);
         for (const path of tests) {
           evidence.push({
             testNode: testNodeId(path), checkType, passed: true, runAt: new Date(passing.completed_at!), commit: head, runLink: passing.html_url!,
+            ...(checkType === "integration" && named.has(path) ? { criteria: named.get(path)! } : {}),
             summary: `${name} passed on ${head}; ${req.repository}#${req.pr} merged to main as ${mergeCommit}`,
           });
         }
@@ -284,7 +288,7 @@ export function jobEvidence(o: GateAppOptions) {
       }
 
       const evidence = mainEvidence({
-        jobs: ctx.jobs, testFiles, commit: head,
+        jobs: ctx.jobs, testFiles, commit: head, criteria: await namedCriteria(c, testFiles, head),
         test: { passed: tPassed, link: t.html_url!, at: new Date(t.completed_at!), ...(unit ? { unit } : {}), ...(browser ? { browser } : {}) },
         typecheck: { passed: kPassed, link: k.html_url!, at: new Date(k.completed_at!), ...(errors ? { errors } : {}) },
       });
@@ -348,6 +352,18 @@ export function jobEvidence(o: GateAppOptions) {
   }
 
   return { record, recordMainTypecheck, recordMain };
+}
+
+/** J-133 (ADR-0042 point 1): each test file's named criteria at a commit, in order, once each. */
+async function namedCriteria(c: { read(path: string, ref: string): Promise<{ text: string } | undefined> }, paths: readonly string[], sha: string): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  for (const path of paths) {
+    const text = (await c.read(path, sha))?.text ?? "";
+    // A file that names none is left out: its records keep the rule from before J-133, and the gap list shows it.
+    const named = [...new Set(testCriteria(text).flatMap((t) => t.criteria))];
+    if (named.length > 0) out.set(path, named);
+  }
+  return out;
 }
 
 /** Reads a run's per-file report artifact (the gate app cannot: the workflow's own token does, for a public product). */
