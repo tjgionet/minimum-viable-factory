@@ -311,6 +311,15 @@ export async function productStore(jobs: readonly ProductJob[], records?: ReadSt
       if (servesLine) for (const m of inheritable) await store.addEdge({ src: c.id, dst: m, kind: "inherits" });
     }
   }
+  // J-150 (kit 0.16.0): a criterion that holds earlier mandates, an outcome's "everything else still works".
+  for (const c of o.criteria ?? []) {
+    for (const m of c.holds ?? []) {
+      if (m === c.prd) throw new Error(`${c.id} holds ${m}, its own PRD; it holds earlier mandates`);
+      const node = await store.getNode(m);
+      if (!node || !(node.kind === "outcome" || node.kind === "requirement" || node.kind === "decision")) throw new Error(`${c.id} holds ${m}, which this product does not have`);
+      await store.addEdge({ src: c.id, dst: m, kind: "holds" });
+    }
+  }
   // J-147 (ADR-0047 point 4): a job graph.md no longer holds is history, and its records load, only if it was
   // delivered: a job requires it (parseProductJobs checked it against the delivered set), or the records hold its final
   // delivery. Records of any other job graph.md does not hold are refused, as before (J-106).

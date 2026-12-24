@@ -185,7 +185,7 @@ export function prdJobs(text: string): ReviewedJob[] {
 }
 
 /** J-135 (ADR-0045 point 2): a criterion of a PRD of the new shape, listed once under "## Criteria". */
-export interface SourcedCriterion { id: string; text: string; subject?: string; serves?: number[]; replaces?: string[]; refines?: string[]; unrelated?: string[] }
+export interface SourcedCriterion { id: string; text: string; subject?: string; serves?: number[]; replaces?: string[]; refines?: string[]; unrelated?: string[]; holds?: string[] }
 
 /** A PRD's "## Criteria" list: "- PRD-008-C3 <text> [subject: …; serves 2]". An ID not of this PRD throws. */
 export function prdCriteria(text: string): SourcedCriterion[] {
@@ -202,7 +202,7 @@ export function prdCriteria(text: string): SourcedCriterion[] {
     if (prd === undefined || !new RegExp(`^${prd}-C[0-9]{1,3}$`).test(id)) throw new Error(`${id} is not a criterion of ${prd ?? "this PRD"}: its ID is "${prd ?? "PRD-n"}-C<n>"`);
     if (out.some((c) => c.id === id)) throw new Error(`${id} is listed twice`);
     const c = splitCriterion(item[2]!);
-    out.push({ id, text: c.text, ...(c.subject ? { subject: c.subject } : {}), ...(c.serves ? { serves: c.serves } : {}), ...(c.replaces ? { replaces: c.replaces } : {}), ...(c.refines ? { refines: c.refines } : {}), ...(c.unrelated ? { unrelated: c.unrelated } : {}) });
+    out.push({ id, text: c.text, ...(c.subject ? { subject: c.subject } : {}), ...(c.serves ? { serves: c.serves } : {}), ...(c.replaces ? { replaces: c.replaces } : {}), ...(c.refines ? { refines: c.refines } : {}), ...(c.unrelated ? { unrelated: c.unrelated } : {}), ...(c.holds ? { holds: c.holds } : {}) });
   }
   return out;
 }

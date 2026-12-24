@@ -36,6 +36,34 @@ export async function provenCriterionIds(store: GraphStore, requiredChecks: read
     const blocked = (await store.listEdges({ kind: "inherits", src: c })).some((e) => status.get(e.dst) === "unmet" || status.get(e.dst) === "unserved");
     if (!blocked) out.push(c);
   }
+  // J-150 (kit 0.16.0): a criterion holding earlier mandates is proven when every criterion of each, other than those
+  // that themselves hold, is; a held mandate with no such criterion leaves it unproven.
+  const base = new Set(out);
+  const replaced = await replacedCriteria(store as never);
+  for (const [holder, held] of await heldCriteria(store)) {
+    if (replaced.has(holder) || base.has(holder)) continue;
+    if ([...held.values()].every((cs) => cs.length > 0 && cs.every((c) => base.has(c)))) out.push(holder);
+  }
+  return out;
+}
+
+/** J-150: each criterion that holds mandates, with each held mandate's live criteria that hold nothing themselves. */
+export async function heldCriteria(store: GraphStore): Promise<Map<string, Map<string, string[]>>> {
+  const replaced = await replacedCriteria(store as never);
+  const holds = await store.listEdges({ kind: "holds" });
+  const holders = new Set(holds.map((e) => e.src));
+  const out = new Map<string, Map<string, string[]>>();
+  for (const h of holds) {
+    const targets = new Set([h.dst, ...(await store.listEdges({ kind: "part_of", dst: h.dst })).map((e) => e.src)]);
+    const cs = new Set<string>();
+    for (const t of targets) {
+      for (const e of await store.listEdges({ kind: "serves", dst: t })) {
+        const n = await store.getNode(e.src);
+        if (n?.kind === "criterion" && n.status !== "superseded" && !replaced.has(n.id) && !holders.has(n.id)) cs.add(n.id);
+      }
+    }
+    (out.get(h.src) ?? out.set(h.src, new Map()).get(h.src)!).set(h.dst, [...cs]);
+  }
   return out;
 }
 
