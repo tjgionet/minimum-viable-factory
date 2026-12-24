@@ -264,6 +264,18 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - The owner, 2026-12-24: "lock to one test per criterion in all places." The gate refuses a tests patch with a test naming more than one criterion, or a criterion named by more than one of its tests. The proof check lists each live criterion with more than one test and each test naming more than one; while a product moves to the rule, those findings make a green check neutral, so a job's code still merges. J-133's and J-135's locked tests that allowed a test of two criteria change with the owner's yes (ADR-0041).
 - Test: both refusals; the findings from records, superseded tests left out; a green check with findings is neutral, a red one stays failure.
 
+### J-156 The test writer writes exactly one test per criterion (ADR-0029; kit 0.19.0)
+- Its instructions said "a few focused tests per criterion" and allowed one test to name several; they now say exactly one test per criterion, its cases as a table inside it, naming exactly one criterion.
+- Test: the instructions say so, and no longer say the old rule.
+
+### J-157 The product owner writes each criterion as one checkable thing (ADR-0029; kit 0.19.0)
+- A criterion is proven by one test, so the product owner writes each as one behavior that one test can check, its cases enumerable in a table, and splits a criterion that bundles distinct behaviors.
+- Test: the planning rules say so.
+
+### J-158 The reviewer challenges a criterion one test cannot check (ADR-0029; kit 0.19.0)
+- Before tests are locked, the reviewer opens a challenge on a criterion that bundles distinct behaviors one test cannot check as one table of cases, asking the product owner to split it.
+- Test: the reviewer's instructions say so.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
