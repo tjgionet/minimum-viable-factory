@@ -368,6 +368,8 @@ export const PRODUCT_OWNER_PLANNING_RULES = [
   "Each criterion also names the outcome's Done when lines it serves, numbered from 1 in the outcome, as \"serves N\" or",
   "\"serves N, M\" in its tag, for example \"[subject: <label>; serves 2]\"; a criterion that serves no line, or a line the",
   "outcome does not have, is refused (J-133).",
+  "A job may pursue a criterion the product already has by listing its ID alone, for example \"PRD-008-C3\", in place of",
+  "a new criterion line; it is not written again (J-139).",
   "Write criteria that hold beside the locked tests. Where the outcome itself requires a locked test to change, give",
   "the job that needs it a criterion that begins 'Owner: change locked test <path> \"<test name>\"' and says why, so",
   "the owner can approve that change before any build.",
