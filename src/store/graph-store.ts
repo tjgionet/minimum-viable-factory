@@ -10,7 +10,9 @@ export type EdgeKind =
   | "spawns" | "proves" | "requires" | "constrains" | "challenges" | "supersedes" | "derived_from"
   | "yields" | "uses" | "triggers" | "variant_of" | "inherits" | "enforces"
   // J-135 (ADR-0045, kit 0.12.0): a job pursues criteria; a criterion serves its source; a line is part of an outcome.
-  | "pursues" | "serves" | "part_of";
+  | "pursues" | "serves" | "part_of"
+  // J-150 (kit 0.16.0): a criterion holds an earlier mandate it keeps true.
+  | "holds";
 
 export type CheckType =
   | "unit" | "integration" | "e2e" | "reproduction" | "mutation" | "static"

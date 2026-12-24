@@ -14,7 +14,7 @@ export const SUBJECT = /^[a-z0-9](?:[a-z0-9 -]{0,58}[a-z0-9])?$/;
 const TAG = /\s*\[subject:\s*([^\]]*)\]\s*$/i;
 
 /** A criterion's text without its subject tag, and the subject (lowercased). Throws on a malformed subject. */
-export function splitCriterion(line: string): { text: string; subject?: string; replaces?: string[]; refines?: string[]; unrelated?: string[]; serves?: number[] } {
+export function splitCriterion(line: string): { text: string; subject?: string; replaces?: string[]; refines?: string[]; unrelated?: string[]; serves?: number[]; holds?: string[] } {
   const m = TAG.exec(line);
   if (!m) {
     if (/\[subject:/i.test(line)) throw new Error(`a subject tag must end the criterion: ${line.slice(0, 120)}`);
@@ -26,7 +26,17 @@ export function splitCriterion(line: string): { text: string; subject?: string; 
   // J-129: besides "replaces", a part may name the live criteria this one refines or shares only a subject with.
   const links: { replaces?: string[]; refines?: string[]; unrelated?: string[] } = {};
   let serves: number[] | undefined;
+  let holds: string[] | undefined;
   for (const part of rest) {
+    // J-150: the earlier mandates it keeps true; it has no test of its own.
+    const hd = /^\s*holds\s+(.*)$/.exec(part);
+    if (hd) {
+      const ids = hd[1]!.split(",").map((x) => x.trim());
+      const bad = ids.find((x) => !/^(?:PRD-[0-9]{3,6}|ADR-[0-9]{4}|ER-[0-9]{3})$/.test(x));
+      if (bad !== undefined) throw new Error(`"${part.trim()}": holds names mandates, PRD-n, ADR-n or ER-n; "${bad}" is not one`);
+      holds = [...(holds ?? []), ...ids];
+      continue;
+    }
     // J-133: the outcome's Done when lines the criterion serves, numbered from 1.
     const sv = /^\s*serves\s+([0-9]{1,3}(?:\s*,\s*[0-9]{1,3})*)\s*$/.exec(part);
     if (sv) {
@@ -36,11 +46,11 @@ export function splitCriterion(line: string): { text: string; subject?: string; 
       continue;
     }
     const r = new RegExp(`^\\s*(replaces|refines|unrelated)\\s+(${ID}(?:\\s*,\\s*${ID})*)\\s*$`).exec(part);
-    if (!r) throw new Error(`"${part.trim()}" is not "replaces J-n#m[, …]", "refines J-n#m[, …]", "unrelated J-n#m[, …]" or "serves N[, …]"`);
+    if (!r) throw new Error(`"${part.trim()}" is not "replaces J-n#m[, …]", "refines J-n#m[, …]", "unrelated J-n#m[, …]" "serves N[, …]" or "holds PRD-n[, …]"`);
     const kind = r[1] as "replaces" | "refines" | "unrelated";
     links[kind] = [...(links[kind] ?? []), ...r[2]!.split(",").map((x) => x.trim())];
   }
-  return { text: line.slice(0, m.index).trimEnd(), subject, ...(links.replaces ? { replaces: links.replaces } : {}), ...(links.refines ? { refines: links.refines } : {}), ...(links.unrelated ? { unrelated: links.unrelated } : {}), ...(serves ? { serves } : {}) };
+  return { text: line.slice(0, m.index).trimEnd(), subject, ...(links.replaces ? { replaces: links.replaces } : {}), ...(links.refines ? { refines: links.refines } : {}), ...(links.unrelated ? { unrelated: links.unrelated } : {}), ...(serves ? { serves } : {}), ...(holds ? { holds } : {}) };
 }
 
 // J-133 (ADR-0042 point 1): a test names the criteria it proves at the end of its name, "[J-33#1]" or "[J-33#1, J-33#3]".

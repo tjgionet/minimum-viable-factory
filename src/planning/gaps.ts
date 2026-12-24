@@ -5,6 +5,7 @@
 import type { GraphStore } from "../store/graph-store.ts";
 import { replacedCriteria, undecidedPairs, type CriterionNode, type UndecidedPair } from "./criteria.ts";
 import { latestIntegrationRun } from "../proof/proven.ts";
+import { heldCriteria } from "../proof/tree.ts";
 import type { Evidence } from "../store/graph-store.ts";
 
 export async function criteriaWithoutTests(store: GraphStore): Promise<string[]> {
@@ -115,6 +116,13 @@ export async function criterionColours(store: GraphStore): Promise<Map<string, C
       else if (run.criteria?.includes(c.id)) results.push(run.passed);
     }
     out.set(c.id, results.length === 0 ? "untested" : results.every((r) => r) ? "green" : "red");
+  }
+  // J-150: a criterion holding earlier mandates takes its colour from theirs: red if one is red, else untested if one
+  // is untested or a held mandate has none, else green.
+  for (const [holder, held] of await heldCriteria(store)) {
+    if (replaced.has(holder)) continue;
+    const colours = [...held.values()].flatMap((cs) => (cs.length === 0 ? ["untested" as const] : cs.map((x) => out.get(x) ?? "untested")));
+    out.set(holder, colours.includes("red") ? "red" : colours.includes("untested") ? "untested" : "green");
   }
   return out;
 }
