@@ -3,7 +3,7 @@
 // already requires, so it is culled from the PRD rather than served; the `holds` link J-150 added for it is removed,
 // and J-150's tests with it (ADR-0041: removed with the owner's word).
 //   src/planning/criteria.ts splitCriterion refuses a "holds" part like any part it does not know.
-//   src/consistency/repo.ts KIT_VERSION is 0.17.0.
+//   src/consistency/repo.ts KIT_VERSION is 0.17.0 or later.
 // Locked once merged (ADR-0005).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +16,10 @@ test("a criterion cannot hold earlier mandates", () => {
   assert.equal(splitCriterion("Board fits [subject: board; serves 1]").text, "Board fits");
 });
 
-test("the factory follows kit 0.17.0, and J-150's tests are gone", () => {
-  assert.equal(KIT_VERSION, "0.17.0");
+// Changed 2026-12-24 with the owner's yes (ADR-0041): "0.17.0 or later", not exactly 0.17.0, so a later kit
+// release (0.18.0, J-154) does not break it.
+test("the factory follows kit 0.17.0 or later, and J-150's tests are gone", () => {
+  const [major, minor] = KIT_VERSION.split(".").map(Number) as [number, number];
+  assert.ok(major > 0 || minor >= 17, `kit ${KIT_VERSION} is older than 0.17.0`);
   assert.equal(existsSync(new URL("../J-150/", import.meta.url)), false);
 });
