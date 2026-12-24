@@ -1,0 +1,44 @@
+# ADR-0045: Sources are manifested by criteria, and the criterion is what is proven
+
+Status: Accepted by the owner, 2026-12-24.
+
+Fixes: what is proven, and what a criterion manifests
+
+Kit lineage: [SPEC sections 1, 2, 6, 7 and 14, version 0.12.0](https://github.com/tjgionet/machines-that-learn/blob/v0.12.0/kit/SPEC.md) (machines-that-learn #9 and #10, released as v0.11.0 and [v0.12.0](https://github.com/tjgionet/machines-that-learn/releases/tag/v0.12.0)), [ADR-0042](ADR-0042-criteria-are-graph-nodes-with-subjects-and-a-new-outcome-names-what-it-replaces.md), [ADR-0016](ADR-0016-enterprise-requirements-v1-three.md), [ADR-0044](ADR-0044-planning-agents-see-the-constraints-a-product-must-keep.md), [ADR-0041](ADR-0041-a-test-changes-only-under-a-rule-the-gate-checks.md).
+
+## Context
+
+The owner changed the kit itself (2026-12-24): "A job is a tranche of work delivered by a factory. It may operate in pursuit of one or more criterion." And: "deterministically provable ADRs as well as enterprise requirements and PRDs should be linked to the set of criteria that manifests it, and then linked to tests and proven with evidence." Kit 0.12.0 says so. The factory does not yet:
+
+- **It proves jobs.** A test proves a job (`proves` test to job). J-133 and J-134 added per-criterion checks on top, but a criterion's ID belongs to its job (`J-33#2`), and nothing lets two jobs work on one criterion.
+- **Enterprise requirements are not held in production.** ER-001 to ER-003 are loaded, attached and enforced only inside tests (J-601 to J-603); no workflow calls them, so no product is held to them today. Where they are checked, a synthetic per-job test `ER-n:J-m` proves the job and `enforces` the requirement; the requirement has no criteria.
+- **ADR constraints reach agents only as prompt text** (ADR-0044, J-130). Several are checked by code at the gate (ADR-0005, ADR-0022, ADR-0027, ADR-0041), as refusals or as check types, but none is a source whose criteria are proven. ADR-0044 rejected checking criteria against constraints in code; this ADR supersedes that point for the constraints code can check.
+- **Measures are per job only.**
+
+## Decision
+
+1. **Three kinds of source, one tree.** A source is a line of an outcome's Done when (from the PRD), an enterprise requirement (`enterprise/ER-n/`), or an ADR constraint marked `Checkable: yes`. Each is manifested by criteria (`serves`), each criterion proven by tests (`proves`), each test by evidence. The criterion is what is proven: every required check of every test proving it passes at its latest run, at least one exists, and no challenge on it is open (J-134's rule).
+2. **Criteria belong to their source.** A criterion's ID is its source document and its place there: `PRD-008-C3`, `ER-001-C1`, `ADR-0027-C1`. A PRD lists its criteria once, each with its subject and the lines it serves; each job names the criteria it pursues (`Pursues: PRD-008-C1, PRD-008-C3`). A criterion may be pursued by more than one job. Tests name criteria by these IDs (`[PRD-008-C3]`), and a test may name any live criterion of its product.
+3. **A job is a tranche of work.** It is proven when it pursues at least one criterion, every criterion it pursues is proven, every source it inherits is met or waived, and no challenge on it is open. Jobs still carry anchors and `requires`, are built tests first (ADR-0005), and their new tests must fail before their code (ADR-0039).
+4. **Outcomes are graded.** A line is met when every live criterion serving it is proven, replaced when a later outcome superseded them all, unserved when none serves it. An outcome is met when every line is met or replaced and its work meets what it inherits. The product is complete when every outcome is met.
+5. **Enterprise requirements and checkable constraints are sources too.** Each record gains its criteria and the check that proves them, written by its owner: for ER-001 to ER-003 the checkers in `enterprise/ER-n/`, for a checkable ADR the gate check or test it names. Code attaches each to the jobs in its scope (`inherits`, by anchors; `every-job` stays a scope), and the gate runs the checks on each product's main with the evidence of ADR-0032, so they hold in production. A waiver is for one job and one source, from its owner, with a reason and an expiry. The `enforces` edge and the synthetic `ER-n:J-m` tests go.
+6. **Every provable ADR has criteria and tests** (owner, 2026-12-24: "all provable ADRs must have linked criterion and tests"). An ADR's checkable rules are its criteria: each is written in the ADR's `## Criteria` list with its ID (`ADR-0027-C1 The type check passes on main`) and named by the tests that prove it. Every ADR declares `Checkable: yes`, `no` or `partly`; with `partly`, what its criteria do not say is guidance. An ADR with no `Checkable:` line, or a checkable one with no criteria or an untested criterion, is a gap and keeps the proof check red. Only what judgment alone can check stays guidance, pushed into briefs and reviewed (ADR-0044). This holds for the ADRs that bind products (`Binds: products`), held on each product's main, and for the factory's own, held on the factory's. Most of the factory's ADRs describe code that the jobs naming them already test; those tests are the first candidates to name the ADR's criteria. ADR-0024 becomes checkable once a product declares that it has a UI.
+7. **The proof check.** CI says whether the tests pass; it does not know whether every criterion has one. The gate posts the proof query's answer as a check named `proof` on every commit to a product's main and to the factory's, required like `test`: green only when every source is met, replaced or waived. A job's tests pull request may merge while only its own criteria are red, as it may now while only its new tests fail.
+8. **Measures per outcome as well as per job.** WO1, WO2, WO3, WO5 and WO6 are also taken per met outcome (`outcome_measures` in the kit). The product status prints both.
+
+## Where this departs from the kit
+
+Nowhere in intent. The kit keeps all graphs in one store; the factory keeps each product's graph in its own repository and records (ADR-0022), so a requirement's or constraint's criteria are attached and proven per product, with evidence from that product's main.
+
+## Alternatives
+
+- **Keep proving jobs, with criterion checks on top (J-133, J-134).** That is today; it cannot let two jobs pursue one criterion, and requirements and constraints stay outside the tree. Rejected: the kit changed.
+- **Enterprise requirements keep their own `enforces` path.** Two ways to prove one thing. Rejected under the kit's 0.12.0.
+- **Every ADR is a source.** Most are judgment; a criterion no code can check is not proven by evidence. Rejected: only checkable constraints, marked by a person.
+
+## Consequences
+
+- New jobs under PRD-001, in order, each tests first: J-135 the data model (criterion IDs by source, `Pursues:`, `serves`, `part_of`, `proves` to criteria), J-136 the proof query and one gap list (the J-128 job-level gaps go), J-137 sources beyond the PRD (requirement and constraint criteria, `inherits` by scope, waivers per job and source, the checks run on each product's main), J-138 measures per outcome, J-139 the agents (product owner proposes criteria then jobs; test writer names `[PRD-n-Cm]`; reviewer reads criteria against lines), each agent's change its own PR (ADR-0029), J-140 tictactoe's migration, J-141 the consistency fixes the audits found, J-142 the required `proof` check, J-143 every factory ADR classified, its checkable rules written as criteria with tests.
+- ADR-0042 point 1 (a criterion belongs to one job) and its point 5 gap list are superseded; ADR-0016 rules 2 and 3 (an enforcing test per job) are superseded by point 5; ADR-0044's rejection of code checks is narrowed to judgment-only constraints. Each gets a superseded-by note when this is accepted.
+- Locked tests that pin job-owned criteria or `enforces` (J-126, J-133, J-134, J-201's contract, J-601 to J-603) change under ADR-0041: their criteria are replaced by this ADR, with the owner's yes.
+- Tictactoe's 160 criteria get PRD-owned IDs and its 425 test tags are rewritten; the gate allows the tags under `criterion-tags`.

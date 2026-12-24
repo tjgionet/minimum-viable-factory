@@ -177,6 +177,45 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Why: under J-133 a criterion counted as green once any passing file named it, even with another naming file red, and one red test turned every criterion of its file red (owner, 2026-12-24).
 - Test: per-test results are read from Playwright's report and recorded; colours for green, one red test, two files naming one criterion, file-level records, untested and replaced criteria; line colours.
 
+### J-135 Criteria belong to their source, and jobs name the criteria they pursue (ADR-0045)
+- A PRD lists its criteria once, `- PRD-008-C3 <text> [subject: …; serves 2]`, and each job names the criteria it pursues, `Pursues: PRD-008-C1, PRD-008-C3`; a criterion may be pursued by more than one job. The checker refuses a job that pursues none, or a criterion that is not in a source.
+- The store holds criteria by these IDs, `serves` edges to Done when lines, `part_of` edges from lines to their outcome, and `pursues` edges from jobs; test names name criteria (`[PRD-008-C3]`), and the gate records a `proves` edge from each test file to each criterion its tests name.
+- Test: a PRD of the new shape loads with its criteria, lines and jobs; a job pursuing a criterion of another PRD loads; the old shape is refused once a product's PRDs use the new one.
+
+### J-136 The proof query proves criteria; jobs and outcomes are computed from them (ADR-0045)
+- A port of the kit's `proven_criterion_ids`, `source_status`, `proven_job_ids` and `met_outcome_ids`: a criterion is green when every test proving it is green at its latest run (J-134); a job when every criterion it pursues is green and every source it inherits is met or waived; an outcome when every line is met or replaced and its work meets what it inherits.
+- One gap list from the tree: unserved sources, untested criteria, tests naming no criterion. The J-128 job-level gaps go.
+- Test: the kit's scenario 7 known answers, ported; two jobs pursuing one criterion; a criterion broken by later work unproves every job that pursued it.
+
+### J-137 Enterprise requirements and checkable ADRs are sources, held on every product's main (ADR-0045)
+- `enterprise/ER-n/requirement.json` gains its criteria and the check that proves each; every ADR that binds products declares `Checkable: yes|no|partly` and writes its checkable rules as its criteria, each with the test that proves it (ADR-0005, ADR-0009, ADR-0022, ADR-0024 once a product declares a UI, ADR-0027, ADR-0041).
+- Code attaches each to the jobs in its scope (`inherits`); the gate runs the checks on each product's main with its evidence (ADR-0032), so they hold in production; a waiver is per job and source. The `enforces` edge and the synthetic `ER-n:J-m` tests go.
+- Test: attachment by scope; a job held by an unmet requirement and released by its owner's waiver until it expires; a failing check of a checkable ADR unproves every job that inherits it; the main-evidence workflow runs the checks.
+
+### J-138 Measures per outcome as well as per job (ADR-0045)
+- The product status prints WO1, WO2, WO3, WO5 and WO6 per met outcome beside the per-job ones (kit `outcome_measures`, `outcome_workflow_outcomes`): an outcome's work is the jobs pursuing its criteria; a job serving two outcomes counts toward both.
+- Test: the kit's known answers for one met outcome (lead time, jobs, cost, human minutes, outcomes per week).
+
+### J-139 The agents work in criteria by source (ADR-0045)
+- The product owner proposes criteria against the outcome's lines, then the jobs that pursue them; the test writer names `[PRD-n-Cm]`; the reviewer reads criteria against lines and the sources a job inherits. Each agent's change is its own PR, naming the failure it answers.
+- Test: each agent's instructions and the checks that hold them.
+
+### J-140 Tictactoe moves to criteria by source (ADR-0045)
+- Tictactoe's PRDs list their criteria with PRD-owned IDs and each job's `Pursues:`; its test tags are rewritten to the new IDs (allowed by `criterion-tags`); its records carry the new edges. J-1's tests (`it()`) and J-28#2's missing test are put to the owner.
+- Test: the product status before and after shows the same proven work, by the new IDs.
+
+### J-141 The factory's documents agree with themselves and with kit 0.12.0 (ADR-0045)
+- graph.md's Decisions table lists the ADRs that exist; J-106's `requires` no longer loops with the jobs that require it; AGENTS.md and README.md cite kit 0.12.0; ADR-0005's test-change consequence points to ADR-0041; stale comments in the proof, gaps, evidence and product-jobs code are corrected.
+- Test: a consistency check that fails on a Decisions table out of step with adr/, and on a `requires` cycle.
+
+### J-142 A required `proof` check is green only when the whole tree is (ADR-0045)
+- The gate posts the proof query's answer as a check named `proof` on every commit to a product's main and to the factory's: green only when every source is met, replaced or waived; its summary lists what is not. It is required on main; a job's tests pull request may merge while only its own criteria are red.
+- Test: the check is red for an untested criterion, a red criterion, an unserved line and an unclassified or unserved checkable ADR, and green when none is left; a tests pull request with only its own criteria red merges.
+
+### J-143 Every factory ADR is classified, and its checkable rules are criteria with tests (ADR-0045)
+- Every ADR in adr/ declares `Checkable: yes|no|partly` and writes its checkable rules as criteria (`ADR-0032-C1`), named by the tests that prove them, most of them the tests of the jobs that name the ADR in graph.md. The factory's own records hold them, and the `proof` check runs on the factory's main.
+- Test: a consistency check refuses an ADR with no `Checkable:` line, and the factory's proof lists every checkable ADR with no criteria or an untested one.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
