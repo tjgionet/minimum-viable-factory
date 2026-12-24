@@ -90,7 +90,8 @@ async function store(erResults?: { criterion: string; passed: boolean }[]) {
 
 test("a product's criteria inherit the mandates in scope; guidance and not-yet-checked mandates hold nothing back", async () => {
   const pending = await store();
-  assert.deepEqual((await pending.listEdges({ kind: "inherits", src: "PRD-009-C1" })).map((e) => e.dst).sort(), ["ER-001", "ER-003"], "ER-002 is guidance only");
+  // Changed 2026-12-24 with the owner's yes (ADR-0041): nothing holds another (J-161, kit 0.20.0).
+  assert.deepEqual(await pending.listEdges({ kind: "inherits" }), [], "no product criterion inherits a mandate");
   assert.deepEqual([...(await mandateStatus(pending, NOW))].sort(), [["ER-001", "pending"], ["ER-002", "guidance"], ["ER-003", "pending"]]);
   assert.ok((await provenCriterionIds(pending, PRODUCT_CHECKS, NOW)).includes("PRD-009-C1"));
 
@@ -100,7 +101,8 @@ test("a product's criteria inherit the mandates in scope; guidance and not-yet-c
 
   const leaked = await store([{ criterion: "ER-001-C1", passed: false }, { criterion: "ER-003-C1", passed: true }]);
   assert.equal((await mandateStatus(leaked, NOW)).get("ER-001"), "unmet");
-  assert.ok(!(await provenCriterionIds(leaked, PRODUCT_CHECKS, NOW)).includes("PRD-009-C1"), "a secret on main unproves every criterion in scope");
+  // Changed 2026-12-24 with the owner's yes (ADR-0041): nothing holds another (J-161, kit 0.20.0).
+  assert.ok((await provenCriterionIds(leaked, PRODUCT_CHECKS, NOW)).includes("PRD-009-C1"), "a secret on main is ER-001's own red item");
 });
 
 test("the gate runs the mandates on each product's main", () => {
