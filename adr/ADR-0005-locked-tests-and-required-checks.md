@@ -31,5 +31,3 @@ The rules of this decision that code checks, each with the tests that prove it (
 - ADR-0005-C2 Tests are locked by path [test: tests/J-203/locked-paths.test.ts "deleting a locked test is refused"]
 - ADR-0005-C3 A hollow implementation fails the gate [test: tests/J-204/canary.test.ts "the canary's hollow implementation gets past the lock, and is not proven and not merged"]
 - ADR-0005-C4 Reviewer checks criteria for what they leave out [test: tests/J-103/challenges.test.ts "a recorded challenge is an open finding that challenges its job, and keeps the job off the frontier"]
-- ADR-0005-C5 A job's new tests must fail before its code; if they pass, the owner decides [test: tests/J-122/early-pass.test.ts "the challenge keeps a job whose tests pass unproven and off the frontier, once, until the owner dismisses it"]
-- ADR-0005-C6 A test changes only under a rule the gate checks [test: tests/J-125/test-change-rules.test.ts "whatever the rule: only tests, no test lost or skipped, no file removed; a new file needs no rule"]

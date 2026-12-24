@@ -27,5 +27,3 @@ The rules of this decision that code checks, each with the tests that prove it (
 
 - ADR-0007-C1 Outside content reaches agents only as marked data [test: tests/J-301/marked-data.test.ts "a prompt puts the repository's instructions first and every outside item in its own marked block"]
 - ADR-0007-C2 Each role has a tool allowlist [test: tests/J-302/allowlist.test.ts "a worker may read, edit, and run the project's own commands, and nothing else"]
-- ADR-0007-C3 The test writer and the implementer get a brief, an index and scoped retrieval [test: tests/J-113/brief.test.ts "the scope is the job's anchors, the anchors of the jobs it requires, every test, and the package files"]
-- ADR-0007-C4 A refused attempt leaves a fact, and the next attempt at the job reads it [test: tests/J-117/brief-fact.test.ts "the implementer's brief shows the latest refused attempt's failures and diff, marked, after the job's brief"]

@@ -60,6 +60,3 @@ Both triggers have fired, and the interim control was never built:
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
 - ADR-0031-C1 The test writer and the implementer get a brief, an index and scoped retrieval [test: tests/J-113/brief.test.ts "the scope is the job's anchors, the anchors of the jobs it requires, every test, and the package files"]
-- ADR-0031-C2 Model conversations use prompt caching, and the meter prices cached tokens [test: tests/J-116/cache-pricing.test.ts "a reply with cached tokens counts all of them and costs what the price table says"]
-- ADR-0031-C3 The design reviewer gets a brief, an index of screenshots, and scoped retrieval [test: tests/J-121/retrieval-review.test.ts "views the screenshots it asks for, then records findings that cite them"]
-- ADR-0031-C4 The product owner and the criteria reviewer see the product's locked tests [test: tests/J-123/planning-locked-tests.test.ts "with the index the product owner reads the locked tests, then answers; without it, one call as before"]

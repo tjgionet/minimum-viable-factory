@@ -57,6 +57,3 @@ It does not. Section 6's "testing intent" is the tests pull request. The scope a
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
 - ADR-0041-C1 A test changes only under a rule the gate checks [test: tests/J-125/test-change-rules.test.ts "whatever the rule: only tests, no test lost or skipped, no file removed; a new file needs no rule"]
-- ADR-0041-C2 A new outcome names what it replaces; only a replacement reaches the owner [test: tests/J-127/replacements.test.ts "a pending replacement holds its job off the frontier until the owner's yes"]
-- ADR-0041-C3 The tree is walked from an outcome's lines to evidence: criteria serve lines, tests prove criteria [test: tests/J-133/tree.test.ts "a criterion names the outcome lines it serves, and a test names the criteria it proves"]
-- ADR-0041-C4 Nothing records whether a job is proven [test: tests/J-148/no-job-proof.test.ts "the frontier holds jobs not yet delivered, and delivered jobs whose work no longer holds"]

@@ -280,6 +280,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Each ADR criterion is written `[test: <file> "<test name>"]`, one file and one test in it, chosen as the test that best checks the criterion's words; a criterion naming a folder or more than one path, or a test name its file does not have, is a consistency finding. The 122 criteria that named a whole job's folder name one test each. J-143's locked test that allowed a folder changes with the owner's yes (ADR-0041).
 - Test: the new form is read; a folder, two paths, or a missing name is a finding; every factory ADR criterion names one test that exists, and CI's consistency step checks the names.
 
+### J-160 A repeated ADR criterion is kept in the one ADR that decides it (ADR-0045; kit 0.19.0)
+- The owner, 2026-12-24: "I like the redundant criterion finding let's make sure we follow up." Two ADR criteria naming the same test is a consistency finding. The 55 copies of 41 criteria repeated word for word across ADRs are culled, each kept in the ADR that decides it. ADR-0015, ADR-0023, ADR-0024 and ADR-0025, left with none, get a criterion for their own decision, numbered after their old ones. ADR-0002-C2 keeps only what its test checks; the owner's approval of an outcome becomes a criterion of ADR-0014.
+- Test: two criteria naming one test is a finding naming both; the factory's ADRs have no finding.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.

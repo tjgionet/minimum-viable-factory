@@ -35,10 +35,7 @@ The kit asks that failures be recorded by code as they happen (E12), and that wh
 - Because the trust policy is written from GitHub's actual subject template, a future change to that format breaks the preflight with a message, instead of the first run.
 
 ## Criteria
+- ADR-0015-C5 No function without its own log group, with retention, and each writes only to its own [test: tests/J-700/console-stack.test.ts "each function has its own log group in the stack, with retention, and writes only to it"]
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0015-C1 The agent access stack exists; only agent jobs on main can use it [test: tests/J-306/agent-access.test.ts "the role trusts exactly the factory-agents subject, with no wildcard"]
-- ADR-0015-C2 Escalations reach the owner [test: tests/J-503/escalations.test.ts "a fixture constraint conflict produces one escalation, with a summary, the evidence, and the decision asked for"]
-- ADR-0015-C3 The console stack exists; each function holds only what it needs [test: tests/J-700/console-stack.test.ts "neither role has managed policies, a permissions boundary to widen, wildcard actions, or a wildcard resource"]
-- ADR-0015-C4 Only the owner can sign in [test: tests/J-701/sign-in.test.ts "another GitHub user signing in gets no session"]

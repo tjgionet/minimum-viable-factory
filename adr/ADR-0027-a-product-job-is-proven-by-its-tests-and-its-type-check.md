@@ -32,4 +32,3 @@ The kit makes static analysis, a type check and review required checks for every
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
 - ADR-0027-C1 A product job is proven by its tests and its type check [test: tests/J-108/typecheck-evidence.test.ts "a merged job's typecheck is recorded as type_check evidence, and the job is proven only with both"]
-- ADR-0027-C2 Every change to a product's main re-proves every job [test: tests/J-111/record-main.test.ts "a passing run on main re-proves every job's test files, and recording it again writes nothing"]

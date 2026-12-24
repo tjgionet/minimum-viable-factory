@@ -62,7 +62,3 @@ The rules of this decision that code checks, each with the tests that prove it (
 
 - ADR-0033-C1 Deferrals are revisited by a check [test: tests/J-114/deferrals.test.ts "a deferral revisited at 30 proven jobs passes at 39 and fails at 40"]
 - ADR-0033-C2 A job refused three times is escalated, not retried [test: tests/J-115/attempt-records-gate.test.ts "three refusals recorded by the gate take the job off the frontier; the owner's send-back puts it back"]
-- ADR-0033-C3 The gate closes the pull request of an implementation it refused [test: tests/J-119/close-refused.test.ts "an open pull request the gate opened is commented on, then closed"]
-- ADR-0033-C4 The factory's documents agree with themselves and with kit 0.12.0 [test: tests/J-141/repo-consistency.test.ts "the factory's own documents are consistent"]
-- ADR-0033-C5 Every factory ADR is written as criteria with tests and concepts [test: tests/J-143/adr-mandates.test.ts "every factory ADR is written as criteria and concepts, and every criterion's tests exist"]
-- ADR-0033-C6 Nothing records whether a job is proven [test: tests/J-148/no-job-proof.test.ts "the frontier holds jobs not yet delivered, and delivered jobs whose work no longer holds"]
