@@ -9,7 +9,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MemoryGraphStore } from "../../src/store/memory.ts";
-import { attachRequirements, loadRequirements, unattachedRequirements } from "../../src/enterprise/requirements.ts";
+// Changed 2026-12-24 with the owner's yes (ADR-0041): requirements no longer attach to jobs (J-162, kit 0.20.0); the
+// attachment tests are gone, the loader's stay.
+import { loadRequirements } from "../../src/enterprise/requirements.ts";
 
 interface Fixture {
   id: string;
@@ -32,14 +34,6 @@ function addRequirement(dir: string, r: Fixture): void {
   writeFileSync(join(dir, r.id, "requirement.json"), JSON.stringify(body, null, 2));
 }
 
-async function job(store: MemoryGraphStore, id: string): Promise<void> {
-  await store.addNode({ id, graph: "prd", kind: "job", title: id });
-}
-
-async function inherits(store: MemoryGraphStore): Promise<string[]> {
-  return (await store.listEdges({ kind: "inherits" })).map((e) => `${e.src}->${e.dst}`).sort();
-}
-
 test("each in-force requirement is loaded as an enterprise requirement node with its owner and statement", async () => {
   const s = new MemoryGraphStore();
   await loadRequirements(s, enterpriseDir({ id: "ER-001", owner: "secops", statement: "No secrets committed." }));
@@ -52,92 +46,6 @@ test("each in-force requirement is loaded as an enterprise requirement node with
 });
 
 // The PRD-006 test for J-601, first half.
-test("adding a job adds an inherits edge to every requirement", async () => {
-  const s = new MemoryGraphStore();
-  await loadRequirements(s, enterpriseDir({ id: "ER-001" }, { id: "ER-002" }));
-  await job(s, "J-1");
-  assert.equal((await unattachedRequirements(s)).length, 2);
-  await attachRequirements(s);
-  assert.deepEqual(await inherits(s), ["J-1->ER-001", "J-1->ER-002"]);
-
-  await job(s, "J-2");
-  assert.deepEqual(await unattachedRequirements(s), [
-    { jobId: "J-2", requirementId: "ER-001" },
-    { jobId: "J-2", requirementId: "ER-002" },
-  ]);
-  await attachRequirements(s);
-  assert.deepEqual(await inherits(s), ["J-1->ER-001", "J-1->ER-002", "J-2->ER-001", "J-2->ER-002"]);
-  assert.deepEqual(await unattachedRequirements(s), []);
-});
-
-// The PRD-006 test for J-601, second half.
-test("adding a requirement adds an edge to every existing job, including proven ones", async () => {
-  const s = new MemoryGraphStore();
-  const dir = enterpriseDir({ id: "ER-001" });
-  await loadRequirements(s, dir);
-  await job(s, "J-1");
-  await job(s, "J-2");
-  await s.setStatus("J-2", "proven");
-  await attachRequirements(s);
-
-  addRequirement(dir, { id: "ER-002" });
-  await loadRequirements(s, dir);
-  assert.deepEqual(await unattachedRequirements(s), [
-    { jobId: "J-1", requirementId: "ER-002" },
-    { jobId: "J-2", requirementId: "ER-002" },
-  ]);
-  const added = await attachRequirements(s);
-  assert.equal(added.length, 2);
-  assert.deepEqual(await inherits(s), ["J-1->ER-001", "J-1->ER-002", "J-2->ER-001", "J-2->ER-002"]);
-});
-
-test("attaching is idempotent, and loading twice adds nothing twice", async () => {
-  const s = new MemoryGraphStore();
-  const dir = enterpriseDir({ id: "ER-001" });
-  await loadRequirements(s, dir);
-  await loadRequirements(s, dir);
-  await job(s, "J-1");
-  await attachRequirements(s);
-  assert.deepEqual(await attachRequirements(s), []);
-  assert.deepEqual(await inherits(s), ["J-1->ER-001"]);
-  assert.equal((await s.listNodes({ graph: "enterprise" })).length, 1);
-});
-
-test("a draft requirement attaches to nothing", async () => {
-  const s = new MemoryGraphStore();
-  await loadRequirements(s, enterpriseDir({ id: "ER-001" }, { id: "ER-004", status: "draft" }));
-  await job(s, "J-1");
-  await attachRequirements(s);
-  assert.deepEqual(await inherits(s), ["J-1->ER-001"]);
-  assert.deepEqual(await unattachedRequirements(s), []);
-});
-
-test("a superseded requirement attaches to nothing", async () => {
-  const s = new MemoryGraphStore();
-  await loadRequirements(s, enterpriseDir({ id: "ER-001" }, { id: "ER-002" }));
-  await s.setStatus("ER-002", "superseded");
-  await job(s, "J-1");
-  await attachRequirements(s);
-  assert.deepEqual(await inherits(s), ["J-1->ER-001"]);
-});
-
-test("a requirement with a scope the code does not know attaches to every job: it fails closed", async () => {
-  const s = new MemoryGraphStore();
-  await loadRequirements(s, enterpriseDir({ id: "ER-009", scope: "jobs-touching-payments" }));
-  await job(s, "J-1");
-  await attachRequirements(s);
-  assert.deepEqual(await inherits(s), ["J-1->ER-009"]);
-});
-
-test("only jobs inherit requirements", async () => {
-  const s = new MemoryGraphStore();
-  await loadRequirements(s, enterpriseDir({ id: "ER-001" }));
-  await s.addNode({ id: "O-1", graph: "prd", kind: "outcome", title: "an outcome" });
-  await s.addNode({ id: "T-1", graph: "exploration", kind: "test", title: "a test" });
-  await attachRequirements(s);
-  assert.deepEqual(await inherits(s), []);
-});
-
 test("a requirement the loader cannot read stops the load and names the folder", async () => {
   const cases: [string, (dir: string) => void][] = [
     ["no owner", (d) => addRequirement(d, { id: "ER-001", owner: "" })],

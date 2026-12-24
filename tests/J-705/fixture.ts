@@ -9,7 +9,8 @@
 //   J-4  its title carries HTML, its status field says "proven" and its worker reported success, but its latest unit
 //        run failed, with a run link that is not a GitHub URL: unproven, on the frontier.
 //   J-5  passes, but an open challenge: unproven, not on the frontier.
-//   J-6  passes, but inherits an enterprise requirement no test enforces: unproven, on the frontier.
+//   J-6  passes one test, but a second test of it fails: unproven, on the frontier. (Changed 2026-12-24 with the
+//        owner's yes, ADR-0041: it inherited a requirement, culled in J-162.)
 // Escalations: E-1 open, E-2 resolved, E-3 open (newest). Runs: R-1 and R-2.
 import { mkdtempSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -69,8 +70,8 @@ export async function fixtureState(): Promise<string> {
   await s.addEdge({ src: "F-5", dst: "J-5", kind: "challenges" });
 
   await s.recordEvidence({ testNode: "T-6", checkType: "unit", runAt: at(2), passed: true, commit: "abc1230", runLink: RUN_LINK_1 });
-  await s.addNode({ id: "ER-9", graph: "enterprise", kind: "requirement", title: "Every call is logged" });
-  await s.addEdge({ src: "J-6", dst: "ER-9", kind: "inherits" });
+  await test("T-6b", "J-6");
+  await s.recordEvidence({ testNode: "T-6b", checkType: "unit", runAt: at(2), passed: false, commit: "abc1230", runLink: RUN_LINK_1 });
 
   await s.recordEscalation({
     id: "E-1", trigger: "repeated-failure", jobId: "J-4", summary: HOSTILE_SUMMARY,
