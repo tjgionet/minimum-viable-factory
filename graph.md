@@ -111,8 +111,8 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-153 | A job's code merges only with a green `proof` on its pull request | J-142 | ADR-0045 | delivered ([\#430](https://github.com/tjgionet/minimum-viable-factory/pull/430), [\#431](https://github.com/tjgionet/minimum-viable-factory/pull/431)) |
 | J-154 | A criterion passes when all its tests pass | J-136 | ADR-0045 | delivered ([\#433](https://github.com/tjgionet/minimum-viable-factory/pull/433), [\#434](https://github.com/tjgionet/minimum-viable-factory/pull/434)) |
 | J-155 | One test per criterion: the gate refuses, the proof check reports | J-154, J-153 | ADR-0045, ADR-0041 | delivered ([\#435](https://github.com/tjgionet/minimum-viable-factory/pull/435), [\#436](https://github.com/tjgionet/minimum-viable-factory/pull/436)) |
-| J-156 | The test writer writes exactly one test per criterion | J-155 | ADR-0029, ADR-0045 | open |
-| J-157 | The product owner writes each criterion as one checkable thing | J-155 | ADR-0029, ADR-0045 | open |
+| J-156 | The test writer writes exactly one test per criterion | J-155 | ADR-0029, ADR-0045 | delivered ([\#437](https://github.com/tjgionet/minimum-viable-factory/pull/437), [\#438](https://github.com/tjgionet/minimum-viable-factory/pull/438)) |
+| J-157 | The product owner writes each criterion as one checkable thing | J-155 | ADR-0029, ADR-0045 | delivered ([\#439](https://github.com/tjgionet/minimum-viable-factory/pull/439), [\#440](https://github.com/tjgionet/minimum-viable-factory/pull/440)) |
 | J-158 | The reviewer challenges a criterion one test cannot check | J-155 | ADR-0029, ADR-0045 | open |
 | J-106 | A first real outcome is proven end to end | J-101, J-102, J-103, J-104, J-105 | all | open |
 
