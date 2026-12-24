@@ -23,6 +23,8 @@ jobs:
           node-version: "22.18"
       - name: Tests
         run: npm test
+      - name: The repository is consistent with itself (ADR-0046)
+        run: npm run check:consistency
       - name: Every workflow follows ADR-0002
         run: npm run check:workflows
       - name: Every deferral has been revisited within ten proven jobs (ADR-0033)
