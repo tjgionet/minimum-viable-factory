@@ -16,6 +16,12 @@ export type ApplyResult =
 
 export async function applyAndMerge<P = ProductPatch>(o: {
   writer: GateWriter<P>; patch: P; sleep(ms: number): Promise<void>; attempts: number; pollMs: number;
+  /**
+   * J-153: called once the pull request is open, before the first merge attempt (the gate posts `proof` here). It may
+   * refuse the merge, with a reason that is not the agent's fault; if it throws, nothing is merged: the pull request is
+   * left pending.
+   */
+  opened?(prUrl: string): Promise<void | { refused: string; detail: string }>;
 }): Promise<ApplyResult> {
   let pr: string;
   try {
@@ -26,6 +32,15 @@ export async function applyAndMerge<P = ProductPatch>(o: {
     return { status: "refused", ...(typeof reason === "string" ? { reason } : {}), detail: e instanceof Error ? e.message : String(e) };
   }
   let last = "";
+  if (o.opened) {
+    let said: void | { refused: string; detail: string };
+    try {
+      said = await o.opened(pr);
+    } catch (e) {
+      return { status: "pending", pr, detail: `not merged: posting proof failed: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    if (said) return { status: "refused", reason: said.refused, detail: said.detail, pr };
+  }
   for (let i = 0; i < o.attempts; i++) {
     if (i > 0) await o.sleep(o.pollMs);
     const m = await o.writer.merge(pr, o.patch);
