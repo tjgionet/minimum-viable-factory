@@ -1,10 +1,10 @@
 # ADR-0047: Mandates, and jobs without proof or status
 
-Status: Proposed, 2026-12-24. Waits for the owner's acceptance.
+Status: Accepted by the owner, 2026-12-24.
 
 Fixes: whether a job is proven, and what a job record holds
 
-Kit lineage: [SPEC sections 2, 3, 4, 6, 7, 11 and 14, version 0.15.0](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md) (machines-that-learn #13), [ADR-0045](ADR-0045-sources-are-manifested-by-criteria-and-the-criterion-is-what-is-proven.md), [ADR-0046](ADR-0046-every-change-is-checked-for-consistency-with-the-repository.md), [ADR-0022](ADR-0022-each-product-has-its-own-repository.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md).
+Kit lineage: [SPEC sections 2, 3, 4, 6, 7, 11 and 14, version 0.15.0](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md) (machines-that-learn #13, released as [v0.15.0](https://github.com/tjgionet/machines-that-learn/releases/tag/v0.15.0)), [ADR-0045](ADR-0045-sources-are-manifested-by-criteria-and-the-criterion-is-what-is-proven.md), [ADR-0046](ADR-0046-every-change-is-checked-for-consistency-with-the-repository.md), [ADR-0022](ADR-0022-each-product-has-its-own-repository.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md).
 
 ## Context
 
