@@ -187,7 +187,7 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - One gap list from the tree: unserved sources, untested criteria, tests naming no criterion. The J-128 job-level gaps go.
 - Test: the kit's scenario 7 known answers, ported; two jobs pursuing one criterion; a criterion broken by later work unproves every job that pursued it.
 
-### J-137 Enterprise requirements and checkable ADRs are sources, held on every product's main (ADR-0045)
+### J-137 Enterprise and architecture mandates are held on every product's main (ADR-0045)
 - `enterprise/ER-n/requirement.json` gains its criteria and the check that proves each; every ADR that binds products lists its criteria, each with the test that proves it, and its concepts (ADR-0005, ADR-0009, ADR-0022, ADR-0024 once a product declares a UI, ADR-0027, ADR-0041).
 - Code attaches each to the jobs in its scope (`inherits`); the gate runs the checks on each product's main with its evidence (ADR-0032), so they hold in production; a waiver is per job and source. The `enforces` edge and the synthetic `ER-n:J-m` tests go.
 - Test: attachment by scope; a job held by an unmet requirement and released by its owner's waiver until it expires; a failing check of a checkable ADR unproves every job that inherits it; the main-evidence workflow runs the checks.
@@ -227,6 +227,14 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 ### J-146 Jobs belong to no PRD (ADR-0045 point 3)
 - A job's `Pursues:` line names criteria and concepts of any source; it is kept beside the PRDs, not inside one, and graph.md's Jobs table stays the index. A job of concepts only is accepted after the reviewer reads its work, and goes to the owner only in ADR-0046's four cases.
 - Test: a job pursuing an ADR's criterion and a PRD's loads and is proven through both; a job of concepts only is never proven by code, is accepted with the reviewer's comments, and is held for the owner when a finding falls in one of the four cases.
+
+### J-147 A job is a plan item until its final pull request merges (ADR-0047 points 3 and 4)
+- The gate records each pull request of a job it merges, a delivery, the code pull request final; the plan item leaves graph.md when the final one merges. The records accept delivered jobs' IDs; a `requires` on a job that has left graph.md is met only by its final delivery.
+- Test: a job's tests pull request records a delivery and keeps the plan item; its code pull request completes it; a `requires` on a delivered job is met and on a missing one fails the consistency check; records for a delivered job are accepted.
+
+### J-148 Nothing records whether a job is proven (ADR-0047 points 2, 5 and 6)
+- No job status or proof in graph.md, the console, the frontier (jobs not delivered), ADR-0033's count (proven criteria) or the measures (per delivered job, per met outcome); mandates and waivers attach to criteria.
+- Test: the frontier picks the next undelivered job; measures count deliveries; the factory's graph.md has no status column; locked tests that pinned job proof are changed under ADR-0041 with the owner's yes.
 
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.

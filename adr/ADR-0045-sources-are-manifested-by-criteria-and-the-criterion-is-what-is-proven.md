@@ -1,6 +1,6 @@
 # ADR-0045: Sources are manifested by criteria, and the criterion is what is proven
 
-Status: Accepted by the owner, 2026-12-24.
+Status: Accepted by the owner, 2026-12-24. Points 3 and 5 superseded by [ADR-0047](ADR-0047-mandates-and-jobs-without-proof-or-status.md); "source" reads "mandate" (ADR-0047 point 1).
 
 Fixes: what is proven, and what a criterion manifests
 
