@@ -2,6 +2,7 @@
 // proven; a job's status field is a cache of this answer and is never read here (PRD-002, J-201).
 import type { CheckType, Evidence, GraphStore, RequirementWaiver } from "../store/graph-store.ts";
 import { replacedCriteria } from "../planning/criteria.ts";
+import { provenCriterionIds } from "./tree.ts";
 
 /** J-133: a test file's latest integration record (a failing one, if two share the newest time). */
 export function latestIntegrationRun(evidence: readonly Evidence[], stale: (ev: Evidence) => boolean = () => false): Evidence | undefined {
@@ -50,6 +51,8 @@ export async function provenJobIds(store: GraphStore, requiredChecks: readonly C
   }
   let replacedSet: Set<string> | undefined;
   const replacedOnce = async () => (replacedSet ??= await replacedCriteria(store));
+  let provenCriteria: Set<string> | undefined;
+  const provenCriteriaOnce = async () => (provenCriteria ??= new Set(await provenCriterionIds(store, requiredChecks, now, o)));
 
   const proven: string[] = [];
   for (const job of await store.listNodes({ graph: "prd", kind: "job" })) {
@@ -75,20 +78,19 @@ export async function provenJobIds(store: GraphStore, requiredChecks: readonly C
       if (!results.includes(true) || results.includes(false)) return false;
     }
 
-    // J-133 (ADR-0042 point 1): once the proving tests' latest integration records name criteria, each live criterion
-    // of the job needs a proving test that names it and whose latest integration run passed. Records from before
-    // J-133 name none, and keep the rule above alone.
+    // J-133, J-136 (ADR-0045 point 3): once the proving tests' latest integration records name criteria, the job is
+    // proven only if it pursues at least one live criterion and every one it pursues is proven (src/proof/tree.ts, the
+    // kit's proven_criterion_ids): every test naming it green, from any job. Records from before J-133 name none, and
+    // keep the rule above alone.
     const named = await Promise.all(provingTests.map((t) => latestIntegration(t)));
     if (named.some((e) => e?.criteria !== undefined)) {
       const replaced = await replacedOnce();
-      for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
-        if (c.payload?.["job"] !== jobId || replaced.has(c.id)) continue;
-        // J-134: green, as src/planning/gaps.ts criterionColours computes it: named, and every naming test passed.
-        const results = named.flatMap((e) => e === undefined ? [] : e.tests !== undefined
-          ? e.tests.filter((t) => t.criteria.includes(c.id)).map((t) => t.passed)
-          : e.criteria?.includes(c.id) ? [e.passed] : []);
-        if (results.length === 0 || results.includes(false)) return false;
-      }
+      let pursued = (await store.listEdges({ kind: "pursues", src: jobId })).map((e) => e.dst);
+      if (pursued.length === 0) pursued = (await store.listNodes({ graph: "prd", kind: "criterion" })).filter((c) => c.payload?.["job"] === jobId).map((c) => c.id);
+      const live = pursued.filter((c) => !replaced.has(c));
+      if (live.length === 0) return false;
+      const proven = await provenCriteriaOnce();
+      if (!live.every((c) => proven.has(c))) return false;
     }
 
     const waivers = await store.listWaivers(jobId);

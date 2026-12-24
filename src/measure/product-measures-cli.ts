@@ -7,7 +7,8 @@ import { parseProductJobs, prdFiles } from "../build-job/product-jobs.ts";
 import { productMeasures } from "./product-measures.ts";
 import { runSummary } from "./outcomes.ts";
 import { criterionColours, lineColours, criteriaWithoutPassingTests, criteriaWithoutTests, linesWithoutCriteria, testsNamingNoCriterion, testsWithoutCriteria, undecidedPairsIn } from "../planning/gaps.ts";
-import { outcomeLines, productStore } from "../build-job/product-jobs.ts";
+import { outcomeLines, PRODUCT_CHECKS, productStore } from "../build-job/product-jobs.ts";
+import { metOutcomeIds } from "../proof/tree.ts";
 
 const repository = process.argv[2] ?? "";
 if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(repository)) throw new Error("give the product repository, owner/name");
@@ -40,3 +41,7 @@ const count = <T extends string>(m: Map<string, T>) => [...m.values()].reduce((a
 const cc = await criterionColours(store), lc = await lineColours(store);
 const red = (m: Map<string, string>) => [...m].filter(([, v]) => v === "red").map(([k]) => k);
 console.log(`Criteria: ${[...count(cc)].map(([k, n]) => `${n} ${k}`).join(", ")}${list(red(cc))}. Outcome lines: ${[...count(lc)].map(([k, n]) => `${n} ${k}`).join(", ")}${list(red(lc))}.`);
+// J-136 (ADR-0045 point 4): outcomes met, from proven criteria (src/proof/tree.ts).
+const met = await metOutcomeIds(store, PRODUCT_CHECKS, new Date());
+const outcomesAll = (await store.listNodes({ graph: "prd", kind: "outcome" })).map((n) => n.id).sort();
+console.log(`Outcomes met: ${met.length} of ${outcomesAll.length}${list(met)}.`);
