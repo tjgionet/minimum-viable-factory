@@ -2,7 +2,7 @@
 // says whether every criterion has a test and every test naming it passes. Tests: tests/J-142.
 import type { CheckType, GraphStore } from "../store/graph-store.ts";
 import { replacedCriteria } from "../planning/criteria.ts";
-import { heldCriteria, mandateStatus, provenCriterionIds, sourceStatus } from "./tree.ts";
+import { mandateStatus, provenCriterionIds, sourceStatus } from "./tree.ts";
 
 export interface ProofVerdict { green: boolean; summary: string[] }
 
@@ -13,16 +13,8 @@ export async function proofVerdict(store: GraphStore, requiredChecks: readonly C
   const summary: string[] = [];
   const proven = new Set(await provenCriterionIds(store, requiredChecks, now));
   const replaced = await replacedCriteria(store as never);
-  const held = await heldCriteria(store);
   for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
     if (replaced.has(c.id) || proven.has(c.id) || allow.has(c.id)) continue;
-    const holds = held.get(c.id);
-    if (holds) {
-      // J-150: say which held mandates are not yet proven.
-      const open = [...holds].filter(([, cs]) => cs.length === 0 || cs.some((x) => !proven.has(x))).map(([m]) => m);
-      summary.push(`${c.id} is not proven: ${open.join(", ")} ${open.length === 1 ? "is" : "are"} not all proven`);
-      continue;
-    }
     const tested = (await store.listEdges({ kind: "proves", dst: c.id })).length > 0;
     summary.push(`${c.id} is ${tested ? "not proven: a test naming it is red, or a mandate it inherits is unmet" : "not proven: no test names it"}`);
   }

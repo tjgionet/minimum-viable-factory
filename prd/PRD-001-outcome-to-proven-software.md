@@ -244,6 +244,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - A criterion written `[holds: PRD-001, PRD-002]` has no test of its own: it is proven when every live criterion of each named mandate is proven, and red when one is not. A criterion that holds itself, its own mandate, or a mandate that does not exist is a finding.
 - Test: such a criterion is proven when the held mandates' criteria are, red when one is red, and serves its line; holding a missing mandate is refused.
 
+### J-151 Redundant lines are culled, not held (ADR-0045; kit 0.17.0)
+- The owner, 2026-12-24: "if something is redundant and adding nothing substantive and different it should be culled." A line such as "everything earlier still works" restates what the proof check already requires; the PRD culls it instead of serving it. The `holds` link (J-150) and its tests are removed.
+- Test: a criterion with "holds" is refused; the factory follows kit 0.17.0; tests/J-150 is gone.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
