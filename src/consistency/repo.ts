@@ -80,3 +80,61 @@ export function kitVersionFindings(texts: readonly { file: string; text: string 
   }
   return out;
 }
+
+// J-144 (ADR-0046 point 1): citations, jobs, and one entry point over the whole repository.
+
+/** ADRs deleted and replaced: the ID, and the ADR that replaced it (the only place it may still be cited). */
+export const RETIRED_ADRS: ReadonlyMap<string, string> = new Map([["ADR-0028", "ADR-0041"]]);
+
+/** Every "ADR-nnnn" and "ER-nnn" a text cites exists; a retired ADR is cited only by the ADR that replaced it. */
+export function citationFindings(texts: readonly { file: string; text: string }[],
+  known: { adrs: ReadonlySet<string>; ers: ReadonlySet<string>; retired: ReadonlyMap<string, string> }): string[] {
+  const out: string[] = [];
+  for (const t of texts) {
+    const self = /(ADR-[0-9]{4})-/.exec(t.file.split("/").pop() ?? "")?.[1];
+    for (const id of new Set(t.text.match(/\bADR-[0-9]{4}\b/g) ?? [])) {
+      if (known.adrs.has(id)) continue;
+      const by = known.retired.get(id);
+      if (by === undefined) out.push(`${t.file} cites ${id}, which is not in adr/`);
+      else if (self !== by && t.file !== "src/consistency/repo.ts") out.push(`${t.file} cites ${id}, which is retired: cite ${by}`);
+    }
+    for (const id of new Set(t.text.match(/\bER-[0-9]{3}\b/g) ?? [])) {
+      if (!known.ers.has(id)) out.push(`${t.file} cites ${id}, which is neither in enterprise/ nor a draft in a PRD`);
+    }
+  }
+  return out;
+}
+
+/** graph.md's job rows and the PRDs' "### J-n" sections agree. */
+export function jobsFindings(graph: string, prds: readonly { file: string; text: string }[]): string[] {
+  const out: string[] = [];
+  const rows = new Set(table(graph, "Jobs").map((r) => r[0] ?? "").filter((x) => /^J-[0-9]+$/.test(x)));
+  const sections = new Map<string, string>();
+  for (const p of prds) for (const m of p.text.matchAll(/^###\s+(J-[0-9]+)\b/gm)) sections.set(m[1]!, p.file);
+  for (const id of rows) if (!sections.has(id)) out.push(`${id} has a row in graph.md but no section in prd/`);
+  for (const [id, file] of sections) if (!rows.has(id)) out.push(`${id} has a section in ${file} but no row in graph.md`);
+  return out;
+}
+
+/** Every check of J-141 and J-144 over the factory, from a reader of repository files and a lister of a folder. */
+export function repoFindings(read: (path: string) => string, list: (dir: string) => string[]): string[] {
+  const adrFiles = list("adr/").filter((p) => /^adr\/ADR-[0-9]{4}-.*\.md$/.test(p));
+  const adrs = adrFiles.map((p) => ({ file: p.slice(4), text: read(p) }));
+  const prds = list("prd/").filter((p) => p.endsWith(".md")).map((p) => ({ file: p, text: read(p) }));
+  const ers = new Set<string>(list("enterprise/").map((p) => /^enterprise\/(ER-[0-9]{3})\//.exec(p)?.[1]).filter((x): x is string => x !== undefined));
+  for (const p of prds) for (const m of p.text.matchAll(/^###\s+(ER-[0-9]{3})\b/gm)) ers.add(m[1]!);
+  const graph = read("graph.md");
+  const texts = [
+    ...adrFiles.map((p) => ({ file: p, text: read(p) })), ...prds,
+    { file: "graph.md", text: graph }, { file: "AGENTS.md", text: read("AGENTS.md") }, { file: "README.md", text: read("README.md") },
+    ...list("src/").filter((p) => p.endsWith(".ts")).map((p) => ({ file: p, text: read(p) })),
+    ...list(".github/workflows/").filter((p) => p.endsWith(".yml")).map((p) => ({ file: p, text: read(p) })),
+  ];
+  return [
+    ...decisionsFindings(graph, adrs),
+    ...requiresFindings(graph),
+    ...kitVersionFindings([{ file: "AGENTS.md", text: read("AGENTS.md") }, { file: "README.md", text: read("README.md") }]),
+    ...citationFindings(texts, { adrs: new Set(adrs.map((a) => a.file.slice(0, 8))), ers, retired: RETIRED_ADRS }),
+    ...jobsFindings(graph, prds),
+  ];
+}

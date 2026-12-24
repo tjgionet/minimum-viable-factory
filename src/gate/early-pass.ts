@@ -2,7 +2,7 @@
 // reads the product's `test` check at the commit that first added the job's tests to main (no code of the job there
 // yet). If none of the job's test files failed there, the gate merges no code: it refuses the pull request and opens a
 // challenge on the job, "tests pass before code", which keeps the job unproven and off the frontier until the owner
-// dismisses it with a reason (earlier jobs already met the criteria) or replaces the tests (ADR-0028).
+// dismisses it with a reason (earlier jobs already met the criteria) or replaces the tests (ADR-0041).
 // Unreadable reports never block a build: the check only refuses on evidence that the tests passed.
 import { randomUUID } from "node:crypto";
 import type { GraphStore } from "../store/graph-store.ts";
@@ -62,7 +62,7 @@ export async function recordEarlyPass(store: GraphStore, e: { job: string; commi
     payload: {
       challenge: EARLY_PASS_CHALLENGE, jobId: e.job,
       missing: `${e.job}'s tests passed at ${e.commit.slice(0, 7)}, where they were added, before any of its code: ${e.files.join(", ")}`,
-      why: "Either the tests check what the product already does, and prove nothing, or earlier jobs already met the criteria. The owner decides (ADR-0039): dismiss with a reason to accept, or add tests that fail (ADR-0028).",
+      why: "Either the tests check what the product already does, and prove nothing, or earlier jobs already met the criteria. The owner decides (ADR-0039): dismiss with a reason to accept, or add tests that fail (ADR-0041).",
       commit: e.commit, runLink: e.runLink, files: [...e.files], ...(e.pr ? { pr: e.pr } : {}), at: e.at.toISOString(),
     },
   });
