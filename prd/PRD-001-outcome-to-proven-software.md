@@ -125,6 +125,7 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Each job's criteria become nodes in the product's graph, each with a subject from the product's list, as the product owner writes them; a test proves the criteria it covers.
 - Tic Tac Toe's existing criteria get subjects, and its four settled contradictions their "replaces" links, from the owner's mapping of 2026-12-23.
 - Test: a PRD's criteria load as nodes with subjects; a test's criteria are read from it; an unknown subject is refused.
+- Correction (2026-12-23): only the criteria-as-nodes half was built; tests still prove their job, not its criteria. That half moved to J-133.
 
 ### J-127 A new outcome names what it replaces; only a replacement reaches the owner (ADR-0042)
 - When the product owner proposes jobs, each new criterion that shares a subject with a live one is paired with it, and the product owner marks each pair refines, replaces or unrelated; only "replaces" opens a question to the owner, naming both criteria.
@@ -159,6 +160,15 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - When the tests passed early, the refusal is tests passing before code: the pull request is closed, the challenge is opened for the owner, and the attempt is not counted toward the job's escalation; otherwise a failed check is refused as today.
 - Live failure: tictactoe J-33's tests passed on main at 111f1ac before any of its code, but its code failed J-6's check and was refused as check_failed with no challenge ([run 51441572868](https://github.com/tjgionet/minimum-viable-factory/actions/runs/51441572868), tictactoe #161).
 - Test: a code pull request whose checks failed, for a job whose tests passed where added, is refused as tests passing before code and no attempt is recorded; the same with tests that failed where added is refused as check_failed and counted; a pending early-pass read leaves the merge pending.
+
+### J-133 The tree is walked from an outcome's lines to evidence: criteria serve lines, tests prove criteria (ADR-0042 points 1, 4 and 5)
+- An outcome's "Done when" lines are nodes of the product graph. Each criterion names the line it serves, `[serves: <outcome> #n]`, as the product owner writes it; a criterion may serve more than one line; the checker refuses a PRD whose criterion names no line or a line that does not exist.
+- Each test names the criteria it proves in its title, `[J-n#m]` (one or more, of its own job); the gate refuses a tests patch with a test that names none or names a criterion not of its job. Each named criterion gets a `proves` edge from the test.
+- Evidence is recorded per test, from the check's per-test reports (as J-122 reads them), so a criterion is proven only while at least one of its own tests passes on main.
+- The gap list walks the tree, skipping replaced criteria: an outcome line with no criterion, a criterion with no passing test, a test with no criterion, evidence for no test. A test whose every criterion is replaced is retired by rule (ADR-0042 point 4, ADR-0041).
+- Tic Tac Toe's outcomes, criteria and tests are backfilled: lines from each outcome's "Done when", criteria to lines from the product owner's mapping, tests to criteria from their titles (most say "criterion N"); what cannot be read is listed for the owner.
+- Why: J-126 built criteria as nodes but tests still prove only their job, so J-33's four criteria looked proven through one file and the graph could not show which test covers which criterion; and no record says J-33's criteria exist for v8's second line (owner, 2026-12-23).
+- Test: lines load as nodes and criteria link to them; a criterion naming no line, or a test naming no criterion or another job's, is refused; a criterion whose only test fails is unproven while its job's other criteria stay proven; each gap kind is listed; a test of replaced criteria only is retired; the backfill maps tictactoe's titles.
 
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
