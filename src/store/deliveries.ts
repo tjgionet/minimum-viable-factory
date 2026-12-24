@@ -1,6 +1,6 @@
 // J-147 (ADR-0047 points 3 and 4): a job is delivered by pull requests; the gate records each one it merges, and the
 // implementation's is final. Nothing here says a job is proven. Tests: tests/J-147.
-import type { GraphStore } from "./graph-store.ts";
+import type { CheckType, GraphStore } from "./graph-store.ts";
 
 export const DELIVERY = "delivery";
 
@@ -14,15 +14,16 @@ export async function recordDelivery(store: GraphStore, d: { job: string; pr: st
   return id;
 }
 
-/** Jobs with a final delivery; before deliveries were recorded, jobs with passing integration evidence on their tests. */
-export async function deliveredJobIds(store: GraphStore): Promise<string[]> {
+/** Jobs with a final delivery; before deliveries were recorded, jobs each of whose required check types has passed. */
+export async function deliveredJobIds(store: GraphStore, requiredChecks: readonly CheckType[] = ["integration"]): Promise<string[]> {
   const out = new Set<string>();
   for (const d of await store.listNodes({ graph: "exploration", kind: DELIVERY })) if (d.payload?.["final"] === true) out.add(String(d.payload?.["job"]));
   for (const j of await store.listNodes({ graph: "prd", kind: "job" })) {
     if (out.has(j.id)) continue;
-    for (const e of await store.listEdges({ kind: "proves", dst: j.id })) {
-      if ((await store.listEvidence(e.src)).some((ev) => ev.checkType === "integration" && ev.passed)) { out.add(j.id); break; }
-    }
+    // Built before deliveries were recorded: each required check type has passed for its tests at least once.
+    const passed = new Set<string>();
+    for (const e of await store.listEdges({ kind: "proves", dst: j.id })) for (const ev of await store.listEvidence(e.src)) if (ev.passed) passed.add(ev.checkType);
+    if (requiredChecks.every((c) => passed.has(c))) out.add(j.id);
   }
   return [...out].sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)));
 }
