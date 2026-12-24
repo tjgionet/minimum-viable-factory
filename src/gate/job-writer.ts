@@ -173,14 +173,16 @@ export function jobWriter(o: GateAppOptions & {
       if (!checks.ok) return { status: "pending", detail: checks.detail };
       const runs = checks.runs;
       const failed = runs.find((r) => r.status === "completed" && !PASSED.has(r.conclusion ?? ""));
-      if (failed) return refused(JOB_WRITER_REFUSALS.checkFailed, `check ${failed.name} ended ${failed.conclusion}`);
-      const running = runs.filter((r) => r.status !== "completed");
-      if (running.length > 0) return { status: "pending", detail: `waiting for ${running.map((r) => r.name).join(", ")}` };
-      // Every check the proof query needs (ADR-0027, J-108): `test`, and `typecheck`.
-      for (const name of [REQUIRED_CHECK, ...Object.keys(PRODUCT_CHECK_TYPES).filter((n) => n !== REQUIRED_CHECK)]) {
-        if (!runs.some((r) => r.name === name && r.conclusion === "success")) return { status: "pending", detail: `waiting for a passing check named ${name}` };
+      if (!failed) {
+        const running = runs.filter((r) => r.status !== "completed");
+        if (running.length > 0) return { status: "pending", detail: `waiting for ${running.map((r) => r.name).join(", ")}` };
+        // Every check the proof query needs (ADR-0027, J-108): `test`, and `typecheck`.
+        for (const name of [REQUIRED_CHECK, ...Object.keys(PRODUCT_CHECK_TYPES).filter((n) => n !== REQUIRED_CHECK)]) {
+          if (!runs.some((r) => r.name === name && r.conclusion === "success")) return { status: "pending", detail: `waiting for a passing check named ${name}` };
+        }
       }
-      // J-122 (ADR-0039): the job's tests must have failed where they were added, before its code.
+      // J-122 (ADR-0039): the job's tests must have failed where they were added, before its code. Asked also when a
+      // check failed (J-132), so a failing code pull request cannot hide tests that passed early (tictactoe J-33).
       if (o.earlyPass) {
         const ep = await o.earlyPass(patch.job, (path) => c.call(path));
         if (ep.status === "pending") return { status: "pending", detail: ep.detail };
@@ -188,6 +190,7 @@ export function jobWriter(o: GateAppOptions & {
           return refused(JOB_WRITER_REFUSALS.testsPassBeforeCode, `${patch.job}'s tests passed at ${ep.commit.slice(0, 7)}, before its code (${ep.files.join(", ")}); the owner decides (ADR-0039)`);
         }
       }
+      if (failed) return refused(JOB_WRITER_REFUSALS.checkFailed, `check ${failed.name} ended ${failed.conclusion}`);
     }
 
     const merged = await mergePull(c, m[2]!, head);
