@@ -5,6 +5,11 @@
 // waits for the owner's yes (a "supersedes" link in the records), and holds the job off the frontier until then.
 import { testNames } from "./locked-tests.ts";
 
+// J-135 (ADR-0045 point 2): a criterion's ID is its job and place ("J-33#2", the old shape) or its source and place
+// ("PRD-008-C3", "ER-001-C1", "ADR-0027-C1").
+const ID = "(?:J-[0-9]{1,6}#[0-9]{1,3}|(?:PRD-[0-9]{3,6}|ER-[0-9]{3}|ADR-[0-9]{4})-C[0-9]{1,3})";
+export const CRITERION_ID = new RegExp(`^${ID}$`);
+
 export const SUBJECT = /^[a-z0-9](?:[a-z0-9 -]{0,58}[a-z0-9])?$/;
 const TAG = /\s*\[subject:\s*([^\]]*)\]\s*$/i;
 
@@ -30,7 +35,7 @@ export function splitCriterion(line: string): { text: string; subject?: string; 
       serves = [...(serves ?? []), ...ns];
       continue;
     }
-    const r = /^\s*(replaces|refines|unrelated)\s+(J-[0-9]{1,6}#[0-9]{1,3}(?:\s*,\s*J-[0-9]{1,6}#[0-9]{1,3})*)\s*$/.exec(part);
+    const r = new RegExp(`^\\s*(replaces|refines|unrelated)\\s+(${ID}(?:\\s*,\\s*${ID})*)\\s*$`).exec(part);
     if (!r) throw new Error(`"${part.trim()}" is not "replaces J-n#m[, …]", "refines J-n#m[, …]", "unrelated J-n#m[, …]" or "serves N[, …]"`);
     const kind = r[1] as "replaces" | "refines" | "unrelated";
     links[kind] = [...(links[kind] ?? []), ...r[2]!.split(",").map((x) => x.trim())];
@@ -39,7 +44,7 @@ export function splitCriterion(line: string): { text: string; subject?: string; 
 }
 
 // J-133 (ADR-0042 point 1): a test names the criteria it proves at the end of its name, "[J-33#1]" or "[J-33#1, J-33#3]".
-const TEST_TAG = /\s*\[(J-[0-9]{1,6}#[0-9]{1,3}(?:\s*,\s*J-[0-9]{1,6}#[0-9]{1,3})*)\]\s*/g;
+const TEST_TAG = new RegExp(`\\s*\\[(${ID}(?:\\s*,\\s*${ID})*)\\]\\s*`, "g");
 
 /** The criteria a test's name names, in order. */
 export function criterionTags(name: string): string[] {
@@ -122,5 +127,5 @@ export async function pendingReplacements(store: { listNodes(q: { graph?: "prd";
 
 /** The criteria the owner has confirmed as replaced. */
 export async function replacedCriteria(store: { listEdges(q: { kind?: "supersedes" }): Promise<{ src: string; dst: string }[]> }): Promise<Set<string>> {
-  return new Set((await store.listEdges({ kind: SUPERSEDES })).filter((e) => /^J-[0-9]+#[0-9]+$/.test(e.src) && /^J-[0-9]+#[0-9]+$/.test(e.dst)).map((e) => e.dst));
+  return new Set((await store.listEdges({ kind: SUPERSEDES })).filter((e) => CRITERION_ID.test(e.src) && CRITERION_ID.test(e.dst)).map((e) => e.dst));
 }

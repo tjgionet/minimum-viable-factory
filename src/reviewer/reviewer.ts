@@ -21,7 +21,7 @@ export const REVIEW_REFUSALS = {
 export type ReviewRefusal = (typeof REVIEW_REFUSALS)[keyof typeof REVIEW_REFUSALS];
 export type ReviewRefused = { ok: false; reason: ReviewRefusal; detail: string };
 
-export interface ReviewedJob { id: string; title: string; criteria: string[]; subjects?: (string | undefined)[]; replaces?: (string[] | undefined)[]; refines?: (string[] | undefined)[]; unrelated?: (string[] | undefined)[]; serves?: (number[] | undefined)[] }
+export interface ReviewedJob { id: string; title: string; criteria: string[]; subjects?: (string | undefined)[]; replaces?: (string[] | undefined)[]; refines?: (string[] | undefined)[]; unrelated?: (string[] | undefined)[]; serves?: (number[] | undefined)[]; pursues?: string[] }
 export interface Challenge { job: string; missing: string; why: string }
 
 export const MAX_OUTPUT_BYTES = 64 * 1024;
@@ -147,6 +147,12 @@ export function prdJobs(text: string): ReviewedJob[] {
       current = undefined;
       continue;
     }
+    // J-135 (ADR-0045): a job of the new shape names the criteria it pursues.
+    const pursues = /^Pursues:\s*(.*?)\.?\s*$/.exec(line);
+    if (current && pursues) {
+      current.pursues = pursues[1]!.split(",").map((x) => x.trim()).filter((x) => x !== "");
+      continue;
+    }
     const item = /^\s*-\s+(.*\S)\s*$/.exec(line);
     if (current && item) {
       // J-126 (ADR-0042): a criterion may end with its subject, "[subject: <label>]"; the text is kept without it.
@@ -174,6 +180,29 @@ export function prdJobs(text: string): ReviewedJob[] {
   for (const j of jobs) for (const k of ["refines", "unrelated"] as const) if (j[k]) j[k] = j.criteria.map((_, i) => j[k]![i]);
   for (const j of jobs) if (j.serves) j.serves = j.criteria.map((_, i) => j.serves![i]);
   return jobs;
+}
+
+/** J-135 (ADR-0045 point 2): a criterion of a PRD of the new shape, listed once under "## Criteria". */
+export interface SourcedCriterion { id: string; text: string; subject?: string; serves?: number[]; replaces?: string[]; refines?: string[]; unrelated?: string[] }
+
+/** A PRD's "## Criteria" list: "- PRD-008-C3 <text> [subject: …; serves 2]". An ID not of this PRD throws. */
+export function prdCriteria(text: string): SourcedCriterion[] {
+  const prd = /^#\s+(PRD-[0-9]{3,6})\b/m.exec(text)?.[1];
+  const lines = text.split(/\r?\n/);
+  const at = lines.findIndex((l) => /^##\s+Criteria\s*$/i.test(l));
+  if (at < 0) return [];
+  const out: SourcedCriterion[] = [];
+  for (const line of lines.slice(at + 1)) {
+    if (/^#{1,3}\s/.test(line)) break;
+    const item = /^\s*-\s+(\S+)\s+(.*\S)\s*$/.exec(line);
+    if (!item) continue;
+    const id = item[1]!;
+    if (prd === undefined || !new RegExp(`^${prd}-C[0-9]{1,3}$`).test(id)) throw new Error(`${id} is not a criterion of ${prd ?? "this PRD"}: its ID is "${prd ?? "PRD-n"}-C<n>"`);
+    if (out.some((c) => c.id === id)) throw new Error(`${id} is listed twice`);
+    const c = splitCriterion(item[2]!);
+    out.push({ id, text: c.text, ...(c.subject ? { subject: c.subject } : {}), ...(c.serves ? { serves: c.serves } : {}), ...(c.replaces ? { replaces: c.replaces } : {}), ...(c.refines ? { refines: c.refines } : {}), ...(c.unrelated ? { unrelated: c.unrelated } : {}) });
+  }
+  return out;
 }
 
 /** J-133: a PRD's "## Done when" lines, in order, as the outcome gave them. */
