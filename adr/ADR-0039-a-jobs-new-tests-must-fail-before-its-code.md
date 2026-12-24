@@ -52,6 +52,6 @@ The kit's answer to tests that do not detect anything is mutation testing (V4), 
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0039-C1 A job's new tests must fail before its code; if they pass, the owner decides [tests: tests/J-122/]
-- ADR-0039-C2 A test changes only under a rule the gate checks [tests: tests/J-125/]
-- ADR-0039-C3 Tests that passed before the code reach the owner even when the code fails its checks [tests: tests/J-132/]
+- ADR-0039-C1 A job's new tests must fail before its code; if they pass, the owner decides [test: tests/J-122/early-pass.test.ts "the challenge keeps a job whose tests pass unproven and off the frontier, once, until the owner dismisses it"]
+- ADR-0039-C2 A test changes only under a rule the gate checks [test: tests/J-125/test-change-rules.test.ts "whatever the rule: only tests, no test lost or skipped, no file removed; a new file needs no rule"]
+- ADR-0039-C3 Tests that passed before the code reach the owner even when the code fails its checks [test: tests/J-132/early-pass-on-failed-check.test.ts "a failed check does not hide tests that passed before the code: the refusal is tests passing before code"]

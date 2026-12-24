@@ -37,4 +37,4 @@ ADR-0012 lets only agent jobs, in the `factory-agents` environment, request GitH
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0023-C1 Product owner breaks an outcome into jobs, in the product's own graph [tests: tests/J-102/]
+- ADR-0023-C1 Product owner breaks an outcome into jobs, in the product's own graph [test: tests/J-102/product-owner.test.ts "a product repository with no graph.md yet gets a new one holding the outcome and its jobs"]

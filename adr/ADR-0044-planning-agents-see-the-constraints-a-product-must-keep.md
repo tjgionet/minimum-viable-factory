@@ -42,4 +42,4 @@ A new outcome is checked against earlier asks: the product owner and the criteri
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0044-C1 The product owner and the criteria reviewer see the constraints a product must keep [tests: tests/J-130/]
+- ADR-0044-C1 The product owner and the criteria reviewer see the constraints a product must keep [test: tests/J-130/constraints.test.ts "with constraints the product owner's prompt has the block and its rules; without, neither"]

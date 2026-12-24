@@ -50,11 +50,11 @@ The product graph holds outcomes, PRDs, jobs and the tests that prove jobs. A jo
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0042-C1 Criteria are graph nodes with a subject, and tests prove criteria [tests: tests/J-126/]
-- ADR-0042-C2 A new outcome names what it replaces; only a replacement reaches the owner [tests: tests/J-127/]
-- ADR-0042-C3 The graph lists its gaps and overlaps [tests: tests/J-128/]
-- ADR-0042-C4 Every same-subject pair is decided, by code [tests: tests/J-129/]
-- ADR-0042-C5 A proposal refused for an undecided pair gets one more answer [tests: tests/J-131/]
-- ADR-0042-C6 The tree is walked from an outcome's lines to evidence: criteria serve lines, tests prove criteria [tests: tests/J-133/]
-- ADR-0042-C7 A criterion is green only when every test naming it is green; outcome lines are graded [tests: tests/J-134/]
-- ADR-0042-C8 Criteria belong to their source, and jobs name the criteria they pursue [tests: tests/J-135/]
+- ADR-0042-C1 Criteria are graph nodes with a subject, and tests prove criteria [test: tests/J-126/criteria-nodes.test.ts "each criterion is a node of the product graph, with its job and subject"]
+- ADR-0042-C2 A new outcome names what it replaces; only a replacement reaches the owner [test: tests/J-127/replacements.test.ts "a pending replacement holds its job off the frontier until the owner's yes"]
+- ADR-0042-C3 The graph lists its gaps and overlaps [test: tests/J-128/gaps-and-overlaps.test.ts "criteria with no test, and tests with no criterion, are listed"]
+- ADR-0042-C4 Every same-subject pair is decided, by code [test: tests/J-129/undecided-pairs.test.ts "the product owner sees the live subjects, and a proposal that leaves a pair undecided is refused"]
+- ADR-0042-C5 A proposal refused for an undecided pair gets one more answer [test: tests/J-131/pair-retry.test.ts "an undecided pair, then a named one: accepted after two answers, and the second prompt shows the refusal"]
+- ADR-0042-C6 The tree is walked from an outcome's lines to evidence: criteria serve lines, tests prove criteria [test: tests/J-133/tree.test.ts "a criterion names the outcome lines it serves, and a test names the criteria it proves"]
+- ADR-0042-C7 A criterion is green only when every test naming it is green; outcome lines are graded [test: tests/J-134/colours.test.ts "a criterion is green only when every test naming it is green, and a failure turns only its own criteria red"]
+- ADR-0042-C8 Criteria belong to their source, and jobs name the criteria they pursue [test: tests/J-135/source-criteria.test.ts "a new-shape PRD lists its criteria once, and its jobs name the criteria they pursue"]

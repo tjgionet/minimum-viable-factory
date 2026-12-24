@@ -142,6 +142,6 @@ export function repoFindings(read: (path: string) => string, list: (dir: string)
     ...adrMandateFindings(adrs.map((a) => ({ id: a.file.slice(0, 8), text: a.text })), (p) => {
       const files = list("tests/");
       return p.endsWith("/") ? files.some((f) => f.startsWith(p)) : files.includes(p);
-    }),
+    }, (p) => (list("tests/").includes(p) ? read(p) : undefined)), // J-159: the test name is checked in its file
   ];
 }

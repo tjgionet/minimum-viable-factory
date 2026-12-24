@@ -67,4 +67,4 @@ This is a deliberate harness change (ADR-0041). It changes what the locked J-109
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0038-C1 The design reviewer gets a brief, an index of screenshots, and scoped retrieval [tests: tests/J-121/]
+- ADR-0038-C1 The design reviewer gets a brief, an index of screenshots, and scoped retrieval [test: tests/J-121/retrieval-review.test.ts "views the screenshots it asks for, then records findings that cite them"]

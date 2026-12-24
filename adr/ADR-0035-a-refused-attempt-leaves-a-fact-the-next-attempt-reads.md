@@ -45,6 +45,6 @@ The kit's answer is a fact: what the attempt learned, anchored and stamped, give
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0035-C1 A refused attempt leaves a fact, and the next attempt at the job reads it [tests: tests/J-117/]
-- ADR-0035-C2 A send-back keeps the job\'s last fact, unless the job\'s tests changed [tests: tests/J-118/]
-- ADR-0035-C3 The implementer\'s brief lists every failure that still applies [tests: tests/J-120/]
+- ADR-0035-C1 A refused attempt leaves a fact, and the next attempt at the job reads it [test: tests/J-117/brief-fact.test.ts "the implementer's brief shows the latest refused attempt's failures and diff, marked, after the job's brief"]
+- ADR-0035-C2 A send-back keeps the job\'s last fact, unless the job\'s tests changed [test: tests/J-118/fact-after-send-back.test.ts "after a send-back, a fact whose job's tests changed since is not shown"]
+- ADR-0035-C3 The implementer\'s brief lists every failure that still applies [test: tests/J-120/earlier-failures.test.ts "an earlier attempt's failures are listed beside the latest's, with only the latest diff"]

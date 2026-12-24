@@ -44,4 +44,4 @@ The kit's answer is section 5: "Findings with the same anchor, check type, and e
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0030-C1 Design findings are merged, by code then by a reporter [tests: tests/J-110/]
+- ADR-0030-C1 Design findings are merged, by code then by a reporter [test: tests/J-110/merge-run.test.ts "the gate merges in one commit: code's exact merge, then the reporter's groups, checked again"]

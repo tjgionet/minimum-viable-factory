@@ -26,6 +26,6 @@ The kit's rule is that code decides and LLMs propose (V6). The kit gives the hum
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0014-C1 The console stack exists; each function holds only what it needs [tests: tests/J-700/]
-- ADR-0014-C2 Approving an outcome opens a pull request; the gate merges it [tests: tests/J-703/]
-- ADR-0014-C3 Run links to GitHub's own Run page [tests: tests/J-704/]
+- ADR-0014-C1 The console stack exists; each function holds only what it needs [test: tests/J-700/console-stack.test.ts "neither role has managed policies, a permissions boundary to widen, wildcard actions, or a wildcard resource"]
+- ADR-0014-C2 Approving an outcome opens a pull request; the gate merges it [test: tests/J-703/gate-merge.test.ts "an approved outcome's pull request, with its checks passed, is merged"]
+- ADR-0014-C3 Run links to GitHub's own Run page [test: tests/J-704/run-link.test.ts "the Run link points to this repository's factory workflow page in GitHub"]

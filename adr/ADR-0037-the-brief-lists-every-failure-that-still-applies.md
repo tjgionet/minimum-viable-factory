@@ -36,4 +36,4 @@ Both sets fit on the screen together. The implementer only ever saw half of them
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0037-C1 The implementer\'s brief lists every failure that still applies [tests: tests/J-120/]
+- ADR-0037-C1 The implementer\'s brief lists every failure that still applies [test: tests/J-120/earlier-failures.test.ts "an earlier attempt's failures are listed beside the latest's, with only the latest diff"]
