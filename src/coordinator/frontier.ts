@@ -6,12 +6,20 @@ import { pendingReplacements } from "../planning/criteria.ts";
 import type { CheckType, GraphNode, GraphStore } from "../store/graph-store.ts";
 import { provenJobIds } from "../proof/proven.ts";
 import { isEscalated } from "../store/attempts.ts";
+import { deliveredJobIds } from "../store/deliveries.ts";
 
 export const ATTEMPT_LIMIT = 3;
 
 export async function frontierJobs(store: GraphStore, requiredChecks: readonly CheckType[], now: Date): Promise<string[]> {
   const jobs = await store.listNodes({ graph: "prd", kind: "job" });
-  const proven = new Set(await provenJobIds(store, requiredChecks, now));
+  // J-148 (ADR-0047 points 2 and 3): a job is not proven; it is delivered. The frontier holds jobs not yet delivered
+  // whose requires are delivered, and, as a follow-up (kit SPEC section 3), a delivered job whose work no longer holds:
+  // a criterion it pursued is not proven (or, for a job with no criteria, its tests or inherited requirements fail).
+  // Nothing is recorded: whether work holds is computed each time from the evidence.
+  const delivered = new Set(await deliveredJobIds(store, requiredChecks));
+  const holding = new Set(await provenJobIds(store, requiredChecks, now));
+  const proven = new Set([...delivered].filter((j) => holding.has(j)));
+  const met = delivered;
   const requires = new Map<string, string[]>();
   for (const j of jobs) requires.set(j.id, (await store.listEdges({ kind: "requires", src: j.id })).map((e) => e.dst));
 
@@ -31,7 +39,7 @@ export async function frontierJobs(store: GraphStore, requiredChecks: readonly C
   for (const j of jobs) {
     if (j.payload?.["history"] === true) continue; // J-147: a job that left graph.md is history
     if (proven.has(j.id)) continue;
-    if (!(requires.get(j.id) ?? []).every((r) => proven.has(r))) continue;
+    if (!(requires.get(j.id) ?? []).every((r) => met.has(r))) continue;
     if (await openChallenge(store, j.id)) continue;
     if ((await failedAttempts(store, j.id)) >= ATTEMPT_LIMIT) continue;
     // A product job the gate refused three times waits for the owner (J-115, kit E9 interim).
@@ -54,11 +62,12 @@ export async function frontierJobs(store: GraphStore, requiredChecks: readonly C
 }
 
 /** Whether one of the job's proving tests, not superseded, has a failing latest run of any check type. */
-async function isRedOnMain(store: GraphStore, jobId: string): Promise<boolean> {
+async function isRedOnMain(store: GraphStore, jobId: string, checks?: readonly CheckType[]): Promise<boolean> {
   for (const e of await store.listEdges({ kind: "proves", dst: jobId })) {
     if ((await store.getNode(e.src))?.status === "superseded") continue;
     const newest = new Map<string, { at: number; passed: boolean }>();
     for (const ev of await store.listEvidence(e.src)) {
+      if (checks && !checks.includes(ev.checkType)) continue;
       const at = ev.runAt.getTime();
       const seen = newest.get(ev.checkType);
       if (!seen || at > seen.at) newest.set(ev.checkType, { at, passed: ev.passed });

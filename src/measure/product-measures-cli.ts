@@ -52,3 +52,10 @@ console.log(`Outcomes met: ${met.length} of ${outcomesAll.length}${list(met)}.`)
   const withMandates = await productStore(jobs, (f) => snap.texts.get(f), { lines: outcomeLines(graph, (p) => prds.get(p)), mandates: readEnterpriseMandates(new URL("../../enterprise/", import.meta.url).pathname) });
   console.log(`Mandates: ${[...(await mandateStatus(withMandates, new Date()))].map(([m, s]) => `${m} ${s}`).join(", ")}.`);
 }
+// J-148 (ADR-0047 point 6): per delivered job, over the last 30 days.
+{
+  const { deliveryMeasures } = await import("./deliveries.ts");
+  const end = new Date(), start = new Date(end.getTime() - 30 * 86_400_000);
+  const d = await deliveryMeasures(store, PRODUCT_CHECKS, start, end);
+  console.log(`Delivered jobs (30 days): ${d.delivered}; WO1 median lead time ${d.leadTimeHours ?? "no value"} h; WO2 ${d.perWeek} per week; WO5 cost per delivered job ${d.costPerDelivered === null ? "no value" : `$${d.costPerDelivered}`}.`);
+}

@@ -62,7 +62,7 @@ export function deferralProblems(prd: string, provenNow: number): DeferralProble
   return out;
 }
 
-/** The rows of graph.md's Jobs table whose Status starts with "proven". */
+/** The rows of graph.md's Jobs table whose Status starts with "delivered" (J-148, ADR-0047), or "proven" before. */
 export function factoryProvenCount(graph: string): number {
   const lines = graph.split(/\r?\n/);
   const at = lines.findIndex((l) => l.trim() === "## Jobs");
@@ -70,7 +70,7 @@ export function factoryProvenCount(graph: string): number {
   let n = 0;
   for (let i = at + 1; i < lines.length && !lines[i]!.startsWith("## "); i++) {
     const c = cells(lines[i]!);
-    if (/^J-\d+$/.test(c[0] ?? "") && /^proven\b/.test(c[4] ?? "")) n++;
+    if (/^J-\d+$/.test(c[0] ?? "") && /^(?:delivered|proven)\b/.test(c[4] ?? "")) n++;
   }
   return n;
 }
