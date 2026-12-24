@@ -8,6 +8,7 @@ export type NodeStatus = "open" | "proven" | "failed" | "superseded";
 
 export type EdgeKind =
   | "spawns" | "proves" | "requires" | "constrains" | "challenges" | "supersedes" | "derived_from"
+  // "inherits" is retired (J-161, J-162; kit 0.20.0): nothing writes or reads it; the kind stays so old records load.
   | "yields" | "uses" | "triggers" | "variant_of" | "inherits" | "enforces"
   // J-135 (ADR-0045, kit 0.12.0): a job pursues criteria; a criterion serves its source; a line is part of an outcome.
   | "pursues" | "serves" | "part_of";

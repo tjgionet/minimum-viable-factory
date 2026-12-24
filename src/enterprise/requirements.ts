@@ -1,9 +1,8 @@
 // Enterprise requirements reach every job (PRD-006, J-601; ADR-0016; kit E14).
 // Each requirement lives in enterprise/<ID>/requirement.json with a title, owner, scope, status, and statement, next
-// to its own locked tests. In-force requirements are loaded as enterprise requirement nodes; drafts are not. Code
-// attaches every requirement to every job with an `inherits` edge; the unattached pairs are a measure whose target
-// is zero. Version 1 has one scope, every job; a scope the code does not know also attaches to every job, so an
-// unread scope fails closed. A requirement the loader cannot read stops the load instead of being dropped.
+// to its own locked tests. In-force requirements are loaded as enterprise requirement nodes; drafts are not. A
+// requirement the loader cannot read stops the load instead of being dropped. J-162 (kit 0.20.0): nothing holds
+// another, so no requirement attaches to a job; each is checked as itself on the product's main (J-137).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GraphStore } from "../store/graph-store.ts";
@@ -15,11 +14,6 @@ export interface RequirementFile {
   scope: string;
   status: "in-force" | "draft";
   statement: string;
-}
-
-export interface Attachment {
-  jobId: string;
-  requirementId: string;
 }
 
 const ID = /^ER-\d{3,}$/;
@@ -74,26 +68,4 @@ export async function loadRequirements(store: GraphStore, dir: string): Promise<
     added.push(r.id);
   }
   return added;
-}
-
-/** Job and requirement pairs in scope but not yet attached, sorted by job then requirement. Target: none. */
-export async function unattachedRequirements(store: GraphStore): Promise<Attachment[]> {
-  const jobs = (await store.listNodes({ graph: "prd", kind: "job" })).map((n) => n.id).sort();
-  const requirements = (await store.listNodes({ graph: "enterprise", kind: "requirement" }))
-    .filter((n) => n.status !== "superseded").map((n) => n.id).sort();
-  const attached = new Set((await store.listEdges({ kind: "inherits" })).map((e) => `${e.src}\u0000${e.dst}`));
-  const out: Attachment[] = [];
-  for (const jobId of jobs) {
-    for (const requirementId of requirements) {
-      if (!attached.has(`${jobId}\u0000${requirementId}`)) out.push({ jobId, requirementId });
-    }
-  }
-  return out;
-}
-
-/** Attaches every unattached pair and returns what it attached. */
-export async function attachRequirements(store: GraphStore): Promise<Attachment[]> {
-  const pairs = await unattachedRequirements(store);
-  for (const { jobId, requirementId } of pairs) await store.addEdge({ src: jobId, dst: requirementId, kind: "inherits" });
-  return pairs;
 }
