@@ -29,7 +29,7 @@ const records = await readRecords(githubApiCall(globalThis.fetch as any, reposit
 const snapshot = gitSnapshot(repository);
 // J-124: every call this run makes is counted, and the run record handed to the gate's ledger step.
 const ledgerCaps = capsFromEnv(env, now());
-const ledger = githubLedger({ env, role: stage, model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 32000, tool: FILES_TOOL }), caps: ledgerCaps, now, ...((repository) ? { repository: (repository)! } : {}) });
+const ledger = githubLedger({ env, role: stage, modelId: need("FACTORY_MODEL_ID"), model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 32000, tool: FILES_TOOL }), caps: ledgerCaps, now, ...((repository) ? { repository: (repository)! } : {}) });
 let result;
 try {
   result = await proposeStage({

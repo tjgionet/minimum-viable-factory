@@ -25,7 +25,7 @@ const now = () => new Date();
 const token = env["ARTIFACT_READ_TOKEN"]?.trim();
 // J-124: every call this run makes is counted, and the run record handed to the gate's ledger step.
 const ledgerCaps = capsFromEnv(env, now());
-const ledger = githubLedger({ env, role: "design-reviewer", model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 4000 }), caps: ledgerCaps, now, ...((outcomeProduct(outcomeFile)) ? { repository: (outcomeProduct(outcomeFile))! } : {}) });
+const ledger = githubLedger({ env, role: "design-reviewer", modelId: need("FACTORY_MODEL_ID"), model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 4000 }), caps: ledgerCaps, now, ...((outcomeProduct(outcomeFile)) ? { repository: (outcomeProduct(outcomeFile))! } : {}) });
 const result = await designReviewForOutcome({
   outcomeFile,
   readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),

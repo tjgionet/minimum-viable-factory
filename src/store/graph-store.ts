@@ -111,7 +111,15 @@ export interface RunRecord {
   usage: RunUsage;
   caps: RunCaps;
   error?: string;
+  /** J-403 (ADR-0008): each intent's trace, in the order the run first called the model for it. */
+  traces?: IntentTrace[];
 }
+
+/** J-403: one call of an agent's trace: a model call, or a tool call the harness answered. Hashes are SHA-256 hex. */
+export interface TraceCall { tool: string; inputSha?: string; outputSha?: string; costUsd?: number; finishedAt?: string }
+
+/** J-403: what an intent's agent was given (its brief, by hash) and every call it made; the gate sets agentVersion. */
+export interface IntentTrace { intentId: string; briefSha?: string; modelId?: string; agentVersion?: string; calls: TraceCall[]; truncated?: true }
 
 /** An escalation to a person (kit escalations table; SPEC section 8, E13). */
 export interface EscalationRecord {
