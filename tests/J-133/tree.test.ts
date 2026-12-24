@@ -152,7 +152,7 @@ test("the latest run decides, a replaced criterion needs no test, and evidence f
   const later = await store({ evidence: [J32, { file: F33a, job: "J-33", passed: true, criteria: ["J-33#1", "J-33#2"], at: T(1) }, { file: F33a, job: "J-33", passed: true, criteria: ["J-33#1"], at: T(2) }] });
   assert.deepEqual(await criteriaWithoutPassingTests(later), ["J-33#2"], "the newest record's names count");
 
-  const replaced = await store({ evidence: [J32, { file: F33a, job: "J-33", passed: true, criteria: ["J-33#1"] }], replaced: [["J-40#1", "J-33#2"]] });
+  const replaced = await store({ evidence: [J32, { file: F33a, job: "J-33", passed: true, criteria: ["J-33#1"] }], replaced: [["J-32#2", "J-33#2"]] });
   assert.ok((await provenJobIds(replaced, PRODUCT_CHECKS, NOW)).includes("J-33"));
   assert.deepEqual(await criteriaWithoutPassingTests(replaced), []);
 
@@ -172,6 +172,6 @@ test("the gap list walks the tree: lines with no criterion, and tests that name 
   assert.deepEqual(await linesWithoutCriteria(s2), ["PRD-008#3"]);
 
   // A line whose every criterion was replaced was answered by a later outcome: not a gap.
-  const s3 = await store({ replaced: [["J-40#1", "J-32#1"], ["J-40#2", "J-32#2"]] });
+  const s3 = await store({ replaced: [["J-33#1", "J-32#1"], ["J-33#2", "J-32#2"]] });
   assert.deepEqual(await linesWithoutCriteria(s3), []);
 });
