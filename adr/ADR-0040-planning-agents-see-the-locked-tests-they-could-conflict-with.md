@@ -46,4 +46,3 @@ E11 is still deferred for the product owner and the criteria reviewer, "whose in
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
 - ADR-0040-C1 The product owner and the criteria reviewer see the product's locked tests [test: tests/J-123/planning-locked-tests.test.ts "with the index the product owner reads the locked tests, then answers; without it, one call as before"]
-- ADR-0040-C2 The product owner and the criteria reviewer see the constraints a product must keep [test: tests/J-130/constraints.test.ts "with constraints the product owner's prompt has the block and its rules; without, neither"]

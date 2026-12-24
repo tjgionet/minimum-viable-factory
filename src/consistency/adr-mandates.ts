@@ -66,5 +66,17 @@ export function adrMandateFindings(adrs: readonly { id: string; text: string }[]
       }
     }
   }
+  // J-160 (kit 0.19.0 tests_with_many_criteria): a test proves one criterion; a repeated criterion is kept in the one
+  // ADR that decides it.
+  const byTest = new Map<string, string[]>();
+  for (const a of adrs) {
+    let m: AdrMandate;
+    try { m = parseAdrMandate(a.id, a.text); } catch { continue; }
+    for (const c of m.criteria) if (c.test) {
+      const k = `${c.test.path} "${c.test.name}"`;
+      (byTest.get(k) ?? byTest.set(k, []).get(k)!).push(c.id);
+    }
+  }
+  for (const [t, ids] of byTest) if (ids.length > 1) out.push(`${ids.join(", ")} all name ${t}: one test per criterion; keep the criterion in the ADR that decides it`);
   return out;
 }

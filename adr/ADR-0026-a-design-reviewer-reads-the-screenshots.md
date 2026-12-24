@@ -43,6 +43,3 @@ The kit's reviewer challenges a proof, and an open challenge blocks it (SPEC sec
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
 - ADR-0026-C1 A design reviewer reads a proven UI job's screenshots [test: tests/J-109/design-run.test.ts "reviews each proven job with its own screenshots, one call each, and skips one with none"]
-- ADR-0026-C2 Design findings are merged, by code then by a reporter [test: tests/J-110/merge-run.test.ts "the gate merges in one commit: code's exact merge, then the reporter's groups, checked again"]
-- ADR-0026-C3 Stale evidence and work built on unproven jobs are flagged [test: tests/J-112/stale-findings.test.ts "after a change to src/, a finding on a job anchored at src/ is stale and one on a job anchored elsewhere is not"]
-- ADR-0026-C4 The design reviewer gets a brief, an index of screenshots, and scoped retrieval [test: tests/J-121/retrieval-review.test.ts "views the screenshots it asks for, then records findings that cite them"]

@@ -31,8 +31,7 @@ The first product, Tic Tac Toe for young children, is a web page. Its criteria a
 - A later step: a design reviewer that reads the screenshots and records challenges, as the criteria reviewer does (J-103).
 
 ## Criteria
+- ADR-0024-C3 Products with a user interface are tested in a real browser, with Playwright [test: tests/J-106/browser-tests.test.ts "the testing agent is told to test what a person sees or taps in a real browser, with Playwright"]
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0024-C1 A product job is proven by its tests and its type check [test: tests/J-108/typecheck-evidence.test.ts "a merged job's typecheck is recorded as type_check evidence, and the job is proven only with both"]
-- ADR-0024-C2 A design reviewer reads a proven UI job's screenshots [test: tests/J-109/design-run.test.ts "reviews each proven job with its own screenshots, one call each, and skips one with none"]

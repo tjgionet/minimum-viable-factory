@@ -40,7 +40,6 @@ The owner needs a page where they shape an outcome in a live conversation with t
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0021-C1 The agent access stack exists; only agent jobs on main can use it [test: tests/J-306/agent-access.test.ts "the role trusts exactly the factory-agents subject, with no wildcard"]
 - ADR-0021-C2 The console stack exists; each function holds only what it needs [test: tests/J-700/console-stack.test.ts "neither role has managed policies, a permissions boundary to widen, wildcard actions, or a wildcard resource"]
 - ADR-0021-C3 Only the owner can sign in [test: tests/J-701/sign-in.test.ts "another GitHub user signing in gets no session"]
 - ADR-0021-C4 The product owner conversation is live and can only draft [test: tests/J-702/chat.test.ts "the call goes to the pinned model, with exactly the draft tool and nothing else"]

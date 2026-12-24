@@ -52,4 +52,3 @@ The rules of this decision that code checks, each with the tests that prove it (
 
 - ADR-0022-C1 Product owner breaks an outcome into jobs, in the product's own graph [test: tests/J-102/product-owner.test.ts "a product repository with no graph.md yet gets a new one holding the outcome and its jobs"]
 - ADR-0022-C2 The gate closes the pull request of an implementation it refused [test: tests/J-119/close-refused.test.ts "an open pull request the gate opened is commented on, then closed"]
-- ADR-0022-C3 A job is a plan item until its final pull request merges [test: tests/J-147/deliveries.test.ts "a job is delivered by its final pull request; its tests pull request alone does not deliver it"]
