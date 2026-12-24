@@ -100,7 +100,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-142 | A required `proof` check is green only when the whole tree is | J-136, J-137 | ADR-0045, ADR-0032 | open |
 | J-143 | Every factory ADR is written as criteria with tests and concepts | J-137, J-142 | ADR-0045, ADR-0033 | open |
 | J-144 | Every change is checked by code for consistency with the repository | J-141 | ADR-0046 | open |
-| J-145 | A model reads each change against what it touches, and holds it in three cases | J-144 | ADR-0046, ADR-0029 | open |
+| J-145 | A model reads each change against what it touches, and holds it in four cases | J-144 | ADR-0046, ADR-0029 | open |
 | J-146 | Jobs belong to no PRD | J-135, J-136 | ADR-0045 | open |
 | J-106 | A first real outcome is proven end to end | every other job | all | open |
 
