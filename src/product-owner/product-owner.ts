@@ -13,8 +13,8 @@
 // requires, anchors and criteria.
 import { constraintsBlock, type Constraint } from "../planning/constraints.ts";
 import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
-import { criteriaOf, splitCriterion, undecidedPairs, type CriterionNode } from "../planning/criteria.ts";
-import { prdJobs } from "../reviewer/reviewer.ts";
+import { criteriaOf, CRITERION_ID, splitCriterion, undecidedPairs, type CriterionNode } from "../planning/criteria.ts";
+import { prdCriteria, prdJobs } from "../reviewer/reviewer.ts";
 import { prdFiles } from "../build-job/product-jobs.ts";
 import { createHash } from "node:crypto";
 import { parseOutcome } from "../outcomes/parse.ts";
@@ -296,8 +296,46 @@ function insertRows(lines: string[], heading: string, header: string, rows: stri
   return [...lines.slice(0, after + 1), ...rows, ...lines.slice(after + 1)];
 }
 
+/**
+ * J-139 (ADR-0045 points 2 and 3): the PRD file. For a product of the new shape, its criteria are listed once under
+ * "## Criteria" by source ("<PRD>-C<n>", in order of first mention, identical lines once), and each job pursues its
+ * criteria; an entry that is a live criterion's ID alone is pursued, not written again. The old shape is as before.
+ */
+export function prdText(p: Proposal, outcome: { file: string; personas: string[]; doneWhen: string[] }, factoryRepository: string,
+  o: { shape: "new" | "old" }): string {
+  const anchors = (j: ProposedJob) => j.anchors.map((a) => `\`${a}\``).join(", ");
+  const head = [`# ${p.prd.id}: ${p.prd.title}`, "", `Outcome: ${outcome.file} in ${factoryRepository}, approved by the owner.`,
+    `Personas: ${outcome.personas.join(", ")}`, "", "## Done when", ...outcome.doneWhen.map((d) => `- ${d}`), ""];
+  const jobHead = (j: ProposedJob) => [`### ${j.id} ${j.title}`, `Requires: ${j.requires.length > 0 ? j.requires.join(", ") : "none"}. Anchors: ${anchors(j)}.`];
+  if (o.shape === "old") {
+    return [...head, "## Jobs", "", ...p.jobs.flatMap((j) => [...jobHead(j), "", ...j.criteria.map((c) => `- ${c.trim()}`), ""])].join("\n");
+  }
+  const ids = new Map<string, string>();
+  const listed: string[] = [];
+  const idOf = (line: string): string => {
+    const t = line.trim();
+    if (CRITERION_ID.test(t)) return t;
+    if (!ids.has(t)) { ids.set(t, `${p.prd.id}-C${ids.size + 1}`); listed.push(`- ${ids.get(t)} ${t}`); }
+    return ids.get(t)!;
+  };
+  const pursued = p.jobs.map((j) => [...new Set(j.criteria.map(idOf))]);
+  return [...head, "## Criteria", ...listed, "", "## Jobs", "",
+    ...p.jobs.flatMap((j, i) => [...jobHead(j), `Pursues: ${pursued[i]!.join(", ")}.`, ""])].join("\n");
+}
+
+/** J-139: an entry that is a criterion's ID alone must name a live criterion of the product. */
+export function checkPursuedIds(proposal: Proposal, live: ReadonlySet<string>): { ok: true } | Refused {
+  for (const j of proposal.jobs) {
+    for (const line of j.criteria) {
+      const t = line.trim();
+      if (CRITERION_ID.test(t) && !live.has(t)) return refuse(REFUSALS.badProposal, `${j.id} pursues ${t}, which is not a live criterion of the product`);
+    }
+  }
+  return { ok: true };
+}
+
 function buildPatch(p: Proposal, outcome: { file: string; title: string; personas: string[]; doneWhen: string[] },
-  factoryRepository: string, graph: string | undefined): ProductPatch {
+  factoryRepository: string, graph: string | undefined, shape: "new" | "old" = "old"): ProductPatch {
   const prdPath = `prd/${p.prd.id}-${slug(p.prd.title)}.md`;
   const anchors = (j: ProposedJob) => j.anchors.map((a) => `\`${a}\``).join(", ");
   const base = graph ?? "# Graph\n\nThe product's PRD graph. Status is a cache: the factory's proof query decides what is proven.\n";
@@ -305,25 +343,7 @@ function buildPatch(p: Proposal, outcome: { file: string; title: string; persona
   lines = insertRows(lines, "Outcomes", OUTCOMES_HEADER, [row([`[${p.prd.id}](${prdPath})`, p.prd.title, outcome.file])]);
   lines = insertRows(lines, "Jobs", JOBS_HEADER, p.jobs.map((j) => row([j.id, j.title, j.requires.join(", "), anchors(j), "open"])));
 
-  const prd = [
-    `# ${p.prd.id}: ${p.prd.title}`,
-    "",
-    `Outcome: ${outcome.file} in ${factoryRepository}, approved by the owner.`,
-    `Personas: ${outcome.personas.join(", ")}`,
-    "",
-    "## Done when",
-    ...outcome.doneWhen.map((d) => `- ${d}`),
-    "",
-    "## Jobs",
-    "",
-    ...p.jobs.flatMap((j) => [
-      `### ${j.id} ${j.title}`,
-      `Requires: ${j.requires.length > 0 ? j.requires.join(", ") : "none"}. Anchors: ${anchors(j)}.`,
-      "",
-      ...j.criteria.map((c) => `- ${c.trim()}`),
-      "",
-    ]),
-  ].join("\n");
+  const prd = prdText(p, outcome, factoryRepository, { shape });
 
   return {
     repository: p.repository,
@@ -423,6 +443,7 @@ function usesServes(proposal: Proposal): boolean {
 export function checkServes(proposal: Proposal, doneWhen: number): { ok: true } | Refused {
   for (const j of proposal.jobs) {
     for (const [i, line] of j.criteria.entries()) {
+      if (CRITERION_ID.test(line.trim())) continue; // J-139: a live criterion pursued by its ID serves its own lines
       let serves: number[] | undefined;
       try { serves = splitCriterion(line).serves; } catch { serves = undefined; }
       if (serves === undefined || serves.length === 0) return refuse(REFUSALS.badProposal, `${j.id}#${i + 1} names no outcome line it serves; end its tag with "serves N" (1 to ${doneWhen})`);
@@ -482,6 +503,9 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
   const instructions = o.constraints !== undefined ? `${PRODUCT_OWNER_INSTRUCTIONS}\n${PRODUCT_OWNER_CONSTRAINT_RULES}` : PRODUCT_OWNER_INSTRUCTIONS;
   let output: string;
   let live: CriterionNode[] = [];
+  // J-139: the product's shape, and its live criterion IDs of either form, for criteria pursued by ID.
+  let shape: "new" | "old" = "old";
+  const liveIds = new Set<string>();
   // J-133: once the product's PRDs name the lines their criteria serve, every new criterion must too.
   let adopted = false;
   let retry: ((refused: string, refusal: Refused) => Promise<string>) | undefined;
@@ -491,6 +515,14 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
     // J-129: the live criteria by subject, computed by code from the PRDs graph.md links.
     live = await liveCriteria(graph, o.planning.read);
     adopted = await servesAdopted(graph, o.planning.read);
+    if (graph !== undefined) {
+      for (const path of prdFiles(graph)) {
+        const text = await o.planning.read(path);
+        if (text === undefined) continue;
+        if (/^##\s+Criteria\s*$/im.test(text)) { shape = "new"; for (const c of prdCriteria(text)) liveIds.add(c.id); }
+      }
+      for (const n of live) liveIds.add(n.id);
+    }
     const subjects = liveSubjectsBlock(live);
     const prompt = buildPrompt(`${instructions}\n${PRODUCT_OWNER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning), { label: `the live criteria of ${repository}, by subject`, content: subjects || "(none has a subject yet)" }], marker);
     output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
@@ -510,13 +542,15 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
       const served = checkServes(checked.proposal, outcome.doneWhen.length);
       if (!served.ok) return served;
     }
+    const pursued = checkPursuedIds(checked.proposal, liveIds);
+    if (!pursued.ok) return pursued;
     const paired = checkPairs(checked.proposal, live);
     return paired.ok ? checked : paired;
   };
   let result = check(output);
   if (!result.ok && result.reason === REFUSALS.undecidedPair && retry !== undefined) result = check(await retry(output, result));
   if (!result.ok) return result;
-  return { ok: true, proposal: result.proposal, patch: buildPatch(result.proposal, outcome, o.factoryRepository, graph) };
+  return { ok: true, proposal: result.proposal, patch: buildPatch(result.proposal, outcome, o.factoryRepository, graph, shape) };
 }
 
 // ---- the gate's check before it applies a patch ----
