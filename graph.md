@@ -104,7 +104,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-146 | Jobs belong to no PRD | J-135, J-136 | ADR-0045 | open |
 | J-147 | A job is a plan item until its final pull request merges | J-146 | ADR-0047, ADR-0022 | open |
 | J-148 | Nothing records whether a job is proven | J-147, J-136 | ADR-0047, ADR-0033, ADR-0041 | open |
-| J-106 | A first real outcome is proven end to end | every other job | all | open |
+| J-106 | A first real outcome is proven end to end | J-101, J-102, J-103, J-104, J-105 | all | open |
 
 The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (PRD-001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.
 
@@ -112,28 +112,43 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 
 | ADR | Decision | Status |
 |---|---|---|
-| [ADR-0002](adr/ADR-0002-github-actions-owner-only.md) | GitHub Actions in this repository, started only by its owner | Accepted |
+| [ADR-0002](adr/ADR-0002-github-actions-owner-only.md) | Runs on GitHub Actions in this repository, started only by its owner | Accepted |
 | [ADR-0004](adr/ADR-0004-agents-push-branches-gate-merges.md) | Agents push branches; only the gate merges to main | Accepted |
-| [ADR-0005](adr/ADR-0005-locked-tests-and-required-checks.md) | Tests locked by path; required checks for version 1 | Accepted |
-| [ADR-0007](adr/ADR-0007-untrusted-input-and-tool-allowlist.md) | Outside content is data; tool allowlist per role | Accepted |
+| [ADR-0005](adr/ADR-0005-locked-tests-and-required-checks.md) | Tests are locked by path; required checks for version 1 | Accepted |
+| [ADR-0007](adr/ADR-0007-untrusted-input-and-tool-allowlist.md) | Outside content is data, and every tool an agent can use is allowlisted | Accepted |
 | [ADR-0008](adr/ADR-0008-traces.md) | Every agent run leaves a trace written by code | Accepted |
-| [ADR-0009](adr/ADR-0009-dependencies-verified.md) | Dependencies verified by code; TypeScript and npm first | Accepted |
+| [ADR-0009](adr/ADR-0009-dependencies-verified.md) | Dependencies are verified by code before merge | Accepted |
 | [ADR-0011](adr/ADR-0011-factory-in-typescript.md) | The factory is written in TypeScript | Accepted |
-| [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Bedrock with no stored secret | Accepted |
-| [ADR-0021](adr/ADR-0021-one-front-door-for-the-product-owner-interface.md) | One front door serves the product owner interface; approvals go through a separate pull-request function | Accepted |
+| [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Amazon Bedrock, with no stored secret | Accepted |
 | [ADR-0014](adr/ADR-0014-changes-reach-main-through-the-gate.md) | Outcomes need the owner's approval; everything else reaches main through the gate | Accepted |
-| [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Auth and provisioning failures logged with their reason, in CloudWatch, from the first deploy | Accepted |
-| [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements attach to every job; three in v1, including source-and-identity access | Accepted |
+| [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Every authentication and provisioning failure is logged with its reason, in CloudWatch, from the first deploy | Accepted |
+| [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements attach to every job; version 1 ships three, including source-and-identity access | Accepted |
 | [ADR-0017](adr/ADR-0017-sonnet-4-6-until-5x-opens.md) | Agents use Claude Sonnet 4.6 until AWS opens the 5.x models | Accepted |
+| [ADR-0021](adr/ADR-0021-one-front-door-for-the-product-owner-interface.md) | One front door serves the product owner interface; approvals go through a separate pull-request function | Accepted |
 | [ADR-0022](adr/ADR-0022-each-product-has-its-own-repository.md) | Each product has its own repository, and its graph lives there | Accepted |
-| [ADR-0023](adr/ADR-0023-the-gate-signs-in-to-aws-for-its-key-only.md) | The gate signs in to AWS for its key and nothing else; amends ADR-0012 | Accepted |
+| [ADR-0023](adr/ADR-0023-the-gate-signs-in-to-aws-for-its-key-only.md) | The gate signs in to AWS for its key, and nothing else | Accepted |
 | [ADR-0024](adr/ADR-0024-products-with-a-ui-are-tested-in-a-browser.md) | Products with a user interface are tested in a real browser, with Playwright | Accepted |
 | [ADR-0025](adr/ADR-0025-review-rounds-are-limited-then-the-owner-decides.md) | The reviewer reviews only untested jobs, for at most two rounds; then the owner decides | Accepted |
-| [ADR-0026](adr/ADR-0026-a-design-reviewer-reads-the-screenshots.md) | A design reviewer reads a proven UI job's screenshots; its findings wait for the owner | Accepted |
-| [ADR-0027](adr/ADR-0027-a-product-job-is-proven-by-its-tests-and-its-type-check.md) | A product job is proven by its tests and its type check | Accepted |
-| [ADR-0028](adr/ADR-0028-a-locked-test-is-changed-only-in-a-tests-pull-request-the-owner-approves.md) | A locked test changes only in a tests pull request the owner approves | Accepted |
-| [ADR-0029](adr/ADR-0029-agent-changes-are-versioned-and-lessons-must-be-general.md) | An agent's version is recorded on its work; prompt lessons must be general | Accepted |
-| [ADR-0030](adr/ADR-0030-design-findings-are-merged-by-code-then-by-a-reporter.md) | Design findings are merged, by code then by a reporter; the owner still decides each | Accepted |
+| [ADR-0026](adr/ADR-0026-a-design-reviewer-reads-the-screenshots.md) | A design reviewer reads a proven UI job's screenshots; what it finds waits for the owner | Accepted |
+| [ADR-0027](adr/ADR-0027-a-product-job-is-proven-by-its-tests-and-its-type-check.md) | A product job is proven by its tests and its type check; product review is deferred, with a reason | Accepted |
+| [ADR-0029](adr/ADR-0029-agent-changes-are-versioned-and-lessons-must-be-general.md) | An agent's version is recorded on all its work; a lesson in a prompt must hold for any product of its kind | Accepted |
+| [ADR-0030](adr/ADR-0030-design-findings-are-merged-by-code-then-by-a-reporter.md) | Design findings are merged, first by code, then by a reporter; the owner still decides each | Accepted |
+| [ADR-0031](adr/ADR-0031-builders-get-a-brief-an-index-and-scoped-retrieval.md) | The test writer and the implementer get a capped brief, an index, and scoped retrieval | Accepted |
+| [ADR-0032](adr/ADR-0032-evidence-follows-the-code.md) | Evidence follows the code: every change re-proves every job, and what fails is flagged, with what was built on it | Accepted |
+| [ADR-0033](adr/ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md) | Deferrals are revisited by a check, not by memory, starting with a review of all of them now | Accepted |
+| [ADR-0034](adr/ADR-0034-model-conversations-use-prompt-caching-and-the-meter-prices-it.md) | Model conversations use prompt caching, and the meter prices cached tokens | Accepted |
+| [ADR-0035](adr/ADR-0035-a-refused-attempt-leaves-a-fact-the-next-attempt-reads.md) | A refused attempt leaves a fact, and the next attempt at the job reads it | Accepted |
+| [ADR-0036](adr/ADR-0036-a-send-back-keeps-the-last-fact-unless-the-tests-changed.md) | A send-back keeps the job's last fact, unless the job's tests changed | Accepted |
+| [ADR-0037](adr/ADR-0037-the-brief-lists-every-failure-that-still-applies.md) | The implementer's brief lists every failure that still applies, not only the latest attempt's | Accepted |
+| [ADR-0038](adr/ADR-0038-the-design-reviewer-gets-a-brief-an-index-and-scoped-retrieval.md) | The design reviewer gets a brief, an index of screenshots, and scoped retrieval | Accepted |
+| [ADR-0039](adr/ADR-0039-a-jobs-new-tests-must-fail-before-its-code.md) | A job's new tests must fail before its code; if they pass, the owner decides | Accepted |
+| [ADR-0040](adr/ADR-0040-planning-agents-see-the-locked-tests-they-could-conflict-with.md) | The product owner and the criteria reviewer get an index of the product's locked tests, and retrieval | Accepted |
+| [ADR-0041](adr/ADR-0041-a-test-changes-only-under-a-rule-the-gate-checks.md) | A test changes only under a rule the gate checks; the owner approves outcomes, not test edits | Accepted |
+| [ADR-0042](adr/ADR-0042-criteria-are-graph-nodes-with-subjects-and-a-new-outcome-names-what-it-replaces.md) | Criteria are graph nodes with a subject, and a new outcome names the criteria it replaces | Accepted |
+| [ADR-0044](adr/ADR-0044-planning-agents-see-the-constraints-a-product-must-keep.md) | The product owner and the criteria reviewer see the constraints a product must keep | Accepted |
+| [ADR-0045](adr/ADR-0045-sources-are-manifested-by-criteria-and-the-criterion-is-what-is-proven.md) | Sources are manifested by criteria, and the criterion is what is proven | Accepted |
+| [ADR-0046](adr/ADR-0046-every-change-is-checked-for-consistency-with-the-repository.md) | Every change is checked for consistency with the repository | Accepted |
+| [ADR-0047](adr/ADR-0047-mandates-and-jobs-without-proof-or-status.md) | Mandates, and jobs without proof or status | Accepted |
 
 Edges: ADR-0014 limits `pusher` to opening pull requests.
 

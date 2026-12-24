@@ -20,5 +20,5 @@ The kit requires tests to be written from the PRD before implementation, and tha
 
 ## Consequences
 
-- Changing a test after it is locked takes a new testing intent and the owner's approval, which is slower by design.
+- Changing a test after it is locked takes a new testing intent and the owner's approval, which is slower by design. Since [ADR-0041](ADR-0041-a-test-changes-only-under-a-rule-the-gate-checks.md), a test changes under a rule the gate checks; only what no rule allows waits for the owner.
 - Tests must assert effects, such as stored data or a returned value, not signals that usually come with success (kit SPEC section 6). The reviewer checks this before tests are locked.
