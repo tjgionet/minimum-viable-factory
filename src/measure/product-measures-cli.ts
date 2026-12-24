@@ -6,8 +6,8 @@ import { githubApiCall, readRecords } from "../store/github-records.ts";
 import { parseProductJobs, prdFiles } from "../build-job/product-jobs.ts";
 import { productMeasures } from "./product-measures.ts";
 import { runSummary } from "./outcomes.ts";
-import { criteriaWithoutTests, testsWithoutCriteria, undecidedPairsIn } from "../planning/gaps.ts";
-import { productStore } from "../build-job/product-jobs.ts";
+import { criteriaWithoutPassingTests, criteriaWithoutTests, linesWithoutCriteria, testsNamingNoCriterion, testsWithoutCriteria, undecidedPairsIn } from "../planning/gaps.ts";
+import { outcomeLines, productStore } from "../build-job/product-jobs.ts";
 
 const repository = process.argv[2] ?? "";
 if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(repository)) throw new Error("give the product repository, owner/name");
@@ -24,10 +24,14 @@ console.log(`Resting on: ${m.runs} run record(s)${m.unpricedCalls ? ` (${m.unpri
 
 // J-128 (ADR-0042): the product graph's gaps.
 const jobs = parseProductJobs(graph, (p) => prds.get(p));
-const store = await productStore(jobs, (f) => snap.texts.get(f));
+const store = await productStore(jobs, (f) => snap.texts.get(f), { lines: outcomeLines(graph, (p) => prds.get(p)) });
 const noTest = await criteriaWithoutTests(store);
 const orphans = await testsWithoutCriteria(store);
 console.log(`Gaps: ${noTest.length} criterion(s) with no test${noTest.length ? ` (${noTest.slice(0, 20).join(", ")}${noTest.length > 20 ? ", …" : ""})` : ""}; ${orphans.length} test(s) with no criterion${orphans.length ? ` (${orphans.slice(0, 20).join(", ")})` : ""}.`);
 // J-129 (ADR-0042 point 3): same-subject pairs no criterion has decided.
 const pairs = await undecidedPairsIn(store);
 console.log(`Undecided pairs: ${pairs.length}${pairs.length ? ` (${pairs.slice(0, 40).map((p) => `${p.by} ~ ${p.other}: ${p.subject}`).join("; ")}${pairs.length > 40 ? "; …" : ""})` : ""}.`);
+// J-133 (ADR-0042 points 1 and 5): the tree outcome line -> criterion -> test -> evidence.
+const list = (xs: string[]) => (xs.length ? ` (${xs.slice(0, 20).join(", ")}${xs.length > 20 ? ", …" : ""})` : "");
+const noCriterion = await linesWithoutCriteria(store), unprovenCriteria = await criteriaWithoutPassingTests(store), untagged = await testsNamingNoCriterion(store);
+console.log(`Tree: ${noCriterion.length} outcome line(s) no criterion serves${list(noCriterion)}; ${unprovenCriteria.length} criterion(s) no passing test names${list(unprovenCriteria)}; ${untagged.length} test file(s) naming no criterion${list(untagged)}.`);

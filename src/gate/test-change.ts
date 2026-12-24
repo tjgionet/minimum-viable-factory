@@ -4,8 +4,14 @@
 // why the change must wait for the owner. Adding a new test file needs no rule. The implementer never reaches here:
 // the gate refuses any implementation patch that touches tests/ (ADR-0005).
 import { testNames } from "../planning/locked-tests.ts";
+import { stripCriterionTags, testCriteria } from "../planning/criteria.ts";
 
-export type TestChangeRule = "new-file" | "named-by-outcome" | "replaced-criterion" | "own-unproven" | "broken-typecheck" | "flaky";
+/** A file's text with every criterion tag taken out of its test names (J-133). */
+function stripTags(source: string): string {
+  return source.replace(/\s*\[J-[0-9]{1,6}#[0-9]{1,3}(?:\s*,\s*J-[0-9]{1,6}#[0-9]{1,3})*\]/g, "");
+}
+
+export type TestChangeRule = "new-file" | "named-by-outcome" | "replaced-criterion" | "own-unproven" | "broken-typecheck" | "flaky" | "criterion-tags" | "retired";
 
 export interface ChangedFile { path: string; status: "added" | "modified" | "removed" | "renamed"; before?: string; after?: string }
 
@@ -22,6 +28,8 @@ export interface TestChangeFacts {
   flaky: ReadonlySet<string>;
   /** J-127: jobs with a criterion the owner confirmed as replaced by a later outcome (ADR-0042 point 4). */
   replacedJobs?: ReadonlySet<string>;
+  /** J-133: the criteria the owner confirmed as replaced (ADR-0042 point 4: a test of only those is retired). */
+  replacedCriteria?: ReadonlySet<string>;
 }
 
 export type TestChangeDecision =
@@ -49,16 +57,27 @@ export function checkTestChange(files: readonly ChangedFile[], facts: TestChange
   for (const f of files) {
     const m = TEST_PATH.exec(f.path);
     if (!m) return { ok: false, detail: `${f.path} is not a test file; a tests pull request changes only tests/` };
+    if (f.status === "removed") {
+      // J-133 (ADR-0042 point 4): a file whose every test names only replaced criteria is retired by rule.
+      const tests = testCriteria(f.before ?? "");
+      const replaced = facts.replacedCriteria ?? new Set<string>();
+      if (tests.length > 0 && tests.every((t) => t.criteria.length > 0 && t.criteria.every((c) => replaced.has(c)))) {
+        rules.push({ path: f.path, rule: "retired", evidence: `every test in it proves only replaced criteria (${[...new Set(tests.flatMap((t) => t.criteria))].join(", ")})` });
+        continue;
+      }
+    }
     if (f.status === "removed" || f.status === "renamed") return { ok: false, detail: `${f.path} would be ${f.status}; only the owner removes a test` };
     if (f.status === "added") { rules.push({ path: f.path, rule: "new-file", evidence: "a new test file" }); continue; }
-    const before = testNames(f.before ?? "");
-    const after = new Set(testNames(f.after ?? ""));
+    // J-133: a test's criterion tags are not part of its name, so adding or changing them loses no test.
+    const before = testNames(f.before ?? "").map(stripCriterionTags);
+    const after = new Set(testNames(f.after ?? "").map(stripCriterionTags));
     const lost = before.filter((n) => !after.has(n));
     if (lost.length > 0) return { ok: false, detail: `${f.path} would lose the test "${lost[0]}"; only the owner removes a test` };
     if (/\.(skip|fixme|fail)\(/.test(f.after ?? "") && !/\.(skip|fixme|fail)\(/.test(f.before ?? "")) {
       return { ok: false, detail: `${f.path} would skip or expect a test to fail; only the owner does that` };
     }
     const job = m[1]!;
+    if (stripTags(f.before ?? "") === stripTags(f.after ?? "")) { rules.push({ path: f.path, rule: "criterion-tags", evidence: "only the criteria its tests name changed" }); continue; }
     if (named.has(f.path)) rules.push({ path: f.path, rule: "named-by-outcome", evidence: named.get(f.path)! });
     else if (facts.replacedJobs?.has(job)) rules.push({ path: f.path, rule: "replaced-criterion", evidence: `a criterion of ${job} was replaced by a later outcome, with the owner's yes` });
     else if (!facts.proven.has(job) && !facts.everPassed.has(job)) rules.push({ path: f.path, rule: "own-unproven", evidence: `${job} is not proven and has no passing evidence` });

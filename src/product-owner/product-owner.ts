@@ -402,6 +402,35 @@ async function liveCriteria(graph: string | undefined, read: (path: string) => P
   return nodes.filter((n) => !replaced.has(n.id));
 }
 
+/** J-133: whether any of the product's PRDs already names the outcome lines a criterion serves. */
+async function servesAdopted(graph: string | undefined, read: (path: string) => Promise<string | undefined>): Promise<boolean> {
+  if (graph === undefined) return false;
+  for (const path of prdFiles(graph)) {
+    const text = await read(path);
+    if (text !== undefined && prdJobs(text).some((j) => j.serves?.some((s) => s !== undefined))) return true;
+  }
+  return false;
+}
+
+/** J-133: whether a proposal names any line a criterion serves; then every criterion must. */
+function usesServes(proposal: Proposal): boolean {
+  return proposal.jobs.some((j) => j.criteria.some((line) => { try { return splitCriterion(line).serves !== undefined; } catch { return false; } }));
+}
+
+/** J-133 (ADR-0042 point 1): refuses a proposal whose criterion serves no line of the outcome's Done when, or one it lacks. */
+export function checkServes(proposal: Proposal, doneWhen: number): { ok: true } | Refused {
+  for (const j of proposal.jobs) {
+    for (const [i, line] of j.criteria.entries()) {
+      let serves: number[] | undefined;
+      try { serves = splitCriterion(line).serves; } catch { serves = undefined; }
+      if (serves === undefined || serves.length === 0) return refuse(REFUSALS.badProposal, `${j.id}#${i + 1} names no outcome line it serves; end its tag with "serves N" (1 to ${doneWhen})`);
+      const bad = serves.find((n) => n < 1 || n > doneWhen);
+      if (bad !== undefined) return refuse(REFUSALS.badProposal, `${j.id}#${i + 1} serves line ${bad}, but the outcome has ${doneWhen} Done when line(s)`);
+    }
+  }
+  return { ok: true };
+}
+
 /** J-129 (ADR-0042 point 3): refuses a proposal whose new criterion leaves a same-subject pair with a live one undecided. */
 export function checkPairs(proposal: Proposal, live: readonly CriterionNode[]): { ok: true } | Refused {
   const proposed = proposal.jobs.flatMap((j) => j.criteria.map((line, i) => {
@@ -451,12 +480,15 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
   const instructions = o.constraints !== undefined ? `${PRODUCT_OWNER_INSTRUCTIONS}\n${PRODUCT_OWNER_CONSTRAINT_RULES}` : PRODUCT_OWNER_INSTRUCTIONS;
   let output: string;
   let live: CriterionNode[] = [];
+  // J-133: once the product's PRDs name the lines their criteria serve, every new criterion must too.
+  let adopted = false;
   let retry: ((refused: string, refusal: Refused) => Promise<string>) | undefined;
   if (o.planning === undefined) {
     output = (await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, blocks, marker) })).output;
   } else {
     // J-129: the live criteria by subject, computed by code from the PRDs graph.md links.
     live = await liveCriteria(graph, o.planning.read);
+    adopted = await servesAdopted(graph, o.planning.read);
     const subjects = liveSubjectsBlock(live);
     const prompt = buildPrompt(`${instructions}\n${PRODUCT_OWNER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning), { label: `the live criteria of ${repository}, by subject`, content: subjects || "(none has a subject yet)" }], marker);
     output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
@@ -472,6 +504,10 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
   const check = (text: string) => {
     const checked = checkProposal(text, { repository, factoryRepository: o.factoryRepository, productGraph });
     if (!checked.ok) return checked;
+    if (adopted || usesServes(checked.proposal)) {
+      const served = checkServes(checked.proposal, outcome.doneWhen.length);
+      if (!served.ok) return served;
+    }
     const paired = checkPairs(checked.proposal, live);
     return paired.ok ? checked : paired;
   };

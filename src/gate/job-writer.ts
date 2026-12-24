@@ -98,7 +98,7 @@ export function jobWriter(o: GateAppOptions & {
     }
     if (top !== patch.job) throw new Refusal(JOB_WRITER_REFUSALS.notOnFrontier, `${patch.job} is not the top of the frontier (${top ?? "none"} is)`);
 
-    const checked = checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: g.repositories, anchors: job.anchors });
+    const checked = checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: g.repositories, anchors: job.anchors, criteria: job.criteria.map((_, i) => `${job.id}#${i + 1}`) });
     if (!checked.ok) throw new Refusal(JOB_WRITER_REFUSALS.badPatch, `${checked.reason}: ${checked.detail}`);
 
     const tests = await c.call(`${c.contentsPath(`tests/${patch.job}`)}?ref=${patch.baseSha}`);

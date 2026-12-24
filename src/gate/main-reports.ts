@@ -59,6 +59,8 @@ export interface MainRun {
   commit: string;
   test?: { passed: boolean; link: string; at: Date; unit?: Map<string, boolean>; browser?: Map<string, boolean> };
   typecheck?: { passed: boolean; link: string; at: Date; errors?: Set<string> };
+  /** J-133: each test file's named criteria at the commit (src/planning/criteria.ts testCriteria). */
+  criteria?: ReadonlyMap<string, readonly string[]>;
 }
 
 const under = (path: string, anchors: readonly string[]) => anchors.some((a) => (a.endsWith("/") ? path.startsWith(a) : path === a));
@@ -74,7 +76,8 @@ export function mainEvidence(o: MainRun): Evidence[] {
     for (const f of files) {
       const report = f.endsWith(".spec.ts") ? t.browser : t.unit;
       const passed = t.passed || report?.get(f) === true;
-      out.push({ testNode: f, checkType: "integration", passed, runAt: t.at, commit: o.commit, runLink: t.link,
+      const named = o.criteria?.get(f);
+      out.push({ testNode: f, checkType: "integration", passed, runAt: t.at, commit: o.commit, runLink: t.link, ...(named ? { criteria: [...named] } : {}),
         summary: `test ${t.passed ? "passed" : passed ? "failed, but not this file" : "failed for this file"} on main at ${o.commit}` });
     }
   }

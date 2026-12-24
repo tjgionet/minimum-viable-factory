@@ -433,7 +433,7 @@ export async function proposeStage(o: {
     title: `${job.id}: ${o.stage === "tests" ? "tests" : "implementation"}`,
     files: parsed.files,
   };
-  const checked = checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: [o.repository], anchors: job.anchors });
+  const checked = checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: [o.repository], anchors: job.anchors, criteria: job.criteria.map((_, i) => `${job.id}#${i + 1}`) });
   if (!checked.ok) return { ...refused(checked.reason, checked.detail), ...read() };
   return { ok: true, status: "proposed", job: job.id, patch, usage: usage(), ...read() };
 }

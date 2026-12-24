@@ -21,7 +21,7 @@ export const REVIEW_REFUSALS = {
 export type ReviewRefusal = (typeof REVIEW_REFUSALS)[keyof typeof REVIEW_REFUSALS];
 export type ReviewRefused = { ok: false; reason: ReviewRefusal; detail: string };
 
-export interface ReviewedJob { id: string; title: string; criteria: string[]; subjects?: (string | undefined)[]; replaces?: (string[] | undefined)[]; refines?: (string[] | undefined)[]; unrelated?: (string[] | undefined)[] }
+export interface ReviewedJob { id: string; title: string; criteria: string[]; subjects?: (string | undefined)[]; replaces?: (string[] | undefined)[]; refines?: (string[] | undefined)[]; unrelated?: (string[] | undefined)[]; serves?: (number[] | undefined)[] }
 export interface Challenge { job: string; missing: string; why: string }
 
 export const MAX_OUTPUT_BYTES = 64 * 1024;
@@ -164,11 +164,28 @@ export function prdJobs(text: string): ReviewedJob[] {
       for (const k of ["refines", "unrelated"] as const) {
         if (c[k] !== undefined) { current[k] ??= []; current[k]![current.criteria.length - 1] = c[k]; }
       }
+      // J-133: the outcome's Done when lines it serves.
+      if (c.serves !== undefined) { current.serves ??= []; current.serves[current.criteria.length - 1] = c.serves; }
     }
   }
   // Subjects line up with criteria; a job with none keeps no subjects field.
   for (const j of jobs) if (j.subjects) j.subjects = j.criteria.map((_, i) => j.subjects![i]);
   for (const j of jobs) if (j.replaces) j.replaces = j.criteria.map((_, i) => j.replaces![i]);
   for (const j of jobs) for (const k of ["refines", "unrelated"] as const) if (j[k]) j[k] = j.criteria.map((_, i) => j[k]![i]);
+  for (const j of jobs) if (j.serves) j.serves = j.criteria.map((_, i) => j.serves![i]);
   return jobs;
+}
+
+/** J-133: a PRD's "## Done when" lines, in order, as the outcome gave them. */
+export function doneWhenOf(text: string): string[] {
+  const lines = text.split(/\r?\n/);
+  const at = lines.findIndex((l) => /^##\s+Done when\s*$/i.test(l));
+  if (at < 0) return [];
+  const out: string[] = [];
+  for (const line of lines.slice(at + 1)) {
+    if (/^#{1,3}\s/.test(line)) break;
+    const item = /^\s*-\s+(.*\S)\s*$/.exec(line);
+    if (item) out.push(item[1]!);
+  }
+  return out;
 }
