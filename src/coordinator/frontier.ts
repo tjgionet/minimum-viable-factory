@@ -29,6 +29,7 @@ export async function frontierJobs(store: GraphStore, requiredChecks: readonly C
   const held = new Set((await pendingReplacements(store as never, "criterion")).map((p) => p.by.split("#")[0]!));
   const eligible: GraphNode[] = [];
   for (const j of jobs) {
+    if (j.payload?.["history"] === true) continue; // J-147: a job that left graph.md is history
     if (proven.has(j.id)) continue;
     if (!(requires.get(j.id) ?? []).every((r) => proven.has(r))) continue;
     if (await openChallenge(store, j.id)) continue;

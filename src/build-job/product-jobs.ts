@@ -122,7 +122,7 @@ export function outcomeLines(graph: string, readPrd: (path: string) => string | 
 }
 
 /** The product's jobs: the Jobs table of graph.md, with each job's criteria from its PRD. Malformed is an error. */
-export function parseProductJobs(graph: string, readPrd: (path: string) => string | undefined): ProductJob[] {
+export function parseProductJobs(graph: string, readPrd: (path: string) => string | undefined, o: { delivered?: ReadonlySet<string> } = {}): ProductJob[] {
   const criteria = new Map<string, string[]>();
   const subjects = new Map<string, (string | undefined)[]>();
   const replacing = new Map<string, (string[] | undefined)[]>();
@@ -178,7 +178,8 @@ export function parseProductJobs(graph: string, readPrd: (path: string) => strin
     jobs.push({ id, title, requires: req, anchors: bare as string[], criteria: criteria.get(id) ?? [], ...(purs ? { prd: prd!, pursues: [...purs] } : own), ...(subj ? { subjects: subj } : {}), ...(repl ? { replaces: repl } : {}), ...(refi ? { refines: refi } : {}), ...(unre ? { unrelated: unre } : {}) });
   }
   for (const j of jobs) {
-    const missing = j.requires.find((r) => !jobs.some((k) => k.id === r));
+    // J-147 (ADR-0047 point 4): a job that left graph.md is met only if its final delivery is recorded.
+    const missing = j.requires.find((r) => !jobs.some((k) => k.id === r) && !o.delivered?.has(r));
     if (missing !== undefined) throw new Error(`${j.id} requires ${missing}, which is not in the Jobs table`);
   }
   return jobs;
@@ -261,6 +262,18 @@ export async function productStore(jobs: readonly ProductJob[], records?: ReadSt
       if (servesLine) for (const m of inheritable) await store.addEdge({ src: c.id, dst: m, kind: "inherits" });
     }
   }
+  // J-147 (ADR-0047 point 4): a job graph.md no longer holds is history, and its records load, only if it was
+  // delivered: a job requires it (parseProductJobs checked it against the delivered set), or the records hold its final
+  // delivery. Records of any other job graph.md does not hold are refused, as before (J-106).
+  const history = new Set<string>();
+  for (const j of jobs) for (const r of j.requires) if (!jobs.some((k) => k.id === r)) history.add(r);
+  if (records) {
+    for (const line of ((await records("nodes.jsonl")) ?? "").split("\n")) {
+      const m = /"kind":"delivery"/.test(line) && /"final":true/.test(line) ? /"job":"(J-[0-9]{1,6})"/.exec(line) : null;
+      if (m && !jobs.some((k) => k.id === m[1])) history.add(m[1]!);
+    }
+  }
+  for (const h of history) await store.addNode({ id: h, graph: "prd", kind: "job", title: h, payload: { history: true } });
   for (const j of jobs) {
     for (const r of j.requires) await store.addEdge({ src: j.id, dst: r, kind: "requires" });
     for (const a of j.anchors) await store.addAnchor(j.id, a);
