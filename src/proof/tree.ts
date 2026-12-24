@@ -1,0 +1,94 @@
+// J-136 (ADR-0045 points 1, 3 and 4; kit 0.13.0 section 7, a port of proven_criterion_ids, source_status and
+// met_outcome_ids): the criterion is what is proven; lines and outcomes are computed from proven criteria. Jobs are,
+// in src/proof/proven.ts provenJobIds. Code decides; no status field is read as proof. Tests: tests/J-136.
+import type { CheckType, Evidence, GraphStore } from "../store/graph-store.ts";
+import { replacedCriteria } from "../planning/criteria.ts";
+
+export type LineStatus = "met" | "unmet" | "replaced" | "unserved";
+
+const OUTCOME_LINE = "outcome-line";
+
+/** The latest run of each check type of a test file, a failing one winning a tie; stale evidence left out. */
+function latestByType(evidence: readonly Evidence[], stale: (ev: Evidence) => boolean): Map<CheckType, Evidence> {
+  const out = new Map<CheckType, Evidence>();
+  for (const ev of evidence) {
+    if (stale(ev)) continue;
+    const seen = out.get(ev.checkType);
+    if (!seen || ev.runAt.getTime() > seen.runAt.getTime() || (ev.runAt.getTime() === seen.runAt.getTime() && !ev.passed)) out.set(ev.checkType, ev);
+  }
+  return out;
+}
+
+/**
+ * The live criteria proven under the required check types: for each check type, at least one test proving the
+ * criterion passed at its latest run and none failed; for the integration check, a record's per-test results count for
+ * the criteria its tests name (J-134); no open challenge on the criterion. A test proves a criterion by a "proves"
+ * edge, or by its latest integration record naming it; a superseded test proves nothing.
+ */
+export async function provenCriterionIds(store: GraphStore, requiredChecks: readonly CheckType[], now: Date,
+  o: { stale?: (testNode: string, evidence: Evidence) => boolean } = {}): Promise<string[]> {
+  void now;
+  if (requiredChecks.length === 0) throw new Error("no required check types: every criterion would be proven with no evidence");
+  const replaced = await replacedCriteria(store as never);
+  const latest = new Map<string, Map<CheckType, Evidence>>();
+  const naming = new Map<string, Set<string>>();
+  for (const t of await store.listNodes({ graph: "exploration", kind: "test" })) {
+    if (t.status === "superseded") continue;
+    const byType = latestByType(await store.listEvidence(t.id), (ev) => o.stale?.(t.id, ev) === true);
+    latest.set(t.id, byType);
+    for (const c of byType.get("integration")?.criteria ?? []) (naming.get(c) ?? naming.set(c, new Set()).get(c)!).add(t.id);
+  }
+  const proven: string[] = [];
+  for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
+    if (replaced.has(c.id) || c.status === "superseded") continue;
+    let challenged = false;
+    for (const ch of await store.listEdges({ kind: "challenges", dst: c.id })) if ((await store.getNode(ch.src))?.status === "open") challenged = true;
+    if (challenged) continue;
+    const tests = new Set(naming.get(c.id) ?? []);
+    for (const e of await store.listEdges({ kind: "proves", dst: c.id })) if (latest.has(e.src)) tests.add(e.src);
+    if (tests.size === 0) continue;
+    let ok = true;
+    for (const check of requiredChecks) {
+      const results: boolean[] = [];
+      for (const t of tests) {
+        const ev = latest.get(t)!.get(check);
+        if (!ev) continue;
+        if (check === "integration" && ev.tests !== undefined) results.push(...ev.tests.filter((x) => x.criteria.includes(c.id)).map((x) => x.passed));
+        else results.push(ev.passed);
+      }
+      if (!results.includes(true) || results.includes(false)) { ok = false; break; }
+    }
+    if (ok) proven.push(c.id);
+  }
+  return proven;
+}
+
+/** Every outcome line's status, in line order, from the criteria serving it ("serves" edges, J-135). */
+export async function sourceStatus(store: GraphStore, requiredChecks: readonly CheckType[], now: Date): Promise<Map<string, LineStatus>> {
+  const proven = new Set(await provenCriterionIds(store, requiredChecks, now));
+  const replaced = await replacedCriteria(store as never);
+  const out = new Map<string, LineStatus>();
+  const lines = (await store.listNodes({ graph: "prd", kind: OUTCOME_LINE })).map((l) => l.id).sort(byLine);
+  for (const l of lines) {
+    const serving = [...new Set((await store.listEdges({ kind: "serves", dst: l })).map((e) => e.src))];
+    const live = serving.filter((c) => !replaced.has(c));
+    out.set(l, serving.length === 0 ? "unserved" : live.length === 0 ? "replaced" : live.every((c) => proven.has(c)) ? "met" : "unmet");
+  }
+  return out;
+}
+
+/** Outcomes with at least one line, every line met or replaced. */
+export async function metOutcomeIds(store: GraphStore, requiredChecks: readonly CheckType[], now: Date): Promise<string[]> {
+  const status = await sourceStatus(store, requiredChecks, now);
+  const out: string[] = [];
+  for (const o of await store.listNodes({ graph: "prd", kind: "outcome" })) {
+    const lines = (await store.listEdges({ kind: "part_of", dst: o.id })).map((e) => e.src).filter((l) => status.has(l));
+    if (lines.length > 0 && lines.every((l) => status.get(l) === "met" || status.get(l) === "replaced")) out.push(o.id);
+  }
+  return out.sort();
+}
+
+function byLine(a: string, b: string): number {
+  const [pa, na] = a.split("#"), [pb, nb] = b.split("#");
+  return pa! < pb! ? -1 : pa! > pb! ? 1 : Number(na) - Number(nb);
+}
