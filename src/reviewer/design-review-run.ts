@@ -12,7 +12,7 @@ import type { ReadState } from "../store/records.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
 import { outcomeRepository } from "../product-owner/product-owner.ts";
 import { parseOutcome } from "../outcomes/parse.ts";
-import { parseProductJobs, prdFiles, productStore, PRODUCT_CHECKS } from "../build-job/product-jobs.ts";
+import { parseProductJobs, jobFilePaths, prdFiles, productStore, PRODUCT_CHECKS } from "../build-job/product-jobs.ts";
 import { prdPathFor } from "./review-run.ts";
 import { prdJobs } from "./reviewer.ts";
 import { designDismissals, designReviewTargets } from "../store/design-findings.ts";
@@ -80,6 +80,7 @@ export async function designReviewForOutcome(o: {
   try {
     const prds = new Map<string, string | undefined>();
     for (const path of prdFiles(graph)) prds.set(path, await o.readFile(repository, path));
+    for (const path of jobFilePaths(graph, prds.values())) prds.set(path, await o.readFile(repository, path));
     const prdText = prds.get(prd);
     if (prdText === undefined) return refused(DESIGN_RUN_REFUSALS.notProposed, `${repository} has no ${prd}`);
     jobs = prdJobs(prdText);

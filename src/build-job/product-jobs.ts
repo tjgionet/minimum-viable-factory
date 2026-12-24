@@ -99,6 +99,17 @@ export function productCriteriaOf(jobs: readonly ProductJob[]): string[] {
   return [...new Set(jobs.flatMap((j) => (j.pursues ?? []).filter((x) => !x.startsWith(`${j.id}#`))))];
 }
 
+/**
+ * J-146 follow-up (J-140's move): the job files a reader must fetch beside the PRDs. A new-shape product (a PRD with
+ * "## Criteria") keeps each job no PRD holds in jobs/<J-n>.md; an old-shape product has none.
+ */
+export function jobFilePaths(graph: string, prdTexts: Iterable<string | undefined>): string[] {
+  const texts = [...prdTexts].filter((t): t is string => t !== undefined);
+  if (!texts.some((t) => /^##\s+Criteria\s*$/im.test(t))) return [];
+  const held = new Set(texts.flatMap((t) => [...t.matchAll(/^###\s+(J-[0-9]{1,6})\b/gm)].map((m) => m[1]!)));
+  return tableRows(graph.split("\n"), "Jobs", JOBS_HEADER).map((r) => cells(r)[0] ?? "").filter((id) => JOB_ID.test(id) && !held.has(id)).map((id) => `jobs/${id}.md`);
+}
+
 /** J-146: graph.md's "## Aliases" table, | Old | New |: old criterion IDs and the IDs they now have. */
 export function criterionAliases(graph: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -116,6 +127,8 @@ export function criterionAliases(graph: string): Map<string, string> {
 
 /** The aliases of the graph each jobs list came from (J-146), so productStore reads records through them. */
 const ALIASES = new WeakMap<readonly ProductJob[], ReadonlyMap<string, string>>();
+/** A new-shape product's criteria and lines, by the jobs list parsed with them, for productStore's defaults. */
+const SOURCED = new WeakMap<readonly ProductJob[], { criteria: SourceCriterion[]; lines: OutcomeLine[] }>();
 
 /** J-135: every criterion of the product's new-shape PRDs, in the Outcomes table's order. */
 export function sourceCriteria(graph: string, readPrd: (path: string) => string | undefined): SourceCriterion[] {
@@ -208,6 +221,8 @@ export function parseProductJobs(graph: string, readPrd: (path: string) => strin
     jobs.push({ id, title, requires: req, anchors: bare as string[], criteria: criteria.get(id) ?? [], ...(purs ? { ...(prd ? { prd } : {}), pursues: [...purs] } : own), ...(subj ? { subjects: subj } : {}), ...(repl ? { replaces: repl } : {}), ...(refi ? { refines: refi } : {}), ...(unre ? { unrelated: unre } : {}) });
   }
   ALIASES.set(jobs, criterionAliases(graph));
+  // J-140 follow-up: a new-shape product's criteria and lines go with its jobs, so every reader's store holds them.
+  if (shapes.has("new")) SOURCED.set(jobs, { criteria: sourceCriteria(graph, readPrd), lines: outcomeLines(graph, readPrd) });
   for (const j of jobs) {
     // J-147 (ADR-0047 point 4): a job that left graph.md is met only if its final delivery is recorded.
     const missing = j.requires.find((r) => !jobs.some((k) => k.id === r) && !o.delivered?.has(r));
@@ -232,6 +247,9 @@ function admitProductRecord(jobs: readonly ProductJob[]) {
  */
 export async function productStore(jobs: readonly ProductJob[], records?: ReadState, o: { createdAt?: ReadonlyMap<string, string>; lines?: readonly OutcomeLine[]; criteria?: readonly SourceCriterion[]; mandates?: readonly EnterpriseMandate[] } = {}): Promise<MemoryGraphStore> {
   const store = new MemoryGraphStore();
+  // J-140 follow-up: a new-shape product's criteria and lines, when the caller gave none.
+  const sourced = SOURCED.get(jobs);
+  if (sourced) o = { ...o, criteria: o.criteria ?? sourced.criteria, lines: o.lines ?? sourced.lines };
   // createdAt (J-124): when the job was proposed, for lead time (kit WO1); computed from the records by the caller.
   for (const j of jobs) {
     const created = o.createdAt?.get(j.id);

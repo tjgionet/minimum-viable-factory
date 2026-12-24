@@ -14,7 +14,7 @@ import { meteredCall } from "../product-owner/propose-run.ts";
 import { outcomeRepository } from "../product-owner/product-owner.ts";
 import { prdJobs, reviewCriteria, type Challenge, type ReviewRefusal, type ReviewedJob } from "./reviewer.ts";
 import type { ReadState } from "../store/records.ts";
-import { parseProductJobs, prdFiles, productStore } from "../build-job/product-jobs.ts";
+import { parseProductJobs, jobFilePaths, prdFiles, productStore } from "../build-job/product-jobs.ts";
 import { reviewHolds, type Hold, type WaitingChallenge } from "./rounds.ts";
 
 export const REVIEW_RUN_REFUSALS = {
@@ -133,6 +133,7 @@ export async function reviewForOutcome(o: {
     if (o.readRecords) {
       const prds = new Map<string, string | undefined>();
       for (const path of prdFiles(graph)) prds.set(path, path === prd ? prdText : await o.readFile(repository, path));
+      for (const path of jobFilePaths(graph, prds.values())) prds.set(path, await o.readFile(repository, path));
       store = await productStore(parseProductJobs(graph, (p) => prds.get(p)), await o.readRecords(repository));
     } else {
       store = await productStore(jobs.map((j) => ({ ...j, requires: [], anchors: [] })));

@@ -11,7 +11,7 @@
 //   the reviewer's challenges, and the owner's dismissals (src/gate/challenge-records.ts).
 // Tests: tests/J-106/product-records.test.ts.
 import { gateAppClient, type GateAppOptions, type RepositoryClient } from "./product-writer.ts";
-import { parseProductJobs, prdFiles, productStore, type ProductJob } from "../build-job/product-jobs.ts";
+import { parseProductJobs, jobFilePaths, prdFiles, productStore, type ProductJob } from "../build-job/product-jobs.ts";
 import { appendRecords, readRecords } from "../store/github-records.ts";
 import type { GraphStore } from "../store/graph-store.ts";
 
@@ -80,6 +80,7 @@ export function productRecords(o: GateAppOptions) {
     try {
       const prds = new Map<string, string | undefined>();
       for (const path of prdFiles(graph.text)) prds.set(path, (await c.read(path, mainSha))?.text);
+      for (const path of jobFilePaths(graph.text, prds.values())) prds.set(path, (await c.read(path, mainSha))?.text);
       return { repository, c, mainSha, jobs: parseProductJobs(graph.text, (p) => prds.get(p)) };
     } catch (e) {
       throw new RecordsRefusal(RECORDS_REFUSALS.badProductGraph, (e as Error).message);

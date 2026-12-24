@@ -19,7 +19,7 @@ import {
   gateAppClient, mergePull, readCheckRuns, readPullFiles, readPullMetadata, type GateAppOptions, type MergeResult, type RepositoryClient,
 } from "./product-writer.ts";
 import { checkJobPatch, jobBranch, type JobPatch } from "../build-job/job-patch.ts";
-import { nextProductJob, parseProductJobs, prdFiles, productCriteriaOf, PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.ts";
+import { nextProductJob, parseProductJobs, jobFilePaths, prdFiles, productCriteriaOf, PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.ts";
 import { readRecords } from "../store/github-records.ts";
 
 /** The reason codes (ADR-0015). */
@@ -83,6 +83,7 @@ export function jobWriter(o: GateAppOptions & {
     try {
       const prds = new Map<string, string | undefined>();
       for (const path of prdFiles(graph.text)) prds.set(path, (await c.read(path, patch.baseSha))?.text);
+      for (const path of jobFilePaths(graph.text, prds.values())) prds.set(path, (await c.read(path, patch.baseSha))?.text);
       jobs = parseProductJobs(graph.text, (p) => prds.get(p));
     } catch (e) {
       throw new Refusal(JOB_WRITER_REFUSALS.badProductGraph, (e as Error).message);

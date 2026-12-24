@@ -3,7 +3,7 @@
 // records, read with RECORDS_READ_TOKEN when set. Reads only; calls no model.
 import { githubFileReader } from "../reviewer/review-run.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
-import { parseProductJobs, prdFiles } from "../build-job/product-jobs.ts";
+import { parseProductJobs, jobFilePaths, prdFiles } from "../build-job/product-jobs.ts";
 import { productMeasures } from "./product-measures.ts";
 import { runSummary } from "./outcomes.ts";
 import { criterionColours, lineColours, criteriaWithoutPassingTests, criteriaWithoutTests, linesWithoutCriteria, testsNamingNoCriterion, testsWithoutCriteria, undecidedPairsIn } from "../planning/gaps.ts";
@@ -18,6 +18,7 @@ const graph = await read(repository, "graph.md");
 if (graph === undefined) throw new Error(`${repository} has no graph.md`);
 const prds = new Map<string, string | undefined>();
 for (const p of prdFiles(graph)) prds.set(p, await read(repository, p));
+for (const p of jobFilePaths(graph, prds.values())) prds.set(p, await read(repository, p));
 const snap = await readRecords(githubApiCall(globalThis.fetch as any, repository, token));
 const m = await productMeasures(parseProductJobs(graph, (p) => prds.get(p)), (f) => snap.texts.get(f), new Date());
 console.log(runSummary(m.outcomes));

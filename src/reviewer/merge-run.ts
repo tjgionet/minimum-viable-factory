@@ -8,7 +8,7 @@ import type { ReadState } from "../store/records.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
 import { outcomeRepository } from "../product-owner/product-owner.ts";
 import { parseOutcome } from "../outcomes/parse.ts";
-import { parseProductJobs, prdFiles, productStore } from "../build-job/product-jobs.ts";
+import { parseProductJobs, jobFilePaths, prdFiles, productStore } from "../build-job/product-jobs.ts";
 import { prdPathFor } from "./review-run.ts";
 import { mergeExactDuplicates, openDesignFindings } from "../store/design-findings.ts";
 import { staleDesignFindings, type ChangedSince } from "../proof/stale.ts";
@@ -60,6 +60,7 @@ export async function proposeMergesForOutcome(o: {
   try {
     const prds = new Map<string, string | undefined>();
     for (const path of prdFiles(graph)) prds.set(path, await o.readFile(repository, path));
+    for (const path of jobFilePaths(graph, prds.values())) prds.set(path, await o.readFile(repository, path));
     const store = await productStore(parseProductJobs(graph, (p) => prds.get(p)), await o.readRecords(repository));
     // Code's merge first, on this run's own copy, as the gate will make it: the reporter sees only what code could
     // not merge, and no stale finding (J-112). Stale is told after the merge, so a newer finding confirms an older one.

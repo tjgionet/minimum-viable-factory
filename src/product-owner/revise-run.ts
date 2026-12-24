@@ -13,7 +13,7 @@ import type { PlanningContext } from "../planning/locked-tests.ts";
 import { CapReached, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
 import type { ReadState } from "../store/records.ts";
-import { parseProductJobs, prdFiles, productStore, PRODUCT_CHECKS } from "../build-job/product-jobs.ts";
+import { parseProductJobs, jobFilePaths, prdFiles, productStore, PRODUCT_CHECKS } from "../build-job/product-jobs.ts";
 import { provenJobIds } from "../proof/proven.ts";
 import { prdPathFor } from "../reviewer/review-run.ts";
 import { prdJobs } from "../reviewer/reviewer.ts";
@@ -87,6 +87,7 @@ export async function reviseForOutcome(o: {
   try {
     const prds = new Map<string, string | undefined>();
     for (const path of prdFiles(graph)) prds.set(path, await o.readFile(repository, path));
+    for (const path of jobFilePaths(graph, prds.values())) prds.set(path, await o.readFile(repository, path));
     prdText = prds.get(prd);
     if (prdText === undefined) return refused(REVISE_RUN_REFUSALS.notProposed, `${repository} has no ${prd}`);
     const store = await productStore(parseProductJobs(graph, (p) => prds.get(p)), await o.readRecords(repository));
