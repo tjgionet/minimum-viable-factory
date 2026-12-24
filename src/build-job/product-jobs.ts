@@ -20,7 +20,8 @@ import type { CheckType } from "../store/graph-store.ts";
 import { MemoryGraphStore } from "../store/memory.ts";
 import { replayInto, type ReadState, type StateRecord } from "../store/records.ts";
 import { buildBrief, dispatchNext, type Brief } from "../coordinator/coordinator.ts";
-import { doneWhenOf, prdJobs } from "../reviewer/reviewer.ts";
+import { doneWhenOf, prdCriteria, prdJobs, type SourcedCriterion } from "../reviewer/reviewer.ts";
+import { latestIntegrationRun } from "../proof/proven.ts";
 
 export const CRITERION_NODE = "criterion";
 
@@ -40,7 +41,16 @@ export interface ProductJob {
   /** J-133: the PRD the job is in, and the outcome lines (its Done when, from 1) each criterion serves. */
   prd?: string;
   serves?: (number[] | undefined)[];
+  /**
+   * J-135 (ADR-0045 point 3): the criteria the job pursues, by ID. For a PRD of the new shape, from its "Pursues:"
+   * line, and the job's criteria are those criteria's texts; for the old shape, the job's own "J-n#m", where its PRD
+   * names the lines they serve.
+   */
+  pursues?: string[];
 }
+
+/** J-135: a criterion of a new-shape PRD, with the PRD it belongs to. */
+export interface SourceCriterion extends SourcedCriterion { prd: string }
 
 /** J-133 (ADR-0042 point 1): an outcome's Done when line, as a node of the product graph: "PRD-008#2". */
 export const OUTCOME_LINE = "outcome-line";
@@ -83,6 +93,22 @@ function prdLinks(graph: string): { id: string; path: string }[] {
   });
 }
 
+/** J-135: the criteria a test of the product may name: every criterion by source its jobs pursue; none for the old shape. */
+export function productCriteriaOf(jobs: readonly ProductJob[]): string[] {
+  return [...new Set(jobs.flatMap((j) => (j.pursues ?? []).filter((x) => !x.startsWith(`${j.id}#`))))];
+}
+
+/** J-135: every criterion of the product's new-shape PRDs, in the Outcomes table's order. */
+export function sourceCriteria(graph: string, readPrd: (path: string) => string | undefined): SourceCriterion[] {
+  const out: SourceCriterion[] = [];
+  for (const { id, path } of prdLinks(graph)) {
+    const text = readPrd(path);
+    if (text === undefined) throw new Error(`${path} is linked from graph.md but is not in the repository`);
+    for (const c of prdCriteria(text)) out.push({ ...c, prd: id });
+  }
+  return out;
+}
+
 /** J-133: every PRD's Done when lines, in the Outcomes table's order. */
 export function outcomeLines(graph: string, readPrd: (path: string) => string | undefined): OutcomeLine[] {
   const out: OutcomeLine[] = [];
@@ -103,10 +129,34 @@ export function parseProductJobs(graph: string, readPrd: (path: string) => strin
   const unrelating = new Map<string, (string[] | undefined)[]>();
   const prdOf = new Map<string, string>();
   const serving = new Map<string, (number[] | undefined)[]>();
+  // J-135: new-shape PRDs list their criteria once; their jobs pursue criteria by ID. A product uses one shape.
+  const sourced = new Map<string, SourcedCriterion>();
+  const pursuing = new Map<string, string[]>();
+  const shapes = new Set<"old" | "new">();
   for (const { id: prdId, path } of prdLinks(graph)) {
     const text = readPrd(path);
     if (text === undefined) throw new Error(`${path} is linked from graph.md but is not in the repository`);
+    const isNew = /^##\s+Criteria\s*$/im.test(text);
+    shapes.add(isNew ? "new" : "old");
+    if (isNew) {
+      for (const c of prdCriteria(text)) {
+        if (sourced.has(c.id)) throw new Error(`${c.id} is in two PRDs`);
+        sourced.set(c.id, c);
+      }
+      for (const j of prdJobs(text)) {
+        prdOf.set(j.id, prdId);
+        if (!j.pursues || j.pursues.length === 0) throw new Error(`${j.id} pursues no criterion: give it a line "Pursues: ${prdId}-C1, …"`);
+        pursuing.set(j.id, j.pursues);
+      }
+      continue;
+    }
     for (const j of prdJobs(text)) { prdOf.set(j.id, prdId); if (j.serves) serving.set(j.id, j.serves); criteria.set(j.id, j.criteria); if (j.subjects) subjects.set(j.id, j.subjects); if (j.replaces) replacing.set(j.id, j.replaces); if (j.refines) refining.set(j.id, j.refines); if (j.unrelated) unrelating.set(j.id, j.unrelated); }
+  }
+  if (shapes.size > 1) throw new Error("the product's PRDs mix two shapes: list criteria under \"## Criteria\" with \"Pursues:\" lines in every PRD, or in none");
+  for (const [job, ids] of pursuing) {
+    const missing = ids.find((x) => !sourced.has(x));
+    if (missing !== undefined) throw new Error(`${job} pursues ${missing}, which no PRD of the product lists`);
+    criteria.set(job, ids.map((x) => sourced.get(x)!.text));
   }
   const jobs: ProductJob[] = [];
   for (const row of tableRows(graph.split("\n"), "Jobs", JOBS_HEADER)) {
@@ -122,8 +172,9 @@ export function parseProductJobs(graph: string, readPrd: (path: string) => strin
     if (bare.some((a) => a === undefined)) throw new Error(`${id}'s anchors are not a list of \`paths\`: ${anchors}`);
     const subj = subjects.get(id);
     const repl = replacing.get(id), refi = refining.get(id), unre = unrelating.get(id);
-    const prd = prdOf.get(id), serv = serving.get(id);
-    jobs.push({ id, title, requires: req, anchors: bare as string[], criteria: criteria.get(id) ?? [], ...(prd && serv ? { prd, serves: serv } : {}), ...(subj ? { subjects: subj } : {}), ...(repl ? { replaces: repl } : {}), ...(refi ? { refines: refi } : {}), ...(unre ? { unrelated: unre } : {}) });
+    const prd = prdOf.get(id), serv = serving.get(id), purs = pursuing.get(id);
+    const own = prd && serv ? { prd, serves: serv, pursues: (criteria.get(id) ?? []).map((_, i) => `${id}#${i + 1}`) } : {};
+    jobs.push({ id, title, requires: req, anchors: bare as string[], criteria: criteria.get(id) ?? [], ...(purs ? { prd: prd!, pursues: [...purs] } : own), ...(subj ? { subjects: subj } : {}), ...(repl ? { replaces: repl } : {}), ...(refi ? { refines: refi } : {}), ...(unre ? { unrelated: unre } : {}) });
   }
   for (const j of jobs) {
     const missing = j.requires.find((r) => !jobs.some((k) => k.id === r));
@@ -146,15 +197,16 @@ function admitProductRecord(jobs: readonly ProductJob[]) {
  * The product's jobs, and then its records if given, as a graph store for the coordinator's code and the proof
  * query. Throws, naming the file and line, if a record is refused or names a job the graph does not have.
  */
-export async function productStore(jobs: readonly ProductJob[], records?: ReadState, o: { createdAt?: ReadonlyMap<string, string>; lines?: readonly OutcomeLine[] } = {}): Promise<MemoryGraphStore> {
+export async function productStore(jobs: readonly ProductJob[], records?: ReadState, o: { createdAt?: ReadonlyMap<string, string>; lines?: readonly OutcomeLine[]; criteria?: readonly SourceCriterion[] } = {}): Promise<MemoryGraphStore> {
   const store = new MemoryGraphStore();
   // createdAt (J-124): when the job was proposed, for lead time (kit WO1); computed from the records by the caller.
   for (const j of jobs) {
     const created = o.createdAt?.get(j.id);
     await store.addNode({ id: j.id, graph: "prd", kind: "job", title: j.title, payload: { criteria: j.criteria, ...(created ? { createdAt: created } : {}) } });
   }
-  // J-126 (ADR-0042): each criterion is a node of the product graph, with its job and its subject.
-  for (const c of criteriaOf(jobs)) {
+  // J-126 (ADR-0042): each criterion is a node of the product graph, with its job and its subject (the old shape).
+  const isNewShape = (j: ProductJob) => j.pursues !== undefined && !j.pursues.every((x) => x.startsWith(`${j.id}#`));
+  for (const c of criteriaOf(jobs.filter((j) => !isNewShape(j)))) {
     await store.addNode({ id: c.id, graph: "prd", kind: CRITERION_NODE, title: c.text.slice(0, 200), payload: { job: c.job, text: c.text, ...(c.subject ? { subject: c.subject } : {}), ...(c.replaces ? { replaces: c.replaces } : {}), ...(c.refines ? { refines: c.refines } : {}), ...(c.unrelated ? { unrelated: c.unrelated } : {}) } });
   }
   // J-133: the outcome's Done when lines, and a "derived_from" edge from each criterion to each line it serves.
@@ -166,14 +218,40 @@ export async function productStore(jobs: readonly ProductJob[], records?: ReadSt
   for (const j of jobs) {
     if (!j.prd || !j.serves) continue;
     for (const [i, ns] of j.serves.entries()) {
-      for (const n of ns ?? []) if (lineIds.has(`${j.prd}#${n}`)) await store.addEdge({ src: `${j.id}#${i + 1}`, dst: `${j.prd}#${n}`, kind: "derived_from" });
+      for (const n of ns ?? []) {
+        if (!lineIds.has(`${j.prd}#${n}`)) continue;
+        await store.addEdge({ src: `${j.id}#${i + 1}`, dst: `${j.prd}#${n}`, kind: "derived_from" });
+        await store.addEdge({ src: `${j.id}#${i + 1}`, dst: `${j.prd}#${n}`, kind: "serves" }); // J-135, the kit's name
+      }
     }
+  }
+  // J-135 (ADR-0045): criteria by source, the lines they serve, each PRD as an outcome its lines are part of, and the
+  // criteria each job pursues.
+  for (const c of o.criteria ?? []) {
+    await store.addNode({ id: c.id, graph: "prd", kind: CRITERION_NODE, title: c.text.slice(0, 200), payload: { source: c.prd, text: c.text, ...(c.subject ? { subject: c.subject } : {}), ...(c.serves ? { serves: c.serves } : {}), ...(c.replaces ? { replaces: c.replaces } : {}), ...(c.refines ? { refines: c.refines } : {}), ...(c.unrelated ? { unrelated: c.unrelated } : {}) } });
+    for (const n of c.serves ?? []) if (lineIds.has(`${c.prd}#${n}`)) await store.addEdge({ src: c.id, dst: `${c.prd}#${n}`, kind: "serves" });
+  }
+  for (const prd of new Set((o.lines ?? []).map((l) => l.prd))) {
+    if (!(await store.getNode(prd))) await store.addNode({ id: prd, graph: "prd", kind: "outcome", title: prd, payload: {} });
+  }
+  for (const l of o.lines ?? []) await store.addEdge({ src: l.id, dst: l.prd, kind: "part_of" });
+  for (const j of jobs) {
+    for (const c of j.pursues ?? j.criteria.map((_, i) => `${j.id}#${i + 1}`)) if (await store.getNode(c)) await store.addEdge({ src: j.id, dst: c, kind: "pursues" });
   }
   for (const j of jobs) {
     for (const r of j.requires) await store.addEdge({ src: j.id, dst: r, kind: "requires" });
     for (const a of j.anchors) await store.addAnchor(j.id, a);
   }
   if (records) await replayInto(store, records, admitProductRecord(jobs));
+  // J-135: each test file proves the criteria its latest integration record names, where they are nodes.
+  for (const t of await store.listNodes({ graph: "exploration", kind: "test" })) {
+    const run = latestIntegrationRun(await store.listEvidence(t.id));
+    for (const c of run?.criteria ?? []) {
+      const node = await store.getNode(c);
+      if (node?.kind !== CRITERION_NODE) continue;
+      if ((await store.listEdges({ kind: "proves", src: t.id, dst: c })).length === 0) await store.addEdge({ src: t.id, dst: c, kind: "proves" });
+    }
+  }
   return store;
 }
 

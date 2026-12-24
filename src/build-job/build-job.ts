@@ -15,7 +15,7 @@ import { CapReached, type Model, type ModelResponse, type RunCaps, type ToolCall
 import type { RunUsage } from "../store/graph-store.ts";
 import type { ReadState } from "../store/records.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
-import { nextProductJob, parseProductJobs, productStore, type ProductJob } from "./product-jobs.ts";
+import { nextProductJob, parseProductJobs, productCriteriaOf, productStore, type ProductJob } from "./product-jobs.ts";
 import { jobFacts } from "../store/attempts.ts";
 import { EARLIER_ATTEMPTS, factText, testsHash, type AttemptFact } from "../gate/attempt-fact.ts";
 import { checkJobPatch, JOB_PATCH_REFUSALS, plainPath, type JobPatch, type JobPatchRefusal, type Stage } from "./job-patch.ts";
@@ -433,7 +433,7 @@ export async function proposeStage(o: {
     title: `${job.id}: ${o.stage === "tests" ? "tests" : "implementation"}`,
     files: parsed.files,
   };
-  const checked = checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: [o.repository], anchors: job.anchors, criteria: job.criteria.map((_, i) => `${job.id}#${i + 1}`) });
+  const checked = checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: [o.repository], anchors: job.anchors, criteria: job.pursues ?? job.criteria.map((_, i) => `${job.id}#${i + 1}`), ...(productCriteriaOf(jobs).length > 0 ? { productCriteria: productCriteriaOf(jobs) } : {}) });
   if (!checked.ok) return { ...refused(checked.reason, checked.detail), ...read() };
   return { ok: true, status: "proposed", job: job.id, patch, usage: usage(), ...read() };
 }

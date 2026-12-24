@@ -19,7 +19,7 @@ import {
   gateAppClient, mergePull, readCheckRuns, readPullFiles, readPullMetadata, type GateAppOptions, type MergeResult, type RepositoryClient,
 } from "./product-writer.ts";
 import { checkJobPatch, jobBranch, type JobPatch } from "../build-job/job-patch.ts";
-import { nextProductJob, parseProductJobs, prdFiles, PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.ts";
+import { nextProductJob, parseProductJobs, prdFiles, productCriteriaOf, PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.ts";
 import { readRecords } from "../store/github-records.ts";
 
 /** The reason codes (ADR-0015). */
@@ -98,7 +98,7 @@ export function jobWriter(o: GateAppOptions & {
     }
     if (top !== patch.job) throw new Refusal(JOB_WRITER_REFUSALS.notOnFrontier, `${patch.job} is not the top of the frontier (${top ?? "none"} is)`);
 
-    const checked = checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: g.repositories, anchors: job.anchors, criteria: job.criteria.map((_, i) => `${job.id}#${i + 1}`) });
+    const checked = checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: g.repositories, anchors: job.anchors, criteria: job.pursues ?? job.criteria.map((_, i) => `${job.id}#${i + 1}`), ...(productCriteriaOf(jobs).length > 0 ? { productCriteria: productCriteriaOf(jobs) } : {}) });
     if (!checked.ok) throw new Refusal(JOB_WRITER_REFUSALS.badPatch, `${checked.reason}: ${checked.detail}`);
 
     const tests = await c.call(`${c.contentsPath(`tests/${patch.job}`)}?ref=${patch.baseSha}`);

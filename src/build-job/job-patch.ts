@@ -81,7 +81,7 @@ export function jobBranch(patch: JobPatch, digest: (s: string) => string): strin
 }
 
 /** The checks on the patch alone (the gate adds the anchors and the repository's state). */
-export function checkJobPatch(patch: JobPatch, ctx: { factoryRepository: string; granted: readonly string[]; anchors: readonly string[]; criteria?: readonly string[] }):
+export function checkJobPatch(patch: JobPatch, ctx: { factoryRepository: string; granted: readonly string[]; anchors: readonly string[]; criteria?: readonly string[]; productCriteria?: readonly string[] }):
   { ok: true } | Refused {
   if (same(patch.repository, ctx.factoryRepository)) {
     return refuse(JOB_PATCH_REFUSALS.factoryRepository, "a job patch never changes this factory repository (ADR-0022)");
@@ -112,14 +112,15 @@ export function checkJobPatch(patch: JobPatch, ctx: { factoryRepository: string;
   }
   // J-133 (ADR-0042 point 1): each test names the job's criteria it proves, and every criterion is named.
   if (patch.stage === "tests" && ctx.criteria !== undefined) {
-    const own = new Set(ctx.criteria);
+    // J-135 (ADR-0045 point 2): with the product's criteria by source, a test may name any of them.
+    const own = new Set(ctx.productCriteria ?? ctx.criteria);
     const tests = patch.files.filter((f) => TEST_FILE.test(f.path)).flatMap((f) => testCriteria(f.content).map((t) => ({ ...t, path: f.path })));
     if (tests.length > 0) {
       const named = new Set<string>();
       for (const t of tests) {
         if (t.criteria.length === 0) return refuse(JOB_PATCH_REFUSALS.criteriaTags, `${t.path}: the test "${t.name.slice(0, 120)}" names no criterion; end its name with [${patch.job}#n]`);
         const other = t.criteria.find((c) => !own.has(c));
-        if (other !== undefined) return refuse(JOB_PATCH_REFUSALS.criteriaTags, `${t.path}: the test "${t.name.slice(0, 120)}" names ${other}, which is not one of ${patch.job}'s criteria (${ctx.criteria.join(", ")})`);
+        if (other !== undefined) return refuse(JOB_PATCH_REFUSALS.criteriaTags, `${t.path}: the test "${t.name.slice(0, 120)}" names ${other}, which is not ${ctx.productCriteria ? "a criterion of the product" : `one of ${patch.job}'s criteria (${ctx.criteria.join(", ")})`}`);
         for (const c of t.criteria) named.add(c);
       }
       const missed = ctx.criteria.filter((c) => !named.has(c));

@@ -8,7 +8,8 @@ import { stripCriterionTags, testCriteria } from "../planning/criteria.ts";
 
 /** A file's text with every criterion tag taken out of its test names (J-133). */
 function stripTags(source: string): string {
-  return source.replace(/\s*\[J-[0-9]{1,6}#[0-9]{1,3}(?:\s*,\s*J-[0-9]{1,6}#[0-9]{1,3})*\]/g, "");
+  const id = "(?:J-[0-9]{1,6}#[0-9]{1,3}|(?:PRD-[0-9]{3,6}|ER-[0-9]{3}|ADR-[0-9]{4})-C[0-9]{1,3})"; // J-135: either form
+  return source.replace(new RegExp(`\\s*\\[${id}(?:\\s*,\\s*${id})*\\]`, "g"), "");
 }
 
 export type TestChangeRule = "new-file" | "named-by-outcome" | "replaced-criterion" | "own-unproven" | "broken-typecheck" | "flaky" | "criterion-tags" | "retired";

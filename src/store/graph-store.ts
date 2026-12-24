@@ -8,7 +8,9 @@ export type NodeStatus = "open" | "proven" | "failed" | "superseded";
 
 export type EdgeKind =
   | "spawns" | "proves" | "requires" | "constrains" | "challenges" | "supersedes" | "derived_from"
-  | "yields" | "uses" | "triggers" | "variant_of" | "inherits" | "enforces";
+  | "yields" | "uses" | "triggers" | "variant_of" | "inherits" | "enforces"
+  // J-135 (ADR-0045, kit 0.12.0): a job pursues criteria; a criterion serves its source; a line is part of an outcome.
+  | "pursues" | "serves" | "part_of";
 
 export type CheckType =
   | "unit" | "integration" | "e2e" | "reproduction" | "mutation" | "static"

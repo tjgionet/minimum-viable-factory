@@ -13,7 +13,8 @@ export async function criteriaWithoutTests(store: GraphStore): Promise<string[]>
   for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
     if (replaced.has(c.id)) continue;
     const job = String(c.payload?.["job"]);
-    if ((await store.listEdges({ kind: "proves", dst: job })).length === 0) out.push(c.id);
+    // J-135: a criterion by source has no job of its own; a test proves it directly.
+    if ((await store.listEdges({ kind: "proves", dst: job })).length === 0 && (await store.listEdges({ kind: "proves", dst: c.id })).length === 0) out.push(c.id);
   }
   return out;
 }
