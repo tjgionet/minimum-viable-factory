@@ -13,4 +13,3 @@ Version 2 made the game playable without help, but the factory's design review o
 - Filled squares are told apart by their mark's shape alone; any background tint is the same for X and O or absent
 - On a phone-sized screen (375 by 667 px), the whole board and the play-again button fit without scrolling, before, during and after a game
 - After a game ends, the play-again button looks different from the result message, in colour or shape, and is the most prominent control
-- Everything version 2 and version 1 do still works

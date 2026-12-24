@@ -14,4 +14,3 @@ Version 3 removed the words a child had to read during play, but the factory's d
 - The turn indicator shows whose turn it is, the child's or the robot's, and changes when the turn changes; it stands out from the other panels by size, border or background, and never by colour alone
 - The three squares of a winning line are marked by something other than colour, such as a line drawn through them or the squares growing
 - The result message and the play-again button never share a colour, and differ in shape as well
-- Everything version 3, version 2 and version 1 do still works
