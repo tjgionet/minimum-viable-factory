@@ -46,6 +46,8 @@ export interface Evidence {
   summary?: string;
   /** J-133 (ADR-0042 point 1): the criteria the file's tests named at the commit; integration records only. */
   criteria?: string[];
+  /** J-134: each test that names a criterion, with its own result at the run; integration records only. */
+  tests?: { name: string; criteria: string[]; passed: boolean }[];
 }
 
 /** One job, one enterprise requirement, approved by the requirement's owner, until it expires. */
