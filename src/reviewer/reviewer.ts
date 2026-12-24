@@ -207,6 +207,20 @@ export function prdCriteria(text: string): SourcedCriterion[] {
   return out;
 }
 
+/**
+ * J-140 follow-up: a new-shape job lists no criteria of its own; its criteria are those it pursues, resolved from the
+ * PRDs' "## Criteria" lists (texts and subjects, in its Pursues order). Jobs of the old shape are returned as they are.
+ */
+export function resolvePursued(jobs: readonly ReviewedJob[], prdTexts: Iterable<string | undefined>): ReviewedJob[] {
+  const byId = new Map<string, SourcedCriterion>();
+  for (const t of prdTexts) if (t !== undefined) for (const c of prdCriteria(t)) byId.set(c.id, c);
+  return jobs.map((j) => {
+    if (!j.pursues || j.criteria.length > 0) return j;
+    const cs = j.pursues.map((id) => byId.get(id)).filter((c): c is SourcedCriterion => c !== undefined);
+    return { ...j, criteria: cs.map((c) => c.text), subjects: cs.map((c) => c.subject) };
+  });
+}
+
 /** J-133: a PRD's "## Done when" lines, in order, as the outcome gave them. */
 export function doneWhenOf(text: string): string[] {
   const lines = text.split(/\r?\n/);

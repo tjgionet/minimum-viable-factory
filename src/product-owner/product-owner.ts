@@ -418,7 +418,11 @@ async function liveCriteria(graph: string | undefined, read: (path: string) => P
   const nodes: CriterionNode[] = [];
   for (const path of prdFiles(graph)) {
     const text = await read(path);
-    if (text !== undefined) nodes.push(...criteriaOf(prdJobs(text)));
+    if (text === undefined) continue;
+    nodes.push(...criteriaOf(prdJobs(text)));
+    // J-140 follow-up: a new-shape PRD's criteria are live too, grouped by their PRD for the pair checks.
+    const prdId = /^#\s+(PRD-[0-9]{3,6})\b/m.exec(text)?.[1] ?? path;
+    for (const c of prdCriteria(text)) nodes.push({ id: c.id, job: prdId, text: c.text, ...(c.subject ? { subject: c.subject } : {}), ...(c.replaces ? { replaces: c.replaces } : {}), ...(c.refines ? { refines: c.refines } : {}), ...(c.unrelated ? { unrelated: c.unrelated } : {}) });
   }
   const replaced = new Set(nodes.flatMap((n) => n.replaces ?? []));
   return nodes.filter((n) => !replaced.has(n.id));
@@ -429,7 +433,7 @@ async function servesAdopted(graph: string | undefined, read: (path: string) => 
   if (graph === undefined) return false;
   for (const path of prdFiles(graph)) {
     const text = await read(path);
-    if (text !== undefined && prdJobs(text).some((j) => j.serves?.some((s) => s !== undefined))) return true;
+    if (text !== undefined && (prdJobs(text).some((j) => j.serves?.some((s) => s !== undefined)) || prdCriteria(text).some((c) => c.serves !== undefined))) return true;
   }
   return false;
 }

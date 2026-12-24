@@ -12,7 +12,7 @@ import { CapReached, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
 import { outcomeRepository } from "../product-owner/product-owner.ts";
-import { prdJobs, reviewCriteria, type Challenge, type ReviewRefusal, type ReviewedJob } from "./reviewer.ts";
+import { prdJobs, resolvePursued, reviewCriteria, type Challenge, type ReviewRefusal, type ReviewedJob } from "./reviewer.ts";
 import type { ReadState } from "../store/records.ts";
 import { parseProductJobs, jobFilePaths, prdFiles, productStore } from "../build-job/product-jobs.ts";
 import { reviewHolds, type Hold, type WaitingChallenge } from "./rounds.ts";
@@ -125,6 +125,12 @@ export async function reviewForOutcome(o: {
   const prdText = await o.readFile(repository, prd);
   if (prdText === undefined) return refused(REVIEW_RUN_REFUSALS.notProposed, `${repository} has no ${prd}`);
   let jobs = prdJobs(prdText);
+  // J-140 follow-up: a new-shape job's criteria are those it pursues, from the PRDs' criteria lists.
+  if (jobs.some((j) => j.pursues && j.criteria.length === 0)) {
+    const texts: (string | undefined)[] = [prdText];
+    for (const p of prdFiles(graph)) if (p !== prd) texts.push(await o.readFile(repository, p));
+    jobs = resolvePursued(jobs, texts);
+  }
 
   try {
     const tested = new Set<string>();
