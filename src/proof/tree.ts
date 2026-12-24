@@ -27,16 +27,10 @@ function latestByType(evidence: readonly Evidence[], stale: (ev: Evidence) => bo
  */
 export async function provenCriterionIds(store: GraphStore, requiredChecks: readonly CheckType[], now: Date,
   o: { stale?: (testNode: string, evidence: Evidence) => boolean } = {}): Promise<string[]> {
-  // J-137 (ADR-0047 point 5): a criterion that inherits an unmet or unserved mandate is not proven; a mandate that is
-  // guidance only, or not yet checked on this product, holds nothing back.
-  const tested = await testedCriterionIds(store, requiredChecks, o);
-  const status = await mandateStatus(store, now);
-  const out: string[] = [];
-  for (const c of tested) {
-    const blocked = (await store.listEdges({ kind: "inherits", src: c })).some((e) => status.get(e.dst) === "unmet" || status.get(e.dst) === "unserved");
-    if (!blocked) out.push(c);
-  }
-  return out;
+  // J-161 (kit 0.20.0): nothing holds another. A criterion is proven when it is tested; an unmet mandate is reported as
+  // itself (mandateStatus, and the proof check), never through the criteria of other mandates.
+  void now;
+  return testedCriterionIds(store, requiredChecks, o);
 }
 
 export type MandateStatus = "met" | "unmet" | "unserved" | "guidance" | "pending";

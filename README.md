@@ -72,4 +72,4 @@ Code in this repository cannot read these, so the owner sets them once, under Se
 
 ## Built against
 
-machines-that-learn kit, version 0.19.0 (release [v0.19.0](https://github.com/tjgionet/machines-that-learn/releases/tag/v0.19.0)). Expectation IDs such as E1, V2, and H3 refer to that kit; its README glossary defines every term used here.
+machines-that-learn kit, version 0.20.0 (release [v0.20.0](https://github.com/tjgionet/machines-that-learn/releases/tag/v0.20.0)). Expectation IDs such as E1, V2, and H3 refer to that kit; its README glossary defines every term used here.

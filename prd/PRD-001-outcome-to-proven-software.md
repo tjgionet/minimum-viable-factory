@@ -284,6 +284,18 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - The owner, 2026-12-24: "I like the redundant criterion finding let's make sure we follow up." Two ADR criteria naming the same test is a consistency finding. The 55 copies of 41 criteria repeated word for word across ADRs are culled, each kept in the ADR that decides it. ADR-0015, ADR-0023, ADR-0024 and ADR-0025, left with none, get a criterion for their own decision, numbered after their old ones. ADR-0002-C2 keeps only what its test checks; the owner's approval of an outcome becomes a criterion of ADR-0014.
 - Test: two criteria naming one test is a finding naming both; the factory's ADRs have no finding.
 
+### J-161 Nothing holds another: no product criterion inherits a mandate (ADR-0045, ADR-0047 point 5; kit 0.20.0)
+- The owner, 2026-12-24: "Nothing should hold another." A product criterion no longer inherits enterprise mandates: each mandate is proven through its own criteria and reported as itself by the proof check, so an unmet mandate is one red item, not a red mark on every product criterion. J-137's locked test that required the inheritance changes with the owner's yes (ADR-0041).
+- Test: no "inherits" edge; a failing mandate leaves product criteria proven and is listed as unmet; the factory follows kit 0.20.0 or later.
+
+### J-162 The job-level `inherits` is culled too (ADR-0016, ADR-0047; kit 0.20.0)
+- Recorded at the owner's word, 2026-12-24, so the finding is not lost. The older job-level link still holds: requirements attach to jobs (J-601, src/enterprise/requirements.ts), a job is proven only when its inherited requirements are (J-602, src/proof/proven.ts), and the gate enforces each requirement a job inherits (J-603, src/gate/enforce.ts). Under kit 0.20.0 nothing holds another: each requirement is checked on the product's main as itself (J-137), so the job-level link reports the same thing twice. Its locked tests (J-601, J-602, J-603, and the J-705 and J-201 fixtures that use the edge) change only with the owner's yes.
+- Test: no "inherits" edge is written or read; a requirement's failure is reported once, as the requirement's.
+
+### J-163 tictactoe moves to one test per criterion, PRD by PRD, culling redundant refinements (ADR-0045; kit 0.19.0)
+- PRD-001 moved in tictactoe #170 (84 tests to 43 in its files, one per live criterion). Each later PRD follows in its own pull request for the owner, with the owner's approval of 2026-12-24 to cull the 14 criteria #170 found to restate what they refine: PRD-001-C31; PRD-002-C21, C29, C30 (and PRD-002's "still works" line with C30); PRD-003-C17, C19, C20; PRD-004-C12, C22, C23, C24, C25; PRD-005-C3, C7. A culled criterion's test cases move into the test of the criterion it refined.
+- Test: tictactoe's proof check has no one-test-per-criterion finding, and then the findings turn the check red instead of neutral.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.

@@ -289,9 +289,8 @@ export async function productStore(jobs: readonly ProductJob[], records?: ReadSt
   for (const j of jobs) {
     for (const c of j.pursues ?? j.criteria.map((_, i) => `${j.id}#${i + 1}`)) if (await store.getNode(c)) await store.addEdge({ src: j.id, dst: c, kind: "pursues" });
   }
-  // J-137 (ADR-0047 point 5): enterprise mandates, made of criteria and concepts; each criterion of a product mandate
-  // (one serving an outcome line) inherits every in-force mandate with criteria whose scope is every job.
-  const inheritable: string[] = [];
+  // J-137 (ADR-0047 point 5): enterprise mandates, made of criteria and concepts. J-161 (kit 0.20.0): nothing holds
+  // another, so no product criterion inherits them; each is proven through its own criteria, and reported as itself.
   for (const m of o.mandates ?? []) {
     if (m.status !== "in-force") continue;
     await store.addNode({ id: m.id, graph: "enterprise", kind: "requirement", title: m.title, payload: { scope: m.scope } });
@@ -302,13 +301,6 @@ export async function productStore(jobs: readonly ProductJob[], records?: ReadSt
     for (const k of m.concepts) {
       await store.addNode({ id: k.id, graph: "enterprise", kind: "concept", title: k.text.slice(0, 200), payload: { source: m.id, text: k.text } });
       await store.addEdge({ src: k.id, dst: m.id, kind: "part_of" });
-    }
-    if (m.criteria.length > 0 && m.scope === "every-job") inheritable.push(m.id);
-  }
-  if (inheritable.length > 0) {
-    for (const c of await store.listNodes({ graph: "prd", kind: CRITERION_NODE })) {
-      const servesLine = (await store.listEdges({ kind: "serves", src: c.id })).some((e) => lineIds.has(e.dst));
-      if (servesLine) for (const m of inheritable) await store.addEdge({ src: c.id, dst: m, kind: "inherits" });
     }
   }
   // J-147 (ADR-0047 point 4): a job graph.md no longer holds is history, and its records load, only if it was

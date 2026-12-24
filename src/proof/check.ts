@@ -16,7 +16,7 @@ export async function proofVerdict(store: GraphStore, requiredChecks: readonly C
   for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
     if (replaced.has(c.id) || proven.has(c.id) || allow.has(c.id)) continue;
     const tested = (await store.listEdges({ kind: "proves", dst: c.id })).length > 0;
-    summary.push(`${c.id} is ${tested ? "not proven: a test naming it is red, or a mandate it inherits is unmet" : "not proven: no test names it"}`);
+    summary.push(`${c.id} is ${tested ? "not proven: a test naming it is red or has not run" : "not proven: no test names it"}`);
   }
   for (const [line, status] of await sourceStatus(store, requiredChecks, now)) {
     if (status === "met" || status === "replaced") continue;
