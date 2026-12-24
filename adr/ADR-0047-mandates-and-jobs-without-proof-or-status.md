@@ -39,5 +39,5 @@ The owner (2026-12-24): job records "are friendly for planning future work, but 
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0047-C1 A job is a plan item until its final pull request merges [tests: tests/J-147/]
-- ADR-0047-C2 Nothing records whether a job is proven [tests: tests/J-148/]
+- ADR-0047-C1 A job is a plan item until its final pull request merges [test: tests/J-147/deliveries.test.ts "a job is delivered by its final pull request; its tests pull request alone does not deliver it"]
+- ADR-0047-C2 Nothing records whether a job is proven [test: tests/J-148/no-job-proof.test.ts "the frontier holds jobs not yet delivered, and delivered jobs whose work no longer holds"]

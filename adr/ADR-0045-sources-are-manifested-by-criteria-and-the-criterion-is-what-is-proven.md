@@ -47,12 +47,12 @@ Nowhere in intent. The kit keeps all graphs in one store; the factory keeps each
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0045-C1 Criteria belong to their source, and jobs name the criteria they pursue [tests: tests/J-135/]
-- ADR-0045-C2 The proof query proves criteria; jobs and outcomes are computed from them [tests: tests/J-136/]
-- ADR-0045-C3 Enterprise and architecture mandates are held on every product's main [tests: tests/J-137/]
-- ADR-0045-C4 Measures per outcome as well as per job [tests: tests/J-138/]
-- ADR-0045-C5 The agents work in criteria by source [tests: tests/J-139/]
-- ADR-0045-C6 The factory's documents agree with themselves and with kit 0.12.0 [tests: tests/J-141/]
-- ADR-0045-C7 A required `proof` check is green only when the whole tree is [tests: tests/J-142/]
-- ADR-0045-C8 Every factory ADR is written as criteria with tests and concepts [tests: tests/J-143/]
-- ADR-0045-C9 Jobs belong to no PRD [tests: tests/J-146/]
+- ADR-0045-C1 Criteria belong to their source, and jobs name the criteria they pursue [test: tests/J-135/source-criteria.test.ts "a new-shape PRD lists its criteria once, and its jobs name the criteria they pursue"]
+- ADR-0045-C2 The proof query proves criteria; jobs and outcomes are computed from them [test: tests/J-136/tree-proof.test.ts "a criterion is proven when every test proving it passes; one failing test unproves only its own"]
+- ADR-0045-C3 Enterprise and architecture mandates are held on every product's main [test: tests/J-137/enterprise-mandates.test.ts "the gate runs the mandates on each product's main"]
+- ADR-0045-C4 Measures per outcome as well as per job [test: tests/J-138/outcome-measures.test.ts "the product status prints measures per outcome, and per delivered job from the jobs' creation"]
+- ADR-0045-C5 The agents work in criteria by source [test: tests/J-139/agents-by-source.test.ts "a new-shape product gets its criteria once, by source, and jobs that pursue them"]
+- ADR-0045-C6 The factory's documents agree with themselves and with kit 0.12.0 [test: tests/J-141/repo-consistency.test.ts "the factory's own documents are consistent"]
+- ADR-0045-C7 A required `proof` check is green only when the whole tree is [test: tests/J-142/proof-check.test.ts "green only when the whole tree is"]
+- ADR-0045-C8 Every factory ADR is written as criteria with tests and concepts [test: tests/J-143/adr-mandates.test.ts "every factory ADR is written as criteria and concepts, and every criterion's tests exist"]
+- ADR-0045-C9 Jobs belong to no PRD [test: tests/J-146/jobs-beside-prds.test.ts "a job sits beside the PRDs, in its own file, and may pursue criteria of any PRD"]

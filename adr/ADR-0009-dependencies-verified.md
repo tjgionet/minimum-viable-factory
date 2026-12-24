@@ -28,5 +28,5 @@ Models sometimes name packages that do not exist, and attackers register those n
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0009-C1 Dependencies verified before merge [tests: tests/J-305/]
-- ADR-0009-C2 Three requirements ship with version 1 [tests: tests/J-603/]
+- ADR-0009-C1 Dependencies verified before merge [test: tests/J-305/dependencies.test.ts "a valid request is pinned exactly by the gate and recorded with every check"]
+- ADR-0009-C2 Three requirements ship with version 1 [test: tests/J-603/requirements.test.ts "a job is unproven until the gate enforces its inherited requirements, and proven once all three pass"]

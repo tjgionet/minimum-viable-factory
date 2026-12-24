@@ -40,10 +40,10 @@ The owner needs a page where they shape an outcome in a live conversation with t
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0021-C1 The agent access stack exists; only agent jobs on main can use it [tests: tests/J-306/]
-- ADR-0021-C2 The console stack exists; each function holds only what it needs [tests: tests/J-700/]
-- ADR-0021-C3 Only the owner can sign in [tests: tests/J-701/]
-- ADR-0021-C4 The product owner conversation is live and can only draft [tests: tests/J-702/]
-- ADR-0021-C5 The page shows the factory's status from its records [tests: tests/J-705/]
-- ADR-0021-C6 The result is presented when an outcome is proven [tests: tests/J-706/]
-- ADR-0021-C7 Console spend is capped and every call is traced [tests: tests/J-707/]
+- ADR-0021-C1 The agent access stack exists; only agent jobs on main can use it [test: tests/J-306/agent-access.test.ts "the role trusts exactly the factory-agents subject, with no wildcard"]
+- ADR-0021-C2 The console stack exists; each function holds only what it needs [test: tests/J-700/console-stack.test.ts "neither role has managed policies, a permissions boundary to widen, wildcard actions, or a wildcard resource"]
+- ADR-0021-C3 Only the owner can sign in [test: tests/J-701/sign-in.test.ts "another GitHub user signing in gets no session"]
+- ADR-0021-C4 The product owner conversation is live and can only draft [test: tests/J-702/chat.test.ts "the call goes to the pinned model, with exactly the draft tool and nothing else"]
+- ADR-0021-C5 The page shows the factory's status from its records [test: tests/J-705/front-status.test.ts "the page without a session shows no status, and the records are not read"]
+- ADR-0021-C6 The result is presented when an outcome is proven [test: tests/J-706/result.test.ts "an outcome with one job unproven shows that job and no result, though graph.md says it is proven"]
+- ADR-0021-C7 Console spend is capped and every call is traced [test: tests/J-707/spend.test.ts "every model call leaves one complete log line: draft, model, prompt and reply hashes, tokens, cost"]

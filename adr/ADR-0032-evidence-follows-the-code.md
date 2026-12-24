@@ -64,9 +64,9 @@ The owner's direction (2026-12-21): mark evidence failed whenever the code it re
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0032-C1 Every change to a product's main re-proves every job [tests: tests/J-111/]
-- ADR-0032-C2 Stale evidence and work built on unproven jobs are flagged [tests: tests/J-112/]
-- ADR-0032-C3 A job's new tests must fail before its code; if they pass, the owner decides [tests: tests/J-122/]
-- ADR-0032-C4 The tree is walked from an outcome's lines to evidence: criteria serve lines, tests prove criteria [tests: tests/J-133/]
-- ADR-0032-C5 Enterprise and architecture mandates are held on every product's main [tests: tests/J-137/]
-- ADR-0032-C6 A required `proof` check is green only when the whole tree is [tests: tests/J-142/]
+- ADR-0032-C1 Every change to a product's main re-proves every job [test: tests/J-111/record-main.test.ts "a passing run on main re-proves every job's test files, and recording it again writes nothing"]
+- ADR-0032-C2 Stale evidence and work built on unproven jobs are flagged [test: tests/J-112/stale-findings.test.ts "after a change to src/, a finding on a job anchored at src/ is stale and one on a job anchored elsewhere is not"]
+- ADR-0032-C3 A job's new tests must fail before its code; if they pass, the owner decides [test: tests/J-122/early-pass.test.ts "the challenge keeps a job whose tests pass unproven and off the frontier, once, until the owner dismisses it"]
+- ADR-0032-C4 The tree is walked from an outcome's lines to evidence: criteria serve lines, tests prove criteria [test: tests/J-133/tree.test.ts "a criterion names the outcome lines it serves, and a test names the criteria it proves"]
+- ADR-0032-C5 Enterprise and architecture mandates are held on every product's main [test: tests/J-137/enterprise-mandates.test.ts "the gate runs the mandates on each product's main"]
+- ADR-0032-C6 A required `proof` check is green only when the whole tree is [test: tests/J-142/proof-check.test.ts "green only when the whole tree is"]

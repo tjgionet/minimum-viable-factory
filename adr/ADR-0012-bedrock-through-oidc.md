@@ -32,10 +32,10 @@ The owner chose AWS for the factory's minimum version, with Bedrock for model ac
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0012-C1 The agent access stack exists; only agent jobs on main can use it [tests: tests/J-306/]
-- ADR-0012-C2 Runs stop at their caps and resume [tests: tests/J-501/]
-- ADR-0012-C3 Outcomes are computed, not estimated [tests: tests/J-502/]
-- ADR-0012-C4 The product owner conversation is live and can only draft [tests: tests/J-702/]
-- ADR-0012-C5 Console spend is capped and every call is traced [tests: tests/J-707/]
-- ADR-0012-C6 Every agent workflow run leaves a run record, and a product's outcomes are computed from them [tests: tests/J-124/]
-- ADR-0012-C7 Measures per outcome as well as per job [tests: tests/J-138/]
+- ADR-0012-C1 The agent access stack exists; only agent jobs on main can use it [test: tests/J-306/agent-access.test.ts "the role trusts exactly the factory-agents subject, with no wildcard"]
+- ADR-0012-C2 Runs stop at their caps and resume [test: tests/J-501/caps.test.ts "a run with a cap of two calls stops after two, and the next run dispatches the same intent"]
+- ADR-0012-C3 Outcomes are computed, not estimated [test: tests/J-502/outcomes.test.ts "on the fixture records, each outcome matches its known answer"]
+- ADR-0012-C4 The product owner conversation is live and can only draft [test: tests/J-702/chat.test.ts "the call goes to the pinned model, with exactly the draft tool and nothing else"]
+- ADR-0012-C5 Console spend is capped and every call is traced [test: tests/J-707/spend.test.ts "every model call leaves one complete log line: draft, model, prompt and reply hashes, tokens, cost"]
+- ADR-0012-C6 Every agent workflow run leaves a run record, and a product's outcomes are computed from them [test: tests/J-124/run-ledger.test.ts "jobs get their creation time from the product owner's work, and outcomes count the runs' cost"]
+- ADR-0012-C7 Measures per outcome as well as per job [test: tests/J-138/outcome-measures.test.ts "the product status prints measures per outcome, and per delivered job from the jobs' creation"]

@@ -276,6 +276,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Before tests are locked, the reviewer opens a challenge on a criterion that bundles distinct behaviors one test cannot check as one table of cases, asking the product owner to split it.
 - Test: the reviewer's instructions say so.
 
+### J-159 Every factory ADR criterion names exactly one test (ADR-0045; kit 0.19.0)
+- Each ADR criterion is written `[test: <file> "<test name>"]`, one file and one test in it, chosen as the test that best checks the criterion's words; a criterion naming a folder or more than one path, or a test name its file does not have, is a consistency finding. The 122 criteria that named a whole job's folder name one test each. J-143's locked test that allowed a folder changes with the owner's yes (ADR-0041).
+- Test: the new form is read; a folder, two paths, or a missing name is a finding; every factory ADR criterion names one test that exists, and CI's consistency step checks the names.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.

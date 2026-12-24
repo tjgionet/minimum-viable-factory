@@ -27,7 +27,7 @@ The kit requires that the coordinator's interface is not reachable from the publ
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0002-C1 Credentials scoped to the job that needs them [tests: tests/J-304/]
-- ADR-0002-C2 Outcomes are files in `outcomes/`, approved by the owner, merged through the gate [tests: tests/J-101/]
-- ADR-0002-C3 Escalations reach the owner [tests: tests/J-503/]
-- ADR-0002-C4 Run links to GitHub's own Run page [tests: tests/J-704/]
+- ADR-0002-C1 Credentials scoped to the job that needs them [test: tests/J-304/credentials.test.ts "the split ADR-0004 asks for passes: the agent job reads, the gate job writes and holds no credential"]
+- ADR-0002-C2 Outcomes are files in `outcomes/`, approved by the owner, merged through the gate [test: tests/J-101/outcomes.test.ts "an outcome committed to outcomes/ on main creates an outcome node; the same text elsewhere creates nothing"]
+- ADR-0002-C3 Escalations reach the owner [test: tests/J-503/escalations.test.ts "a fixture constraint conflict produces one escalation, with a summary, the evidence, and the decision asked for"]
+- ADR-0002-C4 Run links to GitHub's own Run page [test: tests/J-704/run-link.test.ts "the Run link points to this repository's factory workflow page in GitHub"]

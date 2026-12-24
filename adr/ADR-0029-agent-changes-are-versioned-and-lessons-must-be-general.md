@@ -33,9 +33,9 @@ While building Tic Tac Toe, the implementer's instructions gained six lessons, a
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0029-C1 Every agent's work records its version [tests: tests/J-107/]
-- ADR-0029-C2 Design findings are merged, by code then by a reporter [tests: tests/J-110/]
-- ADR-0029-C3 The test writer and the implementer get a brief, an index and scoped retrieval [tests: tests/J-113/]
-- ADR-0029-C4 A refused attempt leaves a fact, and the next attempt at the job reads it [tests: tests/J-117/]
-- ADR-0029-C5 A proposal refused for an undecided pair gets one more answer [tests: tests/J-131/]
-- ADR-0029-C6 The agents work in criteria by source [tests: tests/J-139/]
+- ADR-0029-C1 Every agent's work records its version [test: tests/J-107/agent-work-gate.test.ts "the gate records an agent's work with the version it computes, in the product's records"]
+- ADR-0029-C2 Design findings are merged, by code then by a reporter [test: tests/J-110/merge-run.test.ts "the gate merges in one commit: code's exact merge, then the reporter's groups, checked again"]
+- ADR-0029-C3 The test writer and the implementer get a brief, an index and scoped retrieval [test: tests/J-113/brief.test.ts "the scope is the job's anchors, the anchors of the jobs it requires, every test, and the package files"]
+- ADR-0029-C4 A refused attempt leaves a fact, and the next attempt at the job reads it [test: tests/J-117/brief-fact.test.ts "the implementer's brief shows the latest refused attempt's failures and diff, marked, after the job's brief"]
+- ADR-0029-C5 A proposal refused for an undecided pair gets one more answer [test: tests/J-131/pair-retry.test.ts "an undecided pair, then a named one: accepted after two answers, and the second prompt shows the refusal"]
+- ADR-0029-C6 The agents work in criteria by source [test: tests/J-139/agents-by-source.test.ts "a new-shape product gets its criteria once, by source, and jobs that pursue them"]

@@ -26,8 +26,8 @@ The kit says credentials that can merge to main or change gates are held only by
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0004-C1 Credentials scoped to the job that needs them [tests: tests/J-304/]
-- ADR-0004-C2 Validators record evidence; reports are not evidence [tests: tests/J-202/]
-- ADR-0004-C3 Tests are locked by path [tests: tests/J-203/]
-- ADR-0004-C4 No model is the only thing between work and main [tests: tests/J-205/]
-- ADR-0004-C5 Every agent workflow run leaves a run record, and a product's outcomes are computed from them [tests: tests/J-124/]
+- ADR-0004-C1 Credentials scoped to the job that needs them [test: tests/J-304/credentials.test.ts "the split ADR-0004 asks for passes: the agent job reads, the gate job writes and holds no credential"]
+- ADR-0004-C2 Validators record evidence; reports are not evidence [test: tests/J-202/evidence.test.ts "a worker's report alone records no evidence"]
+- ADR-0004-C3 Tests are locked by path [test: tests/J-203/locked-paths.test.ts "deleting a locked test is refused"]
+- ADR-0004-C4 No model is the only thing between work and main [test: tests/J-205/no-model-writes.test.ts "the gate split passes: a read-only model job, and a separate writing job with no model access"]
+- ADR-0004-C5 Every agent workflow run leaves a run record, and a product's outcomes are computed from them [test: tests/J-124/run-ledger.test.ts "jobs get their creation time from the product owner's work, and outcomes count the runs' cost"]

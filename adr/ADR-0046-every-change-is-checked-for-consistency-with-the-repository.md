@@ -33,4 +33,4 @@ The owner asked (2026-12-24) for "a CI check that validates consistency with wha
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0046-C1 Every change is checked by code for consistency with the repository [tests: tests/J-144/]
+- ADR-0046-C1 Every change is checked by code for consistency with the repository [test: tests/J-144/consistency-check.test.ts "the factory passes every check, and CI runs them on pull requests and on main"]

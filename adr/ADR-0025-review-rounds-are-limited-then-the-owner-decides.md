@@ -37,4 +37,4 @@ The first live use, on Tic Tac Toe (2026-12-19), showed two problems:
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0025-C1 A design reviewer reads a proven UI job's screenshots [tests: tests/J-109/]
+- ADR-0025-C1 A design reviewer reads a proven UI job's screenshots [test: tests/J-109/design-run.test.ts "reviews each proven job with its own screenshots, one call each, and skips one with none"]
