@@ -45,3 +45,10 @@ console.log(`Criteria: ${[...count(cc)].map(([k, n]) => `${n} ${k}`).join(", ")}
 const met = await metOutcomeIds(store, PRODUCT_CHECKS, new Date());
 const outcomesAll = (await store.listNodes({ graph: "prd", kind: "outcome" })).map((n) => n.id).sort();
 console.log(`Outcomes met: ${met.length} of ${outcomesAll.length}${list(met)}.`);
+// J-137: each enterprise mandate's status on this product.
+{
+  const { readEnterpriseMandates } = await import("../enterprise/mandates.ts");
+  const { mandateStatus } = await import("../proof/tree.ts");
+  const withMandates = await productStore(jobs, (f) => snap.texts.get(f), { lines: outcomeLines(graph, (p) => prds.get(p)), mandates: readEnterpriseMandates(new URL("../../enterprise/", import.meta.url).pathname) });
+  console.log(`Mandates: ${[...(await mandateStatus(withMandates, new Date()))].map(([m, s]) => `${m} ${s}`).join(", ")}.`);
+}

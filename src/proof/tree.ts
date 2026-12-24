@@ -27,7 +27,39 @@ function latestByType(evidence: readonly Evidence[], stale: (ev: Evidence) => bo
  */
 export async function provenCriterionIds(store: GraphStore, requiredChecks: readonly CheckType[], now: Date,
   o: { stale?: (testNode: string, evidence: Evidence) => boolean } = {}): Promise<string[]> {
+  // J-137 (ADR-0047 point 5): a criterion that inherits an unmet or unserved mandate is not proven; a mandate that is
+  // guidance only, or not yet checked on this product, holds nothing back.
+  const tested = await testedCriterionIds(store, requiredChecks, o);
+  const status = await mandateStatus(store, now);
+  const out: string[] = [];
+  for (const c of tested) {
+    const blocked = (await store.listEdges({ kind: "inherits", src: c })).some((e) => status.get(e.dst) === "unmet" || status.get(e.dst) === "unserved");
+    if (!blocked) out.push(c);
+  }
+  return out;
+}
+
+export type MandateStatus = "met" | "unmet" | "unserved" | "guidance" | "pending";
+
+/** J-137: each enterprise mandate's status, from its criteria's latest static checks on this product. */
+export async function mandateStatus(store: GraphStore, now: Date): Promise<Map<string, MandateStatus>> {
   void now;
+  const tested = new Set(await testedCriterionIds(store, ["static"], {}));
+  const out = new Map<string, MandateStatus>();
+  for (const m of await store.listNodes({ graph: "enterprise", kind: "requirement" })) {
+    const parts = (await store.listEdges({ kind: "serves", dst: m.id })).map((e) => e.src);
+    const concepts = (await store.listEdges({ kind: "part_of", dst: m.id })).length;
+    if (parts.length === 0) { out.set(m.id, concepts > 0 ? "guidance" : "unserved"); continue; }
+    let checked = false;
+    for (const c of parts) for (const e of await store.listEdges({ kind: "proves", dst: c })) if ((await store.listEvidence(e.src)).length > 0) checked = true;
+    out.set(m.id, !checked ? "pending" : parts.every((c) => tested.has(c)) ? "met" : "unmet");
+  }
+  return out;
+}
+
+/** The live criteria whose tests are green under the required check types, with no open challenge (J-136). */
+async function testedCriterionIds(store: GraphStore, requiredChecks: readonly CheckType[],
+  o: { stale?: (testNode: string, evidence: Evidence) => boolean }): Promise<string[]> {
   if (requiredChecks.length === 0) throw new Error("no required check types: every criterion would be proven with no evidence");
   const replaced = await replacedCriteria(store as never);
   const latest = new Map<string, Map<CheckType, Evidence>>();
@@ -39,7 +71,8 @@ export async function provenCriterionIds(store: GraphStore, requiredChecks: read
     for (const c of byType.get("integration")?.criteria ?? []) (naming.get(c) ?? naming.set(c, new Set()).get(c)!).add(t.id);
   }
   const proven: string[] = [];
-  for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
+  const criteria = [...await store.listNodes({ graph: "prd", kind: "criterion" }), ...await store.listNodes({ graph: "enterprise", kind: "criterion" }), ...await store.listNodes({ graph: "adr", kind: "criterion" })];
+  for (const c of criteria) {
     if (replaced.has(c.id) || c.status === "superseded") continue;
     let challenged = false;
     for (const ch of await store.listEdges({ kind: "challenges", dst: c.id })) if ((await store.getNode(ch.src))?.status === "open") challenged = true;
