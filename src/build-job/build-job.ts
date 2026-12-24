@@ -157,6 +157,8 @@ export const TEST_WRITER_INSTRUCTIONS = [
   "criterion's place in the job's list, from 1, for example test('board fits before the first move [J-33#1]', ...).",
   "Every test names at least one of the job's own criteria, and every criterion is named by some test; a tests patch",
   "that misses one is refused (J-133).",
+  "When the brief lists the criteria's IDs (criteriaIds), name them exactly as the brief lists them, for example",
+  "[PRD-008-C3] (J-139).",
   "Every acceptance criterion is covered by at least one test. Assert effects: returned values, file contents,",
   "produced markup or state. A stub that returns a fixed value, or an empty file, must fail.",
   "The code under test goes under the job's anchors. Where it does not exist yet, choose its module paths and exports",
