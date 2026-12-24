@@ -99,6 +99,24 @@ export function productCriteriaOf(jobs: readonly ProductJob[]): string[] {
   return [...new Set(jobs.flatMap((j) => (j.pursues ?? []).filter((x) => !x.startsWith(`${j.id}#`))))];
 }
 
+/** J-146: graph.md's "## Aliases" table, | Old | New |: old criterion IDs and the IDs they now have. */
+export function criterionAliases(graph: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const lines = graph.split("\n");
+  const at = lines.findIndex((l) => l.trim() === "## Aliases");
+  if (at < 0) return out;
+  let i = at + 1;
+  while (i < lines.length && !lines[i]!.trim().startsWith("|")) i++;
+  for (let j = i + 2; j < lines.length && lines[j]!.trim().startsWith("|"); j++) {
+    const [old, now] = cells(lines[j]!);
+    if (old && now) out.set(old, now);
+  }
+  return out;
+}
+
+/** The aliases of the graph each jobs list came from (J-146), so productStore reads records through them. */
+const ALIASES = new WeakMap<readonly ProductJob[], ReadonlyMap<string, string>>();
+
 /** J-135: every criterion of the product's new-shape PRDs, in the Outcomes table's order. */
 export function sourceCriteria(graph: string, readPrd: (path: string) => string | undefined): SourceCriterion[] {
   const out: SourceCriterion[] = [];
@@ -153,6 +171,18 @@ export function parseProductJobs(graph: string, readPrd: (path: string) => strin
     }
     for (const j of prdJobs(text)) { prdOf.set(j.id, prdId); if (j.serves) serving.set(j.id, j.serves); criteria.set(j.id, j.criteria); if (j.subjects) subjects.set(j.id, j.subjects); if (j.replaces) replacing.set(j.id, j.replaces); if (j.refines) refining.set(j.id, j.refines); if (j.unrelated) unrelating.set(j.id, j.unrelated); }
   }
+  // J-146 (ADR-0045 point 3): in a new-shape product, a job no PRD holds sits in its own file, jobs/<J-n>.md.
+  if (shapes.has("new")) {
+    for (const row of tableRows(graph.split("\n"), "Jobs", JOBS_HEADER)) {
+      const id = cells(row)[0] ?? "";
+      if (!JOB_ID.test(id) || pursuing.has(id) || criteria.has(id)) continue;
+      const text = readPrd(`jobs/${id}.md`);
+      if (text === undefined) throw new Error(`${id} is in graph.md, but no PRD holds it and there is no jobs/${id}.md`);
+      const j = prdJobs(text).find((x) => x.id === id);
+      if (!j || !j.pursues || j.pursues.length === 0) throw new Error(`jobs/${id}.md does not hold ${id} with a "Pursues:" line`);
+      pursuing.set(id, j.pursues);
+    }
+  }
   if (shapes.size > 1) throw new Error("the product's PRDs mix two shapes: list criteria under \"## Criteria\" with \"Pursues:\" lines in every PRD, or in none");
   for (const [job, ids] of pursuing) {
     const missing = ids.find((x) => !sourced.has(x));
@@ -175,8 +205,9 @@ export function parseProductJobs(graph: string, readPrd: (path: string) => strin
     const repl = replacing.get(id), refi = refining.get(id), unre = unrelating.get(id);
     const prd = prdOf.get(id), serv = serving.get(id), purs = pursuing.get(id);
     const own = prd && serv ? { prd, serves: serv, pursues: (criteria.get(id) ?? []).map((_, i) => `${id}#${i + 1}`) } : {};
-    jobs.push({ id, title, requires: req, anchors: bare as string[], criteria: criteria.get(id) ?? [], ...(purs ? { prd: prd!, pursues: [...purs] } : own), ...(subj ? { subjects: subj } : {}), ...(repl ? { replaces: repl } : {}), ...(refi ? { refines: refi } : {}), ...(unre ? { unrelated: unre } : {}) });
+    jobs.push({ id, title, requires: req, anchors: bare as string[], criteria: criteria.get(id) ?? [], ...(purs ? { ...(prd ? { prd } : {}), pursues: [...purs] } : own), ...(subj ? { subjects: subj } : {}), ...(repl ? { replaces: repl } : {}), ...(refi ? { refines: refi } : {}), ...(unre ? { unrelated: unre } : {}) });
   }
+  ALIASES.set(jobs, criterionAliases(graph));
   for (const j of jobs) {
     // J-147 (ADR-0047 point 4): a job that left graph.md is met only if its final delivery is recorded.
     const missing = j.requires.find((r) => !jobs.some((k) => k.id === r) && !o.delivered?.has(r));
@@ -278,7 +309,17 @@ export async function productStore(jobs: readonly ProductJob[], records?: ReadSt
     for (const r of j.requires) await store.addEdge({ src: j.id, dst: r, kind: "requires" });
     for (const a of j.anchors) await store.addAnchor(j.id, a);
   }
-  if (records) await replayInto(store, records, admitProductRecord(jobs));
+  // J-146: records name criteria by their old IDs until a product moves; read them through its aliases.
+  const aliases = ALIASES.get(jobs);
+  const through: ReadState | undefined = records && aliases && aliases.size > 0
+    ? async (f) => {
+      let t = await records(f);
+      if (t === undefined) return t;
+      for (const [old, now] of aliases) t = t.split(`"${old}"`).join(`"${now}"`);
+      return t;
+    }
+    : records;
+  if (through) await replayInto(store, through, admitProductRecord(jobs));
   // J-135, J-137: each test proves the criteria its latest record of any check type names, where they are nodes.
   for (const t of await store.listNodes({ graph: "exploration", kind: "test" })) {
     const evidence = await store.listEvidence(t.id);
