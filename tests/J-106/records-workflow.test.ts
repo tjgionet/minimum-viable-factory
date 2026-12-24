@@ -50,7 +50,8 @@ function commonChecks(name: string, text: string) {
   for (const job of jobsOf(text)) {
     const b = jobBlock(text, job);
     assert.match(b, /if: github\.repository == 'tjgionet\/minimum-viable-factory' && github\.actor == github\.repository_owner/, `${name} ${job} is the owner's only`);
-    assert.deepEqual(permissionsOf(b), ["contents: read", "id-token: write"], `${name} ${job}`);
+    // Changed 2026-12-24 with the owner's yes (ADR-0041): J-404's ledger jobs read the run's trace artifacts.
+    assert.deepEqual(permissionsOf(b), job === "ledger" ? ["actions: read", "contents: read", "id-token: write"] : ["contents: read", "id-token: write"], `${name} ${job}`);
   }
 }
 

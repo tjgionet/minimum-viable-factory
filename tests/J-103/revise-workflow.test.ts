@@ -52,7 +52,8 @@ test("the revision workflow passes the consistency check, is the owner's only, a
   for (const job of jobsOf(TEXT)) {
     const b = jobBlock(TEXT, job);
     assert.match(b, /if: github\.repository == 'tjgionet\/minimum-viable-factory' && github\.actor == github\.repository_owner/, `${job} is the owner's only`);
-    assert.deepEqual(permissionsOf(b), ["contents: read", "id-token: write"], job);
+    // Changed 2026-12-24 with the owner's yes (ADR-0041): J-404's ledger jobs read the run's trace artifacts.
+    assert.deepEqual(permissionsOf(b), job === "ledger" ? ["actions: read", "contents: read", "id-token: write"] : ["contents: read", "id-token: write"], job);
     assert.match(b, /persist-credentials: false/, job);
     assert.match(b, /rm -f "\$AWS_WEB_IDENTITY_TOKEN_FILE"/, job);
   }
