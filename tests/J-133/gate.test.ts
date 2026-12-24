@@ -32,7 +32,8 @@ const CRITERIA = ["J-33#1", "J-33#2"];
 
 test("a tests patch names its job's criteria: each test at least one, only its own, and every criterion", () => {
   assert.deepEqual(checkJobPatch(patch(spec("fits [J-33#1]", "no overflow [J-33#2]")), { ...CTX, criteria: CRITERIA }), { ok: true });
-  assert.deepEqual(checkJobPatch(patch(spec("fits and no overflow [J-33#1, J-33#2]")), { ...CTX, criteria: CRITERIA }), { ok: true });
+  // Changed 2026-12-24 with the owner's yes (ADR-0041): one test per criterion (J-155, kit 0.19.0), so a test naming two is refused.
+  assert.match((checkJobPatch(patch(spec("fits and no overflow [J-33#1, J-33#2]")), { ...CTX, criteria: CRITERIA }) as { detail: string }).detail, /one test per criterion/);
   for (const [names, why] of [
     [["fits [J-33#1]", "no overflow"], /no overflow/],
     [["fits [J-33#1]", "no overflow [J-32#2]"], /J-32#2/],
