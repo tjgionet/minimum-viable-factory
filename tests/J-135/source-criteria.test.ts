@@ -157,7 +157,9 @@ test("replacements and tests patches work with criteria by source", async () => 
   const spec = (...names: string[]) => `import { test } from '@playwright/test';\n${names.map((n) => `test('${n}', async () => {});`).join("\n")}\n`;
   const ctx = { factoryRepository: "tjgionet/minimum-viable-factory", granted: ["tjgionet/tictactoe"], anchors: ["src/"],
     criteria: ["PRD-008-C3", "PRD-008-C1"], productCriteria: ["PRD-008-C1", "PRD-008-C2", "PRD-008-C3", "ER-001-C1"] };
-  assert.deepEqual(checkJobPatch(patch(spec("fits [PRD-008-C3]", "no title and no secret [PRD-008-C1, ER-001-C1]")), ctx), { ok: true });
+  // Changed 2026-12-24 with the owner's yes (ADR-0041): one test per criterion (J-155, kit 0.19.0), so the test naming
+  // two criteria is split in two.
+  assert.deepEqual(checkJobPatch(patch(spec("fits [PRD-008-C3]", "no title [PRD-008-C1]", "no secret [ER-001-C1]")), ctx), { ok: true });
   const missed = checkJobPatch(patch(spec("fits [PRD-008-C3]", "also [PRD-008-C2]")), ctx);
   assert.equal((missed as any).reason, JOB_PATCH_REFUSALS.criteriaTags);
   assert.match((missed as any).detail, /PRD-008-C1/);
