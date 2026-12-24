@@ -256,6 +256,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Once the gate opens a job's code pull request, it posts `proof` on the pull request's head: the product's tree with the criteria the job pursues left out, since the pull request's own tests prove those. A red tree is refused as `proof_red`, which is not counted against the agent, and its pull request is left open. If posting fails, nothing merges.
 - Test: the hook runs after the pull request opens and before any merge; a refusing or failing hook merges nothing; `proof_red` is not a counted refusal; the job's pursued criteria are its Pursues IDs.
 
+### J-154 A criterion passes when all its tests pass (ADR-0045; kit 0.18.0)
+- The owner, 2026-12-24: "a criterion passes when all associated tests pass." Every live test that proves a criterion needs a latest run of every required check that passes; a test with no run of a check has not passed it. A new test therefore turns its criterion red until code makes it pass, as tests-first requires.
+- Test: a test with no run holds its criterion back; once every test has passed it is proven; one failure fails it; a superseded test does not count; the factory follows kit 0.18.0.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.

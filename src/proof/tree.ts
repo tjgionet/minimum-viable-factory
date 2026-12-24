@@ -85,7 +85,8 @@ async function testedCriterionIds(store: GraphStore, requiredChecks: readonly Ch
       const results: boolean[] = [];
       for (const t of tests) {
         const ev = latest.get(t)!.get(check);
-        if (!ev) continue;
+        // J-154 (kit 0.18.0): a criterion passes when all its tests pass; a test with no run of a check has not passed it.
+        if (!ev) { results.push(false); continue; }
         if (check === "integration" && ev.tests !== undefined) results.push(...ev.tests.filter((x) => x.criteria.includes(c.id)).map((x) => x.passed));
         else results.push(ev.passed);
       }
