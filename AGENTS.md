@@ -1,6 +1,6 @@
 # Rules for agents in this repository
 
-These rules apply to every agent that works here: the agents that build the factory now, and the factory's own agents once it runs. Expectation IDs refer to the machines-that-learn kit (version 0.18.0).
+These rules apply to every agent that works here: the agents that build the factory now, and the factory's own agents once it runs. Expectation IDs refer to the machines-that-learn kit (version 0.19.0).
 
 ## Before you start
 

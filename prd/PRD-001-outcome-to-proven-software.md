@@ -260,6 +260,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - The owner, 2026-12-24: "a criterion passes when all associated tests pass." Every live test that proves a criterion needs a latest run of every required check that passes; a test with no run of a check has not passed it. A new test therefore turns its criterion red until code makes it pass, as tests-first requires.
 - Test: a test with no run holds its criterion back; once every test has passed it is proven; one failure fails it; a superseded test does not count; the factory follows kit 0.18.0.
 
+### J-155 One test per criterion: the gate refuses, the proof check reports (ADR-0045; kit 0.19.0)
+- The owner, 2026-12-24: "lock to one test per criterion in all places." The gate refuses a tests patch with a test naming more than one criterion, or a criterion named by more than one of its tests. The proof check lists each live criterion with more than one test and each test naming more than one; while a product moves to the rule, those findings make a green check neutral, so a job's code still merges. J-133's and J-135's locked tests that allowed a test of two criteria change with the owner's yes (ADR-0041).
+- Test: both refusals; the findings from records, superseded tests left out; a green check with findings is neutral, a red one stays failure.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.

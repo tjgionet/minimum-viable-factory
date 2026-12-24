@@ -109,7 +109,8 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-151 | Redundant lines are culled, not held | J-150 | ADR-0045 | delivered ([\#425](https://github.com/tjgionet/minimum-viable-factory/pull/425), [\#426](https://github.com/tjgionet/minimum-viable-factory/pull/426)) |
 | J-152 | The deferral check reads products with the workflow's token, and retries a refusal | J-114, J-140 | ADR-0033, ADR-0046 | delivered ([\#428](https://github.com/tjgionet/minimum-viable-factory/pull/428), [\#429](https://github.com/tjgionet/minimum-viable-factory/pull/429)) |
 | J-153 | A job's code merges only with a green `proof` on its pull request | J-142 | ADR-0045 | delivered ([\#430](https://github.com/tjgionet/minimum-viable-factory/pull/430), [\#431](https://github.com/tjgionet/minimum-viable-factory/pull/431)) |
-| J-154 | A criterion passes when all its tests pass | J-136 | ADR-0045 | open |
+| J-154 | A criterion passes when all its tests pass | J-136 | ADR-0045 | delivered ([\#433](https://github.com/tjgionet/minimum-viable-factory/pull/433), [\#434](https://github.com/tjgionet/minimum-viable-factory/pull/434)) |
+| J-155 | One test per criterion: the gate refuses, the proof check reports | J-154, J-153 | ADR-0045, ADR-0041 | open |
 | J-106 | A first real outcome is proven end to end | J-101, J-102, J-103, J-104, J-105 | all | open |
 
 The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (PRD-001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.

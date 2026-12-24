@@ -125,6 +125,14 @@ export function checkJobPatch(patch: JobPatch, ctx: { factoryRepository: string;
       }
       const missed = ctx.criteria.filter((c) => !named.has(c));
       if (missed.length > 0) return refuse(JOB_PATCH_REFUSALS.criteriaTags, `no test names ${missed.join(", ")}; every criterion of ${patch.job} is named by a test`);
+      // J-155 (kit 0.19.0): one test per criterion; a criterion's cases are a table inside its one test.
+      const seen = new Set<string>();
+      for (const t of tests) {
+        if (t.criteria.length > 1) return refuse(JOB_PATCH_REFUSALS.criteriaTags, `${t.path}: the test "${t.name.slice(0, 120)}" names ${t.criteria.length} criteria; one test per criterion, so split it`);
+        const c = t.criteria[0]!;
+        if (seen.has(c)) return refuse(JOB_PATCH_REFUSALS.criteriaTags, `${t.path}: the test "${t.name.slice(0, 120)}" names ${c}, which another test of this patch names; one test per criterion, its cases as a table inside it`);
+        seen.add(c);
+      }
     }
   }
   return { ok: true };

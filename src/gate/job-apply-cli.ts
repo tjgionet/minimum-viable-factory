@@ -74,7 +74,7 @@ const opened = patch.stage !== "implementation" ? undefined : async (prUrl: stri
   if (!res.ok) throw new Error(`GitHub refused reading ${branch}'s tip for ${prUrl} (${res.status})`);
   const sha = String(((await res.json()) as { sha?: unknown }).sha ?? "");
   const verdict = await productVerdict(patch.repository, token, { allowRedForJob: patch.job });
-  const posted = await proofPoster(app).post(patch.repository, sha, verdict);
+  const posted = await proofPoster(app).post(patch.repository, sha, verdict, verdict.findings);
   if (posted.status === "refused") throw new Error(posted.detail);
   console.log(`proof: ${verdict.green ? "green" : `${verdict.summary.length} item(s) not green`} on ${prUrl} (allowRed: ${patch.job}'s criteria)`);
   for (const s of verdict.summary) console.log(`- ${s}`);
