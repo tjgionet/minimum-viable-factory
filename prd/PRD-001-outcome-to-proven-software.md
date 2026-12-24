@@ -236,6 +236,14 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - No job status or proof in graph.md, the console, the frontier (jobs not delivered), ADR-0033's count (proven criteria) or the measures (per delivered job, per met outcome); mandates and waivers attach to criteria.
 - Test: the frontier picks the next undelivered job; measures count deliveries; the factory's graph.md has no status column; locked tests that pinned job proof are changed under ADR-0041 with the owner's yes.
 
+### J-149 A test named by `it()` is read as one named by `test()` (ADR-0045, ADR-0041)
+- The factory reads a test file's names from `it(...)` as well as `test(...)`, including inside `describe` blocks; a criterion tag in an `it()` name links the test as one in a `test()` name does, and the test-change gate's criterion-tags rule applies to it.
+- Test: a file of `describe`/`it` tests yields its names and their tags; renaming an `it()` test only to add a tag passes the criterion-tags rule.
+
+### J-150 A criterion may hold earlier mandates (ADR-0045)
+- A criterion written `[holds: PRD-001, PRD-002]` has no test of its own: it is proven when every live criterion of each named mandate is proven, and red when one is not. A criterion that holds itself, its own mandate, or a mandate that does not exist is a finding.
+- Test: such a criterion is proven when the held mandates' criteria are, red when one is red, and serves its line; holding a missing mandate is refused.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.

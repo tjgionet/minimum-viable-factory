@@ -56,10 +56,10 @@ export const PLANNING_RULES = [
   `object your instructions ask for. You have at most ${PLANNING_TURNS} turns; on the last you must answer.`,
 ].join("\n");
 
-/** The names of the tests in a test file's source: the first argument of each test(...) call, in order. */
+/** The names of the tests in a test file's source: the first argument of each test(...) or it(...) call, in order (J-149). */
 export function testNames(source: string): string[] {
   const out: string[] = [];
-  const re = /(?:^|[^.\w])test(?:\.only)?\(\s*(['"`])((?:\\.|(?!\1).)*)\1/gm;
+  const re = /(?:^|[^.\w])(?:test|it)(?:\.only)?\(\s*(['"`])((?:\\.|(?!\1).)*)\1/gm;
   for (const m of source.matchAll(re)) out.push(m[2]!.replace(/\\(.)/g, "$1"));
   return out;
 }

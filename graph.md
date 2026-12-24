@@ -104,6 +104,8 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-146 | Jobs belong to no PRD | J-135, J-136 | ADR-0045 | delivered ([\#406](https://github.com/tjgionet/minimum-viable-factory/pull/406), [\#407](https://github.com/tjgionet/minimum-viable-factory/pull/407)) |
 | J-147 | A job is a plan item until its final pull request merges | J-146 | ADR-0047, ADR-0022 | delivered ([\#393](https://github.com/tjgionet/minimum-viable-factory/pull/393), [\#394](https://github.com/tjgionet/minimum-viable-factory/pull/394)) |
 | J-148 | Nothing records whether a job is proven | J-147, J-136 | ADR-0047, ADR-0033, ADR-0041 | delivered ([\#395](https://github.com/tjgionet/minimum-viable-factory/pull/395), [\#396](https://github.com/tjgionet/minimum-viable-factory/pull/396)) |
+| J-149 | A test named by `it()` is read as one named by `test()` | J-133 | ADR-0045, ADR-0041 | open |
+| J-150 | A criterion may hold earlier mandates | J-136 | ADR-0045 | open |
 | J-106 | A first real outcome is proven end to end | J-101, J-102, J-103, J-104, J-105 | all | open |
 
 The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (PRD-001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.
