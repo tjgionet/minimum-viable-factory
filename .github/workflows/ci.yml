@@ -1,6 +1,6 @@
 # Runs the tests and the consistency checks on every push to main and every pull request.
 # Read-only, no secrets, no model, no AWS: a stranger's pull request can run the tests and nothing more. The deferral
-# check reads products' public records with plain GETs and no credential.
+# check reads products' public records with plain GETs and the workflow's own read-only token (J-152).
 name: CI
 
 on:
@@ -28,6 +28,8 @@ jobs:
       - name: Every workflow follows ADR-0002
         run: npm run check:workflows
       - name: Every deferral has been revisited within ten proven jobs (ADR-0033)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: npm run check:deferrals
 
   # J-142, J-143: the factory's proof. Every ADR criterion names tests the tests job runs, and the consistency step
