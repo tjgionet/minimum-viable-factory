@@ -377,6 +377,10 @@ export interface ProposeOptions {
 /** The product owner's rules with the locked tests' index (J-123, ADR-0040). */
 export const PRODUCT_OWNER_PLANNING_RULES = [
   PLANNING_RULES,
+  "Each criterion is proven by exactly one test (J-155), so write each as one behaviour one test can check; where it has",
+  "several cases (every row, column and diagonal; every result state), they must be few enough to list as a table in",
+  "that test. Split a criterion that bundles distinct behaviours into one criterion each. Do not write a criterion or",
+  "line that only restates that earlier outcomes still work: the proof check already holds every live criterion (J-151).",
   "End each criterion with its subject, the behaviour it fixes, as \"[subject: <a few lowercase words>]\"; reuse a subject",
   "the existing criteria already use for the same behaviour. Where a new criterion changes an existing one (same subject,",
   "and both cannot hold), say so in its tag: \"[subject: <label>; replaces J-n#m]\", numbering the existing job's criteria",
