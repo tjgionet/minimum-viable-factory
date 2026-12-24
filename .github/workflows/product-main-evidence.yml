@@ -69,6 +69,8 @@ jobs:
           node src/gate/main-evidence-cli.ts || status=$?
           if [ "$status" -eq 2 ]; then echo "Main's checks have not finished; the next sweep records them."; exit 0; fi
           exit "$status"
+      - name: Post the proof verdict on main's head as the check named proof (J-142)
+        run: node src/gate/proof-post-cli.ts
       - name: Remove the token
         if: always()
         run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"

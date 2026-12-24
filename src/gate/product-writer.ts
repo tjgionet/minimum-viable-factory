@@ -108,14 +108,14 @@ export function gateAppClient(o: GateAppOptions) {
     return { ok: true, repositories };
   }
 
-  /** A client for one product repository, with a token limited to it. */
-  async function repositoryClient(repository: string) {
+  /** A client for one product repository, with a token limited to it (and to the writer's permissions, unless given). */
+  async function repositoryClient(repository: string, permissions: Record<string, string> = WRITE_PERMISSIONS) {
     const [owner, name] = repository.split("/") as [string, string];
     const repo = `${API}/repos/${owner}/${name}`;
     const inst = await asApp(`${repo}/installation`);
     if (!inst.ok) throw new Error(`the gate app is not installed on ${repository} (${inst.status})`);
     const { id } = (await inst.json()) as { id: number };
-    const t = await token(id, { repositories: [name], permissions: { ...WRITE_PERMISSIONS } });
+    const t = await token(id, { repositories: [name], permissions: { ...permissions } });
     const call = (path: string, init: { method?: string; body?: unknown } = {}) => o.fetch(`${repo}${path}`, {
       method: init.method ?? "GET",
       headers: { ...HEADERS, authorization: `Bearer ${t}`, ...(init.body ? { "content-type": "application/json" } : {}) },
