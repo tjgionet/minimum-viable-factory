@@ -20,7 +20,7 @@ import {
   gateAppClient, mergePull, readCheckRuns, readPullFiles, readPullMetadata, type GateAppOptions, type MergeResult, type RepositoryClient,
 } from "./product-writer.ts";
 import { REQUIRED_CHECK } from "./job-writer.ts";
-import { parseProductJobs, prdFiles, productStore, PRODUCT_CHECKS } from "../build-job/product-jobs.ts";
+import { parseProductJobs, jobFilePaths, prdFiles, productStore, PRODUCT_CHECKS } from "../build-job/product-jobs.ts";
 import { readRecords } from "../store/github-records.ts";
 import { provenJobIds } from "../proof/proven.ts";
 import { prdPathFor } from "../reviewer/review-run.ts";
@@ -97,6 +97,7 @@ export function revisionWriter(o: GateAppOptions) {
     let jobs;
     try {
       for (const path of prdFiles(graph.text)) prds.set(path, await c.read(path, mainSha));
+      for (const path of jobFilePaths(graph.text, [...prds.values()].map((x) => x?.text))) prds.set(path, await c.read(path, mainSha));
       jobs = parseProductJobs(graph.text, (p) => prds.get(p)?.text);
     } catch (e) {
       throw new Refusal(REVISION_WRITER_REFUSALS.badProductGraph, (e as Error).message);

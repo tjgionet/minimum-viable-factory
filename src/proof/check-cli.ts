@@ -3,7 +3,7 @@
 // factory's enterprise mandates. Prints what is not green and exits 1 if anything is. Reads only; calls no model.
 import { githubFileReader } from "../reviewer/review-run.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
-import { outcomeLines, parseProductJobs, prdFiles, PRODUCT_CHECKS, productStore, sourceCriteria } from "../build-job/product-jobs.ts";
+import { outcomeLines, parseProductJobs, jobFilePaths, prdFiles, PRODUCT_CHECKS, productStore, sourceCriteria } from "../build-job/product-jobs.ts";
 import { readEnterpriseMandates } from "../enterprise/mandates.ts";
 import { proofVerdict } from "./check.ts";
 
@@ -15,6 +15,7 @@ const graph = await read(repository, "graph.md");
 if (graph === undefined) throw new Error(`${repository} has no graph.md`);
 const prds = new Map<string, string | undefined>();
 for (const p of prdFiles(graph)) prds.set(p, await read(repository, p));
+for (const p of jobFilePaths(graph, prds.values())) prds.set(p, await read(repository, p));
 const snap = await readRecords(githubApiCall(globalThis.fetch as any, repository, token));
 const readPrd = (p: string) => prds.get(p);
 const store = await productStore(parseProductJobs(graph, readPrd), (f) => snap.texts.get(f), {

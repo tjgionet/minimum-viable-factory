@@ -23,8 +23,10 @@ export async function testsWithoutCriteria(store: GraphStore): Promise<string[]>
   const jobs = new Set((await store.listNodes({ graph: "prd", kind: "job" })).map((j) => j.id));
   const out: string[] = [];
   for (const t of await store.listNodes({ graph: "exploration", kind: "test" })) {
+    // A mandate's check (J-137) is not a product test; a test that proves a criterion by source (J-135) has one.
+    if (t.payload?.["mandate"] !== undefined) continue;
     const proves = await store.listEdges({ kind: "proves", src: t.id });
-    if (!proves.some((e) => jobs.has(e.dst))) out.push(t.id);
+    if (!proves.some((e) => jobs.has(e.dst) || /-C[0-9]+$/.test(e.dst))) out.push(t.id);
   }
   return out;
 }
@@ -65,7 +67,8 @@ export function adrOverlaps(adrs: readonly { file: string; text: string }[]): st
 export async function linesWithoutCriteria(store: GraphStore): Promise<string[]> {
   const out: string[] = [];
   for (const l of await store.listNodes({ graph: "prd", kind: "outcome-line" })) {
-    if ((await store.listEdges({ kind: "derived_from", dst: l.id })).length === 0) out.push(l.id);
+    // J-135 records "serves" beside J-133's "derived_from"; a new-shape product has only "serves".
+    if ((await store.listEdges({ kind: "derived_from", dst: l.id })).length === 0 && (await store.listEdges({ kind: "serves", dst: l.id })).length === 0) out.push(l.id);
   }
   return out.sort(byLine);
 }
@@ -83,6 +86,19 @@ export async function criterionColours(store: GraphStore): Promise<Map<string, C
   const out = new Map<string, CriterionColour>();
   for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
     if (replaced.has(c.id)) continue;
+    if (c.payload?.["job"] === undefined) {
+      // J-135: a criterion by source has no job of its own; the tests that prove it decide (src/proof/tree.ts).
+      const proving = (await store.listEdges({ kind: "proves", dst: c.id })).map((e) => e.src);
+      const results: boolean[] = [];
+      for (const t of proving) {
+        const run = latestIntegrationRun(await store.listEvidence(t));
+        if (!run) continue;
+        if (run.tests !== undefined) results.push(...run.tests.filter((x) => x.criteria.includes(c.id)).map((x) => x.passed));
+        else results.push(run.passed);
+      }
+      out.set(c.id, results.length === 0 ? "untested" : results.every((r) => r) ? "green" : "red");
+      continue;
+    }
     const job = String(c.payload?.["job"]);
     if (!runs.has(job)) {
       const latest: Evidence[] = [];
@@ -114,7 +130,7 @@ export async function lineColours(store: GraphStore): Promise<Map<string, LineCo
   const out = new Map<string, LineColour>();
   const lines = (await store.listNodes({ graph: "prd", kind: "outcome-line" })).map((l) => l.id).sort(byLine);
   for (const l of lines) {
-    const serving = (await store.listEdges({ kind: "derived_from", dst: l })).map((e) => e.src);
+    const serving = [...new Set([...(await store.listEdges({ kind: "derived_from", dst: l })), ...(await store.listEdges({ kind: "serves", dst: l }))].map((e) => e.src))];
     const live = serving.filter((c) => colours.has(c));
     out.set(l, serving.length === 0 ? "no-criterion" : live.length === 0 ? "replaced" : live.every((c) => colours.get(c) === "green") ? "green" : "red");
   }

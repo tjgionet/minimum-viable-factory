@@ -2,7 +2,7 @@
 // deferral is due a revisit when it was never revisited, or when the factory and its products have proven
 // REVISIT_EVERY more jobs than at its last revisit. The check enforces only that a person looked; what the look
 // decides stays theirs. Tests: tests/J-114/deferrals.test.ts.
-import { parseProductJobs, prdFiles, PRODUCT_CHECKS, productStore } from "../build-job/product-jobs.ts";
+import { parseProductJobs, jobFilePaths, prdFiles, PRODUCT_CHECKS, productStore } from "../build-job/product-jobs.ts";
 import { githubStateReader } from "../store/github-raw.ts";
 import { RECORDS_BRANCH } from "../store/github-records.ts";
 import { STATE_FILES, type StateFile } from "../store/records.ts";
@@ -89,6 +89,7 @@ export async function productProvenCount(o: { fetch: Fetch; repository: string; 
   const graph = await file("graph.md");
   const prds = new Map<string, string>();
   for (const p of prdFiles(graph)) prds.set(p, await file(p));
+  for (const p of jobFilePaths(graph, prds.values())) prds.set(p, await file(p));
   const texts = new Map<StateFile, string | undefined>();
   for (const f of STATE_FILES) texts.set(f, await state(f));
   const store = await productStore(parseProductJobs(graph, (p) => prds.get(p)), (f) => texts.get(f));
