@@ -98,9 +98,11 @@ export function productRecords(o: GateAppOptions) {
   }
 
   /** Appends what `change` writes, as one commit on the records branch. A change that writes nothing commits nothing. */
-  async function append<T>(ctx: ProductContext, message: string, change: (store: GraphStore) => Promise<T>) {
+  async function append<T>(ctx: ProductContext, message: string, change: (store: GraphStore) => Promise<T>,
+    extraFiles?: (result: T) => { path: string; content: string }[]) {
     return appendRecords(ctx.c.call, {
       message,
+      ...(extraFiles ? { extraFiles } : {}),
       open: async (read) => {
         try {
           return await productStore(ctx.jobs, read);

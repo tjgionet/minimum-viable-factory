@@ -131,6 +131,11 @@ export interface AppendOptions<T> {
   message: string;
   /** How many times to compute the change again when another writer moved the branch first. */
   attempts?: number;
+  /**
+   * J-404: other files to commit under state/ with the change, given its result (a run's trace content, for one):
+   * plain files, never replayed into the store. With no record written and no file, nothing is committed.
+   */
+  extraFiles?(result: T): { path: string; content: string }[];
 }
 
 /**
@@ -143,7 +148,8 @@ export async function appendRecords<T>(call: RepoCall, o: AppendOptions<T>): Pro
     const snap = await readRecords(call);
     const store = new RecordingStore(await o.open((f) => snap.texts.get(f)));
     const result = await o.change(store);
-    if (store.records.length === 0) return { result, records: [] };
+    const extra = (o.extraFiles?.(result) ?? []).filter((f) => /^traces\/[A-Za-z0-9._-]+\.json$/.test(f.path));
+    if (store.records.length === 0 && extra.length === 0) return { result, records: [] };
 
     const texts = new Map(snap.texts);
     for (const op of store.records) {
@@ -159,7 +165,10 @@ export async function appendRecords<T>(call: RepoCall, o: AppendOptions<T>): Pro
       method: "POST",
       body: {
         ...(snap.tree ? { base_tree: snap.tree } : {}),
-        tree: changed.map((f) => ({ path: `${DIR}/${f}`, mode: "100644", type: "blob", content: texts.get(f)! })),
+        tree: [
+          ...changed.map((f) => ({ path: `${DIR}/${f}`, mode: "100644", type: "blob", content: texts.get(f)! })),
+          ...extra.map((f) => ({ path: `${DIR}/${f.path}`, mode: "100644", type: "blob", content: f.content })),
+        ],
       },
     });
     const treeSha = (await json<{ sha: string }>(tree, "the new tree")).sha;

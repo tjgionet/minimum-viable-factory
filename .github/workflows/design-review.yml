@@ -97,6 +97,15 @@ jobs:
           # The job's own token, read-only (contents: read): reads the product's records
           # without the shared anonymous rate limit.
           RECORDS_READ_TOKEN: ${{ github.token }}
+      - name: Hand the trace's content to the ledger job (J-404, ADR-0008 point 2)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trace-${{ github.job }}
+          path: ${{ runner.temp }}/trace-content/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Remove the token
         if: always()
         run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
@@ -187,6 +196,15 @@ jobs:
           # The job's own token, read-only (contents: read): reads the product's records
           # without the shared anonymous rate limit.
           RECORDS_READ_TOKEN: ${{ github.token }}
+      - name: Hand the trace's content to the ledger job (J-404, ADR-0008 point 2)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trace-${{ github.job }}
+          path: ${{ runner.temp }}/trace-content/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Remove the token
         if: always()
         run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
@@ -274,8 +292,11 @@ jobs:
     environment: factory-gate
     permissions:
       contents: read
+      actions: read
       id-token: write
     env:
+      # J-404: the workflow's own token, to read this run's trace artifacts.
+      GITHUB_TOKEN: ${{ github.token }}
       AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
       AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
       AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}

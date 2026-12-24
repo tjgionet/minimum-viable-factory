@@ -3,7 +3,7 @@
 // every call (a failed call's reported usage too, or the call as unpriced, as the meter does), and writes the run
 // record to the job's outputs after every call, so a run that crashes still hands its cost to the gate. The gate's
 // ledger step records it (src/gate/run-record-cli.ts); src/measure/outcomes.ts computes cost per proven job from it.
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { ModelCallError, type Model, type RunCaps } from "./run.ts";
 import { outcomeRepository } from "../product-owner/product-owner.ts";
 import type { IntentTrace, RunRecord, RunUsage, TraceCall } from "../store/graph-store.ts";
@@ -21,7 +21,9 @@ export interface Ledger {
   finish(endedBy: EndedBy, o?: { cap?: RunRecord["cap"]; intentId?: string; error?: string }): RunRecord;
 }
 
-export function runLedger(o: { model: Model; runId: string; caps: RunCaps; now: () => Date; write: (record: string) => void; modelId?: string }): Ledger {
+export function runLedger(o: { model: Model; runId: string; caps: RunCaps; now: () => Date; write: (record: string) => void; modelId?: string;
+  /** J-404: the run's content (src/run/trace.ts RunContent, as JSON), after every call, for the trace artifact. */
+  writeContent?: (content: string) => void }): Ledger {
   const startedAt = o.now();
   const usage: RunUsage = { calls: 0, tokens: 0, costUsd: 0 };
   // J-403 (ADR-0008): every call's trace rides on the run record.
@@ -32,7 +34,10 @@ export function runLedger(o: { model: Model; runId: string; caps: RunCaps; now: 
     ...(trace.traces().length > 0 ? { traces: trace.traces() } : {}),
   });
   // Until the run says how it ended, the latest record says it did not finish: a crash leaves exactly that.
-  const interim = () => o.write(encodeRunRecord(record("error", { error: "the run did not finish" })));
+  const interim = () => {
+    o.write(encodeRunRecord(record("error", { error: "the run did not finish" })));
+    o.writeContent?.(JSON.stringify({ runId: o.runId, intents: trace.content() }));
+  };
   const model: Model = async (request) => {
     usage.calls++;
     trace.request(request);
@@ -151,7 +156,10 @@ export function workflowRunId(env: Record<string, string | undefined>, role: str
 export function githubLedger(o: { env: Record<string, string | undefined>; role: string; model: Model; caps: RunCaps; now: () => Date; repository?: string; modelId?: string }): Ledger {
   const out = o.env["GITHUB_OUTPUT"];
   if (out && o.repository) appendFileSync(out, `run_repository=${o.repository}\n`);
-  return runLedger({ model: o.model, runId: workflowRunId(o.env, o.role), caps: o.caps, now: o.now, write: (rec) => { if (out) appendFileSync(out, `run=${rec}\n`); }, ...(o.modelId ? { modelId: o.modelId } : {}) });
+  // J-404 (ADR-0008 point 2): the content behind the trace's hashes goes to a file the job uploads as its trace artifact.
+  const temp = o.env["RUNNER_TEMP"];
+  const writeContent = out && temp ? (c: string) => { mkdirSync(`${temp}/trace-content`, { recursive: true }); writeFileSync(`${temp}/trace-content/trace.json`, c); } : undefined;
+  return runLedger({ model: o.model, runId: workflowRunId(o.env, o.role), caps: o.caps, now: o.now, write: (rec) => { if (out) appendFileSync(out, `run=${rec}\n`); }, ...(o.modelId ? { modelId: o.modelId } : {}), ...(writeContent ? { writeContent } : {}) });
 }
 
 /** The product an outcome names, read from this repository's outcomes/; undefined if it cannot be read. */

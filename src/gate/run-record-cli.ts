@@ -9,7 +9,9 @@ import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 import { productRecords } from "./product-records.ts";
 import { isThisWorkflowRun, recordRunOnce } from "./run-records.ts";
 import { decodeRunRecord } from "../run/run-ledger.ts";
-import { recordTraceFindings, traceAgentVersion, traceCompleteness } from "../run/trace.ts";
+import { recordTraceFindings, traceAgentVersion, traceCompleteness, type RunContent } from "../run/trace.ts";
+import { decodeRunContent, replayRun, traceFileName } from "../run/replay.ts";
+import { readRunArtifact } from "../reviewer/screenshots.ts";
 
 const env = process.env;
 const need = (name: string) => {
@@ -35,6 +37,42 @@ for (const r of runs) {
     try { return t.modelId ? { ...rest, agentVersion: traceAgentVersion(role, t.modelId) } : rest; } catch { return rest; }
   });
 }
+// J-404 (ADR-0008 point 2): each agent job's trace artifact holds the content behind its trace's hashes. The gate reads
+// them with the workflow's own token (actions: read), keeps a run's content only if it is this run's, and replays it
+// against the trace: what does not match is said, and still stored, so the records show what the agent job handed over.
+const contents = new Map<string, RunContent>();
+const replays: string[] = [];
+{
+  const token = env["GITHUB_TOKEN"]?.trim();
+  const runLink = `https://github.com/${env["GITHUB_REPOSITORY"] ?? ""}/actions/runs/${env["GITHUB_RUN_ID"] ?? ""}`;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${env["GITHUB_REPOSITORY"] ?? ""}/actions/runs/${env["GITHUB_RUN_ID"] ?? ""}/artifacts?per_page=100`, {
+      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-gate", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    });
+    const names = res.ok ? ((await res.json()) as { artifacts?: { name?: unknown }[] }).artifacts?.map((a) => String(a.name)).filter((n) => /^trace-[a-z-]+$/.test(n)) ?? [] : [];
+    if (!res.ok) replays.push(`trace artifacts not listed (${res.status})`);
+    for (const artifact of names) {
+      const a = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact, names: ["trace.json"], ...(token ? { token } : {}) });
+      if (!a.ok || a.files["trace.json"] === undefined) { replays.push(`${artifact}: not read`); continue; }
+      try {
+        const c = decodeRunContent(a.files["trace.json"]);
+        if (runs.some((r) => r.runId === c.runId)) contents.set(c.runId, c);
+        else replays.push(`${artifact}: not one of this run's records`);
+      } catch (e) {
+        replays.push(`${artifact}: ${(e as Error).message}`);
+      }
+    }
+  } catch (e) {
+    replays.push(`trace artifacts not read: ${(e as Error).message}`);
+  }
+  for (const r of runs) {
+    const c = contents.get(r.runId);
+    if (!c) { replays.push(`${r.runId.split("#")[1]}: no content, so it cannot be replayed`); continue; }
+    const rep = replayRun(r, c);
+    replays.push(`${r.runId.split("#")[1]}: replay ${rep.filter((i) => i.matched).length} of ${rep.length} intent(s) match`);
+  }
+}
+
 const appId = Number(need("GATE_APP_ID"));
 if (!Number.isInteger(appId) || appId <= 0) throw new Error("GATE_APP_ID is not an app ID");
 const key = spawnSync("aws", ["secretsmanager", "get-secret-value", "--secret-id", GATE_SECRET_ID, "--region", need("AWS_REGION"),
@@ -48,11 +86,11 @@ const done = await records.append(ctx, `run records of ${env["GITHUB_RUN_ID"]}`,
   // J-403: completeness is computed every run, and each incomplete trace of a newly recorded run is a finding.
   for (const r of runs) if (await recordRunOnce(store, r)) { recorded.push(r.runId); await recordTraceFindings(store, r); }
   return recorded;
-});
+}, (recorded) => recorded.filter((id) => contents.has(id)).map((id) => ({ path: `traces/${traceFileName(id)}`, content: JSON.stringify(contents.get(id)) })));
 const line = runs.map((r) => `${r.runId.split("#")[1]}: ${r.usage.calls} call(s), ${r.usage.tokens} tokens, $${r.usage.costUsd.toFixed(4)}${r.usage.unpricedCalls ? `, ${r.usage.unpricedCalls} unpriced` : ""}, ended ${r.endedBy}`).join("; ");
 const traces = runs.flatMap((r) => r.traces ?? []);
 const completeness = traceCompleteness(traces);
 const traced = traces.length === 0 ? "no traces" : `trace completeness ${(completeness.rate * 100).toFixed(0)}% of ${traces.length}${completeness.incomplete.length ? `; incomplete: ${completeness.incomplete.map((i) => `${i.intentId} (${i.missing.slice(0, 3).join(", ")})`).join("; ")}` : ""}`;
-const said = `Recorded ${done.result.length} run record(s) in ${repository}${done.commit ? `, records commit ${done.commit}` : ""}: ${line}; ${traced}.`;
+const said = `Recorded ${done.result.length} run record(s) in ${repository}${done.commit ? `, records commit ${done.commit}` : ""}: ${line}; ${traced}; ${replays.join("; ") || "no replay"}.`;
 console.log(said);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### Gate: run records\n\n${said}\n`);

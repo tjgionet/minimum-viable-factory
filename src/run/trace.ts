@@ -16,17 +16,35 @@ export const MAX_TRACE_CALLS = 400;
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 const imageSha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
+/** J-404: one turn of a conversation as the trace hashes and stores it: the model's calls, and each answer's text. */
+export interface TurnContent { calls: unknown[]; results: { id: string; text: string; error: boolean; images: string[] }[] }
+/** J-404: what one model call was given beyond the prompt, and what it answered (or its error). */
+export interface ModelCallContent { offered: string[]; choice: string | null; images: string[]; newTurns: TurnContent[]; reply?: string; error?: string }
+/** J-404: an intent's content: its first prompt, and its model calls in order. */
+export interface IntentContent { intentId: string; prompt: string; calls: ModelCallContent[] }
+/** J-404: a run's content, handed to the gate as an artifact and stored in the product's records. */
+export interface RunContent { runId: string; intents: IntentContent[] }
+
+const turnsOf = (r: ModelRequest): TurnContent[] => (r.turns ?? []).map((t) => ({
+  calls: JSON.parse(JSON.stringify(t.calls)) as unknown[],
+  results: t.results.map((x) => ({ id: x.id, text: x.text, error: x.error ?? false, images: (x.images ?? []).map((i) => imageSha(i.bytes)) })),
+}));
+
+/** J-404: a model call's input hash, from its parts: the prompt, image hashes, tools offered, choice and turns so far. */
+export function requestShaOf(prompt: string, images: readonly string[], tools: readonly string[], choice: string | null, turns: readonly TurnContent[]): string {
+  return sha(JSON.stringify({ prompt, images, tools, choice, turns }));
+}
+
 /** What a model call was given, hashed: the prompt, the images, the tools offered, the choice and the turns so far. */
 function requestSha(r: ModelRequest): string {
-  return sha(JSON.stringify({
-    prompt: r.prompt, images: (r.images ?? []).map((i) => imageSha(i.bytes)), tools: (r.tools ?? []).map((t) => t.name), choice: r.choice ?? null,
-    turns: (r.turns ?? []).map((t) => ({ calls: t.calls, results: t.results.map((x) => ({ id: x.id, text: x.text, error: x.error ?? false, images: (x.images ?? []).map((i) => imageSha(i.bytes)) })) })),
-  }));
+  return requestShaOf(r.prompt, (r.images ?? []).map((i) => imageSha(i.bytes)), (r.tools ?? []).map((t) => t.name), r.choice ?? null, turnsOf(r));
 }
 
 /** Per intent, in the order the calls came: the ledger calls request() before and answer() after each model call. */
 export function tracer(o: { modelId?: string; now: () => Date }) {
   const traces = new Map<string, IntentTrace & { turnsSeen: number }>();
+  // J-404: the content behind the hashes, per intent, and the model call waiting for its answer.
+  const contents = new Map<string, IntentContent & { pending?: ModelCallContent }>();
   let total = 0;
   const of = (r: ModelRequest) => {
     let t = traces.get(r.intentId);
@@ -48,13 +66,22 @@ export function tracer(o: { modelId?: string; now: () => Date }) {
           push(t, { tool: call.name, inputSha: sha(JSON.stringify(call.input)), ...(answer ? { outputSha: sha(answer.text) } : {}), costUsd: 0, finishedAt: o.now().toISOString() });
         }
       }
+      const c = contents.get(r.intentId) ?? contents.set(r.intentId, { intentId: r.intentId, prompt: r.prompt, calls: [] }).get(r.intentId)!;
+      c.pending = { offered: (r.tools ?? []).map((x) => x.name), choice: r.choice ?? null, images: (r.images ?? []).map((i) => imageSha(i.bytes)), newTurns: turnsOf(r).slice(t.turnsSeen) };
       t.turnsSeen = turns.length;
     },
     /** After a model call: its input and output hashes and its cost; a failed call's output is its error. */
     answer(r: ModelRequest, a: { response: ModelResponse } | { error: string; costUsd?: number }) {
       const t = of(r);
-      const out = "response" in a ? sha(JSON.stringify({ output: a.response.output, calls: a.response.calls ?? [] })) : sha(a.error);
+      const reply = "response" in a ? JSON.stringify({ output: a.response.output, calls: a.response.calls ?? [] }) : undefined;
+      const out = reply !== undefined ? sha(reply) : sha((a as { error: string }).error);
+      const c = contents.get(r.intentId);
+      if (c?.pending) { c.calls.push({ ...c.pending, ...(reply !== undefined ? { reply } : { error: (a as { error: string }).error }) }); delete c.pending; }
       push(t, { tool: "model", inputSha: requestSha(r), outputSha: out, costUsd: "response" in a ? a.response.costUsd : a.costUsd ?? 0, finishedAt: o.now().toISOString() });
+    },
+    /** J-404: the content behind every traced call, to hand to the gate. */
+    content(): IntentContent[] {
+      return [...contents.values()].map(({ pending, ...c }) => { void pending; return JSON.parse(JSON.stringify(c)) as IntentContent; });
     },
     traces(): IntentTrace[] {
       return [...traces.values()].map(({ turnsSeen, ...t }) => { void turnsSeen; return { ...t, calls: t.calls.map((c) => ({ ...c })) }; });
