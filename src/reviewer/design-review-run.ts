@@ -14,7 +14,7 @@ import { outcomeRepository } from "../product-owner/product-owner.ts";
 import { parseOutcome } from "../outcomes/parse.ts";
 import { parseProductJobs, jobFilePaths, prdFiles, productStore, PRODUCT_CHECKS } from "../build-job/product-jobs.ts";
 import { prdPathFor } from "./review-run.ts";
-import { prdJobs } from "./reviewer.ts";
+import { prdJobs, resolvePursued } from "./reviewer.ts";
 import { designDismissals, designReviewTargets } from "../store/design-findings.ts";
 import { MAX_MUST_KNOW, reviewDesignByRetrieval, type DesignReviewRefusal } from "./design-review.ts";
 import { ArchiveError, screenshotIndex, unzipFiles, type IndexedScreenshot, type ScreenshotRefusal } from "./screenshots.ts";
@@ -74,7 +74,7 @@ export async function designReviewForOutcome(o: {
   if (prd === undefined || !PRD_PATH.test(prd)) return refused(DESIGN_RUN_REFUSALS.notProposed, `${repository}'s graph.md has no PRD in prd/ for ${o.outcomeFile}`);
 
   let targets: { job: string; runLink: string }[];
-  let jobs: { id: string; title: string; criteria: string[] }[];
+  let jobs: { id: string; title: string; criteria: string[]; pursues?: string[] }[];
   let requires = new Map<string, string[]>();
   let mustKnow: string[] = [];
   try {
@@ -84,6 +84,8 @@ export async function designReviewForOutcome(o: {
     const prdText = prds.get(prd);
     if (prdText === undefined) return refused(DESIGN_RUN_REFUSALS.notProposed, `${repository} has no ${prd}`);
     jobs = prdJobs(prdText);
+    // J-140 follow-up: a new-shape job's criteria are those it pursues.
+    if (jobs.some((j) => j.pursues && j.criteria.length === 0)) jobs = resolvePursued(jobs, [prdText, ...prds.values()]);
     const productJobs = parseProductJobs(graph, (p) => prds.get(p));
     requires = new Map(productJobs.map((j) => [j.id, [...j.requires]]));
     const store = await productStore(productJobs, await o.readRecords(repository));
