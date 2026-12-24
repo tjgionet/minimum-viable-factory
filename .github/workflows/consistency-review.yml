@@ -1,0 +1,106 @@
+# J-145 (ADR-0046 points 2 to 4): a model reads one pull request of this repository against what it touches, and
+# comments; a finding in one of the owner's four cases sets the status "consistency-review" to failure until the owner
+# dismisses it (re-running with dismiss: true) or a fix lands. The change is read with git, never its description. Started by the owner, or by the factory's own pull
+# request flow, for a pull request number. The job that reaches the model writes nothing; the job that comments and
+# sets the status holds no AWS access. The model half is capped per day (FACTORY_CONSISTENCY_DAILY_CAP).
+name: Consistency review
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "The pull request to review, by number"
+        required: true
+        type: string
+      dismiss:
+        description: "The owner dismisses the findings that hold it"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: factory-agents
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+      id-token: write
+    outputs:
+      findings: ${{ steps.review.outputs.findings }}
+      skipped: ${{ steps.review.outputs.skipped }}
+      head: ${{ steps.fetch.outputs.head }}
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: consistency-${{ github.run_id }}
+      FACTORY_MODEL_ID: ${{ vars.FACTORY_MODEL_ID }}
+      FACTORY_CAP_CALLS: ${{ vars.FACTORY_CAP_CALLS }}
+      FACTORY_CAP_TOKENS: ${{ vars.FACTORY_CAP_TOKENS }}
+      FACTORY_CAP_COST_USD: ${{ vars.FACTORY_CAP_COST_USD }}
+      FACTORY_CAP_MINUTES: ${{ vars.FACTORY_CAP_MINUTES }}
+      FACTORY_CONSISTENCY_DAILY_CAP: ${{ vars.FACTORY_CONSISTENCY_DAILY_CAP }}
+      PR: ${{ inputs.pr }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Fetch the pull request's head as "pr"
+        id: fetch
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "refs/pull/${PR}/head:pr"
+          echo "head=$(git rev-parse pr)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Read the pull request against what it touches
+        id: review
+        run: node src/consistency/review-cli.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  post:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.review.result == 'success'
+    needs: review
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    env:
+      PR: ${{ inputs.pr }}
+      FINDINGS: ${{ needs.review.outputs.findings }}
+      SKIPPED: ${{ needs.review.outputs.skipped }}
+      HEAD_SHA: ${{ needs.review.outputs.head }}
+      DISMISS: ${{ inputs.dismiss }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Comment the findings and set the status
+        run: node src/consistency/review-post-cli.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
