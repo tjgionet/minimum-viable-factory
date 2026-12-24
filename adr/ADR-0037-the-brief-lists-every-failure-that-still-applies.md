@@ -31,3 +31,9 @@ Both sets fit on the screen together. The implementer only ever saw half of them
 
 - J-120 (PRD-001) builds it, with a new test file; no locked test changes.
 - J-19's third attempt waits for J-120, and sees the J-5 and J-6 failures together.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0037-C1 The implementer\'s brief lists every failure that still applies [tests: tests/J-120/]

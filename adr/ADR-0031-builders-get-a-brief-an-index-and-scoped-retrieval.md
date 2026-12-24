@@ -54,3 +54,12 @@ Both triggers have fired, and the interim control was never built:
 - A build becomes several model calls instead of one. The brief is smaller, so the cost per call falls; whether a build costs more or less overall is measured, and reported against the J-10 to J-13 builds.
 - The model-call layer must support a tool-use conversation with several turns. Today each role makes a single call. This is the main build risk.
 - Related, and not decided here: PRD-001 also says every deferral is revisited at ten proven jobs. That has happened only for E8 (ADR-0030), and the factory has proven many more than ten jobs. A separate proposal can make that revisit a check run by code, so drift like this one is caught when it starts, not after it causes failures.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0031-C1 The test writer and the implementer get a brief, an index and scoped retrieval [tests: tests/J-113/]
+- ADR-0031-C2 Model conversations use prompt caching, and the meter prices cached tokens [tests: tests/J-116/]
+- ADR-0031-C3 The design reviewer gets a brief, an index of screenshots, and scoped retrieval [tests: tests/J-121/]
+- ADR-0031-C4 The product owner and the criteria reviewer see the product's locked tests [tests: tests/J-123/]

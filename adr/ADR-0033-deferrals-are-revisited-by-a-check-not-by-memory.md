@@ -55,3 +55,14 @@ The rule was right; nothing enforced it. The owner's direction (2026-12-21) is t
 - A job under PRD-002 builds the consistency check, tests first.
 - The E9 interim control becomes its own small job.
 - The factory now fails its own CI when it has drifted from a promise it made about the kit, the way it already fails on an unsafe workflow.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0033-C1 Deferrals are revisited by a check [tests: tests/J-114/]
+- ADR-0033-C2 A job refused three times is escalated, not retried [tests: tests/J-115/]
+- ADR-0033-C3 The gate closes the pull request of an implementation it refused [tests: tests/J-119/]
+- ADR-0033-C4 The factory's documents agree with themselves and with kit 0.12.0 [tests: tests/J-141/]
+- ADR-0033-C5 Every factory ADR is written as criteria with tests and concepts [tests: tests/J-143/]
+- ADR-0033-C6 Nothing records whether a job is proven [tests: tests/J-148/]

@@ -28,3 +28,9 @@ The owner asked (2026-12-24) for "a CI check that validates consistency with wha
 ## Consequences
 
 - New jobs under PRD-001, tests first: J-144 the code half, required on pull requests and on main; J-145 the model half, its four cases and the cap, its instructions their own pull request (ADR-0029). J-141's consistency fixes go first, so the code half starts green.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0046-C1 Every change is checked by code for consistency with the repository [tests: tests/J-144/]

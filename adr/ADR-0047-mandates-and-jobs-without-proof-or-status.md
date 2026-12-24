@@ -34,3 +34,10 @@ The owner (2026-12-24): job records "are friendly for planning future work, but 
 
 - ADR-0045 point 3 (a job is proven) and point 5 (waivers per job) are superseded; its "source" becomes "mandate". J-137 to J-146 read in mandates.
 - New jobs under PRD-001, tests first: J-147 deliveries in the records, the plan item's life, `requires` met by delivery, records accepting delivered IDs; J-148 no job status or proof anywhere (graph.md, the console, ADR-0033's count, the measures); the locked tests that pin job proof change under ADR-0041, with the owner's yes to this ADR.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0047-C1 A job is a plan item until its final pull request merges [tests: tests/J-147/]
+- ADR-0047-C2 Nothing records whether a job is proven [tests: tests/J-148/]

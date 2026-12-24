@@ -35,3 +35,15 @@ The owner needs a page where they shape an outcome in a live conversation with t
 - The front door is the one internet-facing surface to secure: the sign-in, the page, and the chat.
 - Whether one function URL needs a web firewall in front of it is not decided here. The owner starts without one.
 - ADR-0014's approval rules are unchanged: the owner approves outcomes, and the gate merges everything else.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0021-C1 The agent access stack exists; only agent jobs on main can use it [tests: tests/J-306/]
+- ADR-0021-C2 The console stack exists; each function holds only what it needs [tests: tests/J-700/]
+- ADR-0021-C3 Only the owner can sign in [tests: tests/J-701/]
+- ADR-0021-C4 The product owner conversation is live and can only draft [tests: tests/J-702/]
+- ADR-0021-C5 The page shows the factory's status from its records [tests: tests/J-705/]
+- ADR-0021-C6 The result is presented when an outcome is proven [tests: tests/J-706/]
+- ADR-0021-C7 Console spend is capped and every call is traced [tests: tests/J-707/]

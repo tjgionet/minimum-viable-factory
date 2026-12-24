@@ -39,3 +39,9 @@ The kit's answer is section 5: "Findings with the same anchor, check type, and e
 - PRD-001's E8 deferral row narrows to "findings other than design findings".
 - A new job builds this under PRD-001 once this ADR is accepted. It's a new agent role, the reporter, so its instructions and tool follow ADR-0029.
 - The kit's E8 measure, the duplicate finding rate, can be computed from the `supersedes` links.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0030-C1 Design findings are merged, by code then by a reporter [tests: tests/J-110/]

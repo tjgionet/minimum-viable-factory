@@ -62,3 +62,9 @@ This is a deliberate harness change (ADR-0041). It changes what the locked J-109
 - The multi-turn conversation and the retrieval refusals are J-113's, reused. What is new is reading the archive's index without unpacking, and returning images in a tool's result.
 - A review becomes two to four model calls instead of one. The brief carries no images, and the model views only the images it asks for, so the cost per review is expected to be about today's. It is measured against the v3 design review (run 50957838305, $0.27).
 - The v4 design review waits for this job.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0038-C1 The design reviewer gets a brief, an index of screenshots, and scoped retrieval [tests: tests/J-121/]

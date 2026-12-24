@@ -42,3 +42,17 @@ Nowhere in intent. The kit keeps all graphs in one store; the factory keeps each
 - ADR-0042 point 1 (a criterion belongs to one job) and its point 5 gap list are superseded; ADR-0016 rules 2 and 3 (an enforcing test per job) are superseded by point 5; ADR-0044's rejection of code checks is narrowed to judgment-only constraints. Each gets a superseded-by note when this is accepted.
 - Locked tests that pin job-owned criteria or `enforces` (J-126, J-133, J-134, J-201's contract, J-601 to J-603) change under ADR-0041: their criteria are replaced by this ADR, with the owner's yes.
 - Tictactoe's 160 criteria get PRD-owned IDs and its 425 test tags are rewritten; the gate allows the tags under `criterion-tags`.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0045-C1 Criteria belong to their source, and jobs name the criteria they pursue [tests: tests/J-135/]
+- ADR-0045-C2 The proof query proves criteria; jobs and outcomes are computed from them [tests: tests/J-136/]
+- ADR-0045-C3 Enterprise and architecture mandates are held on every product's main [tests: tests/J-137/]
+- ADR-0045-C4 Measures per outcome as well as per job [tests: tests/J-138/]
+- ADR-0045-C5 The agents work in criteria by source [tests: tests/J-139/]
+- ADR-0045-C6 The factory's documents agree with themselves and with kit 0.12.0 [tests: tests/J-141/]
+- ADR-0045-C7 A required `proof` check is green only when the whole tree is [tests: tests/J-142/]
+- ADR-0045-C8 Every factory ADR is written as criteria with tests and concepts [tests: tests/J-143/]
+- ADR-0045-C9 Jobs belong to no PRD [tests: tests/J-146/]

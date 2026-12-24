@@ -40,3 +40,11 @@ The kit's answer is a fact: what the attempt learned, anchored and stamped, give
 - J-17 waits until J-117 is proven. Its third attempt is then the first informed one. If it is refused again, J-115 escalates it to the owner as before.
 - The refused-attempt records on the product's records branch grow by at most about 15,000 characters per refusal.
 - Test output can contain text from the product's pages. The product is the factory's own work, but the fact is still passed as marked data, never as instructions.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0035-C1 A refused attempt leaves a fact, and the next attempt at the job reads it [tests: tests/J-117/]
+- ADR-0035-C2 A send-back keeps the job\'s last fact, unless the job\'s tests changed [tests: tests/J-118/]
+- ADR-0035-C3 The implementer\'s brief lists every failure that still applies [tests: tests/J-120/]

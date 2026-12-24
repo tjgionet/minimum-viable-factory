@@ -22,3 +22,12 @@ The kit requires that the coordinator's interface is not reachable from the publ
 
 - Hosted runners on a public repository cost nothing. If the repository becomes private, runs must fit the Free plan's monthly minutes.
 - Repository settings that code cannot check are listed in the README and set by hand.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0002-C1 Credentials scoped to the job that needs them [tests: tests/J-304/]
+- ADR-0002-C2 Outcomes are files in `outcomes/`, approved by the owner, merged through the gate [tests: tests/J-101/]
+- ADR-0002-C3 Escalations reach the owner [tests: tests/J-503/]
+- ADR-0002-C4 Run links to GitHub's own Run page [tests: tests/J-704/]

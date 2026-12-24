@@ -59,3 +59,14 @@ The owner's direction (2026-12-21): mark evidence failed whenever the code it re
 - Proofs become current. The kit's rework rate and escaped-defects measures (WO3) can be computed for the first time.
 - The owner's CI change (point 2) comes first, then a job under PRD-002 for the gate's sweep and per-file recording, then one for staleness and the "built on unproven" flag. Tests first, as usual.
 - The design reviewer's "review once per proving run" check changes: a review is due when the job's newest run has screenshots that no review has read.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0032-C1 Every change to a product's main re-proves every job [tests: tests/J-111/]
+- ADR-0032-C2 Stale evidence and work built on unproven jobs are flagged [tests: tests/J-112/]
+- ADR-0032-C3 A job's new tests must fail before its code; if they pass, the owner decides [tests: tests/J-122/]
+- ADR-0032-C4 The tree is walked from an outcome's lines to evidence: criteria serve lines, tests prove criteria [tests: tests/J-133/]
+- ADR-0032-C5 Enterprise and architecture mandates are held on every product's main [tests: tests/J-137/]
+- ADR-0032-C6 A required `proof` check is green only when the whole tree is [tests: tests/J-142/]

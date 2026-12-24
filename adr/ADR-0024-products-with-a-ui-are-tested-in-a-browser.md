@@ -29,3 +29,10 @@ The first product, Tic Tac Toe for young children, is a web page. Its criteria a
 - A product's CI installs Chromium on each run, which adds about a minute.
 - Jobs already tested keep their tests. For Tic Tac Toe, browser tests start with J-2, because J-1's tests were locked before this decision.
 - A later step: a design reviewer that reads the screenshots and records challenges, as the criteria reviewer does (J-103).
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0024-C1 A product job is proven by its tests and its type check [tests: tests/J-108/]
+- ADR-0024-C2 A design reviewer reads a proven UI job's screenshots [tests: tests/J-109/]

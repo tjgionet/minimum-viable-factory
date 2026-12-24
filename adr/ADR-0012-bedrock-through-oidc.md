@@ -27,3 +27,15 @@ The owner chose AWS for the factory's minimum version, with Bedrock for model ac
 - Model usage is billed per token through the owner's AWS account, not drawn from a Claude subscription.
 - Cost is visible in two places that should agree: the factory's own per-run figures and the AWS bill.
 - The AWS setup is infrastructure code in `infra/`, a protected path, deployed by the owner (ADR-0021).
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0012-C1 The agent access stack exists; only agent jobs on main can use it [tests: tests/J-306/]
+- ADR-0012-C2 Runs stop at their caps and resume [tests: tests/J-501/]
+- ADR-0012-C3 Outcomes are computed, not estimated [tests: tests/J-502/]
+- ADR-0012-C4 The product owner conversation is live and can only draft [tests: tests/J-702/]
+- ADR-0012-C5 Console spend is capped and every call is traced [tests: tests/J-707/]
+- ADR-0012-C6 Every agent workflow run leaves a run record, and a product's outcomes are computed from them [tests: tests/J-124/]
+- ADR-0012-C7 Measures per outcome as well as per job [tests: tests/J-138/]

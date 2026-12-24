@@ -1,6 +1,8 @@
 // J-141 (ADR-0045, ADR-0046 point 1): the factory's documents agree with themselves and with the kit. Pure: callers
 // read the files. Tests: tests/J-141.
 
+import { adrMandateFindings } from "./adr-mandates.ts";
+
 /** The machines-that-learn kit version the factory follows. */
 export const KIT_VERSION = "0.15.0";
 
@@ -136,5 +138,10 @@ export function repoFindings(read: (path: string) => string, list: (dir: string)
     ...kitVersionFindings([{ file: "AGENTS.md", text: read("AGENTS.md") }, { file: "README.md", text: read("README.md") }]),
     ...citationFindings(texts, { adrs: new Set(adrs.map((a) => a.file.slice(0, 8))), ers, retired: RETIRED_ADRS }),
     ...jobsFindings(graph, prds),
+    // J-143: every ADR is written as criteria with tests, and concepts.
+    ...adrMandateFindings(adrs.map((a) => ({ id: a.file.slice(0, 8), text: a.text })), (p) => {
+      const files = list("tests/");
+      return p.endsWith("/") ? files.some((f) => f.startsWith(p)) : files.includes(p);
+    }),
   ];
 }

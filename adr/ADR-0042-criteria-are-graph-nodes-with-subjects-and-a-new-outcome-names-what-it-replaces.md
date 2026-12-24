@@ -45,3 +45,16 @@ The product graph holds outcomes, PRDs, jobs and the tests that prove jobs. A jo
 - New jobs under PRD-001: criteria nodes and subjects in the product graph; the overlap check when an outcome is proposed; "replaces" links and their effect on proof and tests; the gap list; the ADR overlap list. Tests first, then code, as usual.
 - Tic Tac Toe's existing criteria get subjects, and the four settled contradictions get their "replaces" links, from the mapping of 2026-12-23. The owner has already decided all four.
 - The owner is asked only when a new outcome replaces an earlier criterion, once per pair.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0042-C1 Criteria are graph nodes with a subject, and tests prove criteria [tests: tests/J-126/]
+- ADR-0042-C2 A new outcome names what it replaces; only a replacement reaches the owner [tests: tests/J-127/]
+- ADR-0042-C3 The graph lists its gaps and overlaps [tests: tests/J-128/]
+- ADR-0042-C4 Every same-subject pair is decided, by code [tests: tests/J-129/]
+- ADR-0042-C5 A proposal refused for an undecided pair gets one more answer [tests: tests/J-131/]
+- ADR-0042-C6 The tree is walked from an outcome's lines to evidence: criteria serve lines, tests prove criteria [tests: tests/J-133/]
+- ADR-0042-C7 A criterion is green only when every test naming it is green; outcome lines are graded [tests: tests/J-134/]
+- ADR-0042-C8 Criteria belong to their source, and jobs name the criteria they pursue [tests: tests/J-135/]

@@ -45,3 +45,11 @@ The owner's requirement is that the factory and the products it builds stay unta
 - The owner creates the gate GitHub App once, and installs it on each new product repository. This repository's workflow token cannot write to another repository, which is why the gate needs an app of its own.
 - Version 1's first outcome (J-106) needs its product repository created before the run.
 - A product can be archived or handed over with its own history, graph, and evidence, and the factory's repository does not change.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0022-C1 Product owner breaks an outcome into jobs, in the product's own graph [tests: tests/J-102/]
+- ADR-0022-C2 The gate closes the pull request of an implementation it refused [tests: tests/J-119/]
+- ADR-0022-C3 A job is a plan item until its final pull request merges [tests: tests/J-147/]
