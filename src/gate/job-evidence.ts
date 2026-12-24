@@ -20,6 +20,7 @@
 // Recording the same check run again writes nothing. It never reads a pull request's title or body.
 // Tests: tests/J-106/job-evidence.test.ts.
 import { testCriteria } from "../planning/criteria.ts";
+import { recordDelivery } from "../store/deliveries.ts";
 import { runMandateChecks, type EnterpriseMandate } from "../enterprise/mandates.ts";
 import { readPullFiles, readPullMetadata, type GateAppOptions } from "./product-writer.ts";
 import { productRecords, RecordsRefusal } from "./product-records.ts";
@@ -157,6 +158,8 @@ export function jobEvidence(o: GateAppOptions) {
           await store.recordEvidence(ev);
           recorded.push(ev);
         }
+        // J-147 (ADR-0047 point 3): the code pull request is the job's final delivery.
+        await recordDelivery(store, { stage: "implementation", job: job.id, pr: `https://github.com/${req.repository}/pull/${req.pr}`, mergedAt: o.now() });
         return { ok: true as const, recorded };
       });
       if (!appended.result.ok) return appended.result;

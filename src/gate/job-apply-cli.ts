@@ -9,6 +9,7 @@
 // The key is read into memory from Secrets Manager and never printed or written.
 import { earlyPassCheck, recordEarlyPass, type EarlyPass } from "./early-pass.ts";
 import { productRecords } from "./product-records.ts";
+import { recordDelivery } from "../store/deliveries.ts";
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { decodeReads, decodeJobPatch } from "../build-job/job-patch.ts";
@@ -146,6 +147,18 @@ const work = await recordWorkLine(app, env["AGENT_MODEL"], {
 });
 console.log(work);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${work}\n`);
+
+// J-147 (ADR-0047 point 3): a merged tests pull request is a delivery of the job, not its final one.
+if (patch.stage === "tests") {
+  try {
+    const records = productRecords(app);
+    const ctx = await records.open(patch.repository);
+    const done = await records.append(ctx, `${patch.job}: tests delivered`, (store) => recordDelivery(store, { stage: "tests", job: patch.job, pr: result.pr!, mergedAt: new Date() }));
+    console.log(`Recorded ${patch.job}'s tests delivery${done.commit ? ` (records commit ${done.commit})` : ""}.`);
+  } catch (e) {
+    console.log(`Did not record ${patch.job}'s tests delivery: ${(e as Error).message}.`);
+  }
+}
 
 if (patch.stage === "implementation") {
   const pr = /\/pull\/([0-9]+)$/.exec(result.pr)?.[1] ?? "";
