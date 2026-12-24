@@ -97,6 +97,8 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-139 | The agents work in criteria by source | J-135 | ADR-0045, ADR-0029 | open |
 | J-140 | Tictactoe moves to criteria by source | J-135, J-136, J-139 | ADR-0045, ADR-0041 | open |
 | J-141 | The factory's documents agree with themselves and with kit 0.12.0 | J-136 | ADR-0045, ADR-0033 | open |
+| J-142 | A required `proof` check is green only when the whole tree is | J-136, J-137 | ADR-0045, ADR-0032 | open |
+| J-143 | Every factory ADR is classified, and its checkable rules are criteria with tests | J-137, J-142 | ADR-0045, ADR-0033 | open |
 | J-106 | A first real outcome is proven end to end | every other job | all | open |
 
 The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (PRD-001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.
