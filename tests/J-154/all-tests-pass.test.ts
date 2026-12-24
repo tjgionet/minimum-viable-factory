@@ -2,7 +2,7 @@
 // live test that proves a criterion must have a latest run of every required check that passes; a test with no run of
 // a required check has not passed it (before, it was ignored). A failing test fails it; a superseded test does not
 // count; a criterion with no test is not proven.
-//   src/proof/tree.ts testedCriterionIds (through provenCriterionIds); src/consistency/repo.ts KIT_VERSION 0.18.0.
+//   src/proof/tree.ts testedCriterionIds (through provenCriterionIds); src/consistency/repo.ts KIT_VERSION 0.18.0 or later.
 // Locked once merged (ADR-0005).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -47,6 +47,9 @@ test("one failing test fails it, and a superseded test does not count", async ()
   assert.ok((await provenCriterionIds(s, PRODUCT_CHECKS, NOW)).includes("PRD-009-C1"));
 });
 
-test("the factory follows kit 0.18.0", () => {
-  assert.equal(KIT_VERSION, "0.18.0");
+// Changed 2026-12-24 with the owner's yes for this gap (ADR-0041, as for J-151 in #432): "0.18.0 or later", so a
+// later kit release (0.19.0, J-155) does not break it.
+test("the factory follows kit 0.18.0 or later", () => {
+  const [major, minor] = KIT_VERSION.split(".").map(Number) as [number, number];
+  assert.ok(major > 0 || minor >= 18, `kit ${KIT_VERSION} is older than 0.18.0`);
 });
