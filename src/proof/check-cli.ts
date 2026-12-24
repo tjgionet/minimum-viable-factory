@@ -6,5 +6,6 @@ import { productVerdict } from "./product-verdict.ts";
 const repository = process.env["PRODUCT"] ?? process.argv[2] ?? "";
 const v = await productVerdict(repository, process.env["RECORDS_READ_TOKEN"]?.trim());
 for (const s of v.summary) console.log(`- ${s}`);
+for (const f of v.findings) console.log(`- one test per criterion: ${f}`); // J-155, reported
 console.log(v.green ? `proof: green for ${repository}.` : `proof: not green for ${repository}: ${v.summary.length} item(s).`);
 process.exit(v.green ? 0 : 1);

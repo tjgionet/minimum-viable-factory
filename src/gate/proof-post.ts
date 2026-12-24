@@ -20,17 +20,19 @@ export const PROOF_RED = "proof_red";
 export const PROOF_PERMISSIONS = { checks: "write", contents: "read" } as const;
 
 /** The check run's body for a verdict on one commit. */
-export function proofCheckRun(v: ProofVerdict, sha: string) {
+export function proofCheckRun(v: ProofVerdict, sha: string, findings: readonly string[] = []) {
   const n = v.summary.length;
   let summary = v.green ? "Every outcome line is met or replaced, every live criterion is proven, and no mandate is unmet or unserved."
     : v.summary.map((s) => `- ${s}`).join("\n");
+  // J-155: one test per criterion. Reported, and neutral while the product moves to it; never hides a red tree.
+  if (findings.length > 0) summary += `\n\nOne test per criterion (${findings.length} finding${findings.length === 1 ? "" : "s"}):\n${findings.map((f) => `- ${f}`).join("\n")}`;
   if (summary.length > MAX_SUMMARY) {
     const tail = `\n… and more; run src/proof/check-cli.ts for all ${n}.`;
     summary = summary.slice(0, MAX_SUMMARY - tail.length) + tail;
   }
   return {
-    name: "proof", head_sha: sha, status: "completed", conclusion: v.green ? "success" : "failure",
-    output: { title: v.green ? "proof: green" : `proof: ${n} item${n === 1 ? "" : "s"} not green`, summary },
+    name: "proof", head_sha: sha, status: "completed", conclusion: !v.green ? "failure" : findings.length > 0 ? "neutral" : "success",
+    output: { title: !v.green ? `proof: ${n} item${n === 1 ? "" : "s"} not green` : findings.length > 0 ? `proof: green; ${findings.length} one-test-per-criterion finding${findings.length === 1 ? "" : "s"}` : "proof: green", summary },
   };
 }
 
@@ -39,11 +41,11 @@ export type PostResult = { status: "posted"; url: string } | { status: "refused"
 export function proofPoster(o: GateAppOptions) {
   const app = gateAppClient(o);
   return {
-    async post(repository: string, sha: string, v: ProofVerdict): Promise<PostResult> {
+    async post(repository: string, sha: string, v: ProofVerdict, findings: readonly string[] = []): Promise<PostResult> {
       if (!REPOSITORY.test(repository)) throw new Error(`not a repository: ${repository}`);
       if (!SHA.test(sha)) throw new Error(`not a commit sha: ${sha}`);
       const c = await app.repositoryClient(repository, PROOF_PERMISSIONS);
-      const res = await c.call("/check-runs", { method: "POST", body: proofCheckRun(v, sha) });
+      const res = await c.call("/check-runs", { method: "POST", body: proofCheckRun(v, sha, findings) });
       if (res.status === 403) {
         return { status: "refused", detail: `GitHub refused the check (403): the gate app needs checks: write on ${repository}, which only the owner can grant` };
       }
