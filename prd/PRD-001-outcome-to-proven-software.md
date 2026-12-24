@@ -170,6 +170,13 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Why: J-126 built criteria as nodes but tests still prove only their job, so J-33's four criteria looked proven through one file and the graph could not show which test covers which criterion; and no record says J-33's criteria exist for v8's second line (owner, 2026-12-23).
 - Test: lines load as nodes and criteria link to them; a criterion naming no line, or a test naming no criterion or another job's, is refused; a criterion whose only test fails is unproven while its job's other criteria stay proven; each gap kind is listed; a test of replaced criteria only is retired; the backfill maps tictactoe's titles.
 
+### J-134 A criterion is green only when every test naming it is green; outcome lines are graded (ADR-0042 points 1 and 5)
+- A live criterion is green when at least one test names it and every test naming it passed its latest run; red when one of them failed; untested when none names it. A job is proven only when each of its live criteria is green.
+- An outcome line is green when it has a live criterion and all its live criteria are green; replaced when every criterion serving it was replaced; otherwise red, or no-criterion.
+- Evidence records each named test's own result, from Playwright's per-test report where the check failed, so a failure turns only its own criteria red; a unit file, or an unreadable report, gives each of its tests the file's result.
+- Why: under J-133 a criterion counted as green once any passing file named it, even with another naming file red, and one red test turned every criterion of its file red (owner, 2026-12-24).
+- Test: per-test results are read from Playwright's report and recorded; colours for green, one red test, two files naming one criterion, file-level records, untested and replaced criteria; line colours.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
