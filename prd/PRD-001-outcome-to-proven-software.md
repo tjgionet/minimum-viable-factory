@@ -292,13 +292,17 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Recorded at the owner's word, 2026-12-24, so the finding is not lost. The older job-level link still holds: requirements attach to jobs (J-601, src/enterprise/requirements.ts), a job is proven only when its inherited requirements are (J-602, src/proof/proven.ts), and the gate enforces each requirement a job inherits (J-603, src/gate/enforce.ts). Under kit 0.20.0 nothing holds another: each requirement is checked on the product's main as itself (J-137), so the job-level link reports the same thing twice. Its locked tests (J-601, J-602, J-603, and the J-705 and J-201 fixtures that use the edge) change only with the owner's yes.
 - Test: no "inherits" edge is written or read; a requirement's failure is reported once, as the requirement's.
 
+### J-164 Job-level waivers and the `enforces` edge are culled (ADR-0016, ADR-0047; kit 0.20.0)
+- Found by J-162, recorded so it is not lost: job-level waivers (`RequirementWaiver` with a job and a requirement, `addWaiver`/`listWaivers`, the records' `waivers.jsonl`) and the `enforces` edge are read by nothing since J-162; kit 0.20.0 waives a mandate per product. Their locked store-contract tests (J-201, J-401) change only with the owner's yes. `provenJobIds` also survives only as a legacy rule for whether a job was delivered (ADR-0047).
+- Test: no job-level waiver or `enforces` edge is written or read; a waiver, where one is needed, is per mandate.
+
 ### J-163 tictactoe moves to one test per criterion, PRD by PRD, culling redundant refinements (ADR-0045; kit 0.19.0)
 - PRD-001 moved in tictactoe #170 (84 tests to 43 in its files, one per live criterion). Each later PRD follows in its own pull request for the owner, with the owner's approval of 2026-12-24 to cull the 14 criteria #170 found to restate what they refine: PRD-001-C31; PRD-002-C21, C29, C30 (and PRD-002's "still works" line with C30); PRD-003-C17, C19, C20; PRD-004-C12, C22, C23, C24, C25; PRD-005-C3, C7. A culled criterion's test cases move into the test of the criterion it refined.
 - Test: tictactoe's proof check has no one-test-per-criterion finding, and then the findings turn the check red instead of neutral.
 
-### J-106 A first real outcome is proven end to end
-- The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
-- Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
+### J-106 A first real outcome is met end to end
+- Accepted by the owner, 2026-12-24: tictactoe is the first real outcome, in place of `outcomes/0001-example.md` (a command-line tool that was never made). The factory built tictactoe v1 to v8 (`outcomes/tic-tac-toe*.md`) in its own product repository, every merge made by the gate; of its 60 source commits one was a person's, the owner-approved fix that loads the game as a module script. Under ADR-0047 outcomes are met and jobs are delivered, not proven.
+- Test: the J-106 slices (tests/J-106/) and tictactoe's `proof` check, green on main with every mandate in scope met.
 
 ### J-107 Every agent's work records its version (ADR-0029)
 - An agent's version is the SHA-256 of its role, its pinned model, its instructions and its tool definitions, computed by code; any change to one of them changes it.

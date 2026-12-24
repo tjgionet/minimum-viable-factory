@@ -1,6 +1,6 @@
 // The proof query (kit SPEC section 7; a port of proven_job_ids in the kit's schema.sql). Code decides what is
 // proven; a job's status field is a cache of this answer and is never read here (PRD-002, J-201).
-import type { CheckType, Evidence, GraphStore, RequirementWaiver } from "../store/graph-store.ts";
+import type { CheckType, Evidence, GraphStore } from "../store/graph-store.ts";
 import { replacedCriteria } from "../planning/criteria.ts";
 import { provenCriterionIds } from "./tree.ts";
 
@@ -18,9 +18,9 @@ export function latestIntegrationRun(evidence: readonly Evidence[], stale: (ev: 
  * The ids of the jobs proven under the given required check types, at the given time (which decides whether a
  * waiver is still active). A job is proven when:
  * - for every required check type, at least one proving test's latest run of that type passes and none fails;
- * - no open finding challenges it;
- * - every enterprise requirement it inherits that is not superseded, unless waived, has an enforcing test that
- *   proves the job, whose latest run passes, and no such test whose latest run fails.
+ * - no open finding challenges it.
+ * J-162 (kit 0.20.0): nothing holds another, so no enterprise requirement holds a job back; each is checked as
+ * itself on the product's main (J-137).
  * A proving test whose node is superseded is left out.
  * Two runs of one check at the same time count as a failure if either failed. Evidence that o.stale calls stale is
  * left out (J-112: stale `human` evidence does not count toward proof; src/proof/stale.ts staleEvidence).
@@ -93,27 +93,6 @@ export async function provenJobIds(store: GraphStore, requiredChecks: readonly C
       if (!live.every((c) => proven.has(c))) return false;
     }
 
-    const waivers = await store.listWaivers(jobId);
-    for (const inherit of await store.listEdges({ kind: "inherits", src: jobId })) {
-      const requirement = await store.getNode(inherit.dst);
-      if (!requirement || requirement.status === "superseded") continue;
-      if (waivers.some((w) => countsAsWaiver(w, requirement.payload?.["owner"], now) && w.requirementId === requirement.id)) continue;
-
-      const enforcing = new Set((await store.listEdges({ kind: "enforces", dst: requirement.id })).map((e) => e.src));
-      const results = runs.filter((r) => enforcing.has(r.test)).flatMap((r) => [...r.latest.values()]);
-      if (!results.includes(true) || results.includes(false)) return false;
-    }
     return true;
   }
-}
-
-/**
- * A waiver counts until it expires, only with a reason, and only if the requirement's owner approved it
- * (ADR-0016 rule 3, J-602). Requirements loaded from enterprise/ always record an owner; a requirement node with
- * no recorded owner takes the waiver's approver as given, as the kit's samples do.
- */
-function countsAsWaiver(w: RequirementWaiver, owner: unknown, now: Date): boolean {
-  if (w.expiresAt.getTime() <= now.getTime()) return false;
-  if (w.reason.trim() === "") return false;
-  return typeof owner !== "string" || w.approvedBy === owner;
 }
