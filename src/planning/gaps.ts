@@ -11,8 +11,9 @@ import type { Evidence } from "../store/graph-store.ts";
 export async function criteriaWithoutTests(store: GraphStore): Promise<string[]> {
   const replaced = await replacedCriteria(store as never);
   const out: string[] = [];
+  const holders = new Set((await store.listEdges({ kind: "holds" })).map((e) => e.src));
   for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
-    if (replaced.has(c.id)) continue;
+    if (replaced.has(c.id) || holders.has(c.id)) continue; // J-150: a holding criterion has no test of its own
     const job = String(c.payload?.["job"]);
     // J-135: a criterion by source has no job of its own; a test proves it directly.
     if ((await store.listEdges({ kind: "proves", dst: job })).length === 0 && (await store.listEdges({ kind: "proves", dst: c.id })).length === 0) out.push(c.id);
