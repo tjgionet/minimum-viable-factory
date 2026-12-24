@@ -216,6 +216,18 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Every ADR in adr/ lists its criteria (`ADR-0032-C1`), named by the tests that prove them, and its concepts (`ADR-0031-K1`), most of them the tests of the jobs that name the ADR in graph.md. The factory's own records hold them, and the `proof` check runs on the factory's main.
 - Test: a consistency check refuses an ADR with neither criteria nor concepts, and the factory's proof lists every untested ADR criterion.
 
+### J-144 Every change is checked by code for consistency with the repository (ADR-0046)
+- A required check on every pull request and on main: every cited ID exists; graph.md's Jobs and Decisions tables agree with `prd/`, `jobs/` and `adr/`; `requires` has no cycle; every source has criteria or concepts; every criterion is named by a test; one shape per product; the kit version cited is current.
+- Test: each finding of the 2026-12-24 audits, as a fixture, fails the check; the factory's main passes it once J-141 lands.
+
+### J-145 A model reads each change against what it touches, and holds it in four cases (ADR-0046)
+- On pull requests that change `adr/`, `prd/`, `jobs/`, `enterprise/`, AGENTS.md, README.md or an agent's instructions, a reviewer comments each contradiction with its file and line. A finding it places in one of four cases (a defect in the project's intent; it blocks the PR's outcome; it blocks an easy fix next release; a source the PR adds or alters contradicts another live fact) fails a check until the owner dismisses it or a fix lands. A daily cap bounds spend.
+- Test: the four cases fail the check and others only comment; a dismissal clears it; over the cap the run comments that it skipped.
+
+### J-146 Jobs belong to no PRD (ADR-0045 point 3)
+- A job's `Pursues:` line names criteria and concepts of any source; it is kept beside the PRDs, not inside one, and graph.md's Jobs table stays the index. A job of concepts only is accepted after the reviewer reads its work, and goes to the owner only in ADR-0046's four cases.
+- Test: a job pursuing an ADR's criterion and a PRD's loads and is proven through both; a job of concepts only is never proven by code, is accepted with the reviewer's comments, and is held for the owner when a finding falls in one of the four cases.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.
