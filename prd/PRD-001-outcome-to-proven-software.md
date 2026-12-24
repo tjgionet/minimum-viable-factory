@@ -248,6 +248,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - The owner, 2026-12-24: "if something is redundant and adding nothing substantive and different it should be culled." A line such as "everything earlier still works" restates what the proof check already requires; the PRD culls it instead of serving it. The `holds` link (J-150) and its tests are removed.
 - Test: a criterion with "holds" is refused; the factory follows kit 0.17.0; tests/J-150 is gone.
 
+### J-152 The deferral check reads products with the workflow's token, and retries a refusal (ADR-0033, ADR-0046)
+- CI's deferral check reads each product's public files, one per job since J-140; GitHub answered 429 to its unauthenticated reads (factory #427, 2026-12-24). It reads with the workflow's own read-only token, and tries a 429, 502, 503 or 504 again after 2 s, then 4 s.
+- Test: the token is sent when given; a 429 is retried and the last answer returned after three tries; CI's step sets the token.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.

@@ -78,7 +78,22 @@ export function factoryProvenCount(graph: string): number {
 type Fetch = (url: string, init?: any) => Promise<any>;
 
 /** A public product's proven jobs, by the proof query over its graph and records, read with plain GETs. */
-export async function productProvenCount(o: { fetch: Fetch; repository: string; now: Date }): Promise<number> {
+/** J-152: reads with a token when given, and tries a 429, 502, 503 or 504 again after 2 s, then 4 s. */
+export function politeFetch(fetch: Fetch, o: { token?: string; wait: (ms: number) => Promise<void>; attempts?: number }): Fetch {
+  const attempts = o.attempts ?? 3;
+  return (async (url: string, init: { method?: string; headers?: Record<string, string> } = {}) => {
+    const headers = { ...(init.headers ?? {}), ...(o.token ? { authorization: `Bearer ${o.token}` } : {}) };
+    let res = await fetch(url, { ...init, headers });
+    for (let i = 1; i < attempts && [429, 502, 503, 504].includes(res.status); i++) {
+      await o.wait(2000 * 2 ** (i - 1));
+      res = await fetch(url, { ...init, headers });
+    }
+    return res;
+  }) as Fetch;
+}
+
+export async function productProvenCount(o: { fetch: Fetch; repository: string; now: Date; token?: string }): Promise<number> {
+  o = { ...o, fetch: politeFetch(o.fetch, { ...(o.token ? { token: o.token } : {}), wait: (ms) => new Promise((r) => setTimeout(r, ms)) }) };
   // githubStateReader checks the repository's form; it reads only state/ files, so the graph is read alongside it.
   const state = githubStateReader({ fetch: o.fetch, repository: o.repository, ref: RECORDS_BRANCH });
   const file = async (path: string) => {

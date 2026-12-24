@@ -20,7 +20,9 @@ for (const f of readdirSync(new URL("outcomes/", root)).filter((f) => f.endsWith
 }
 for (const repository of products.values()) {
   try {
-    const n = await productProvenCount({ fetch: globalThis.fetch, repository, now: new Date() });
+    // J-152: the workflow's own read-only token, when CI gives it, so GitHub does not refuse unauthenticated reads.
+    const token = process.env["GITHUB_TOKEN"]?.trim();
+    const n = await productProvenCount({ fetch: globalThis.fetch, repository, now: new Date(), ...(token ? { token } : {}) });
     counts.push(`${repository}: ${n}`);
     proven += n;
   } catch (e) {
