@@ -100,7 +100,7 @@ test("the product owner's criteria name the outcome lines they serve, and the ag
     assert.equal((r as any).reason, REFUSALS.badProposal);
   }
   assert.match(PRODUCT_OWNER_PLANNING_RULES, /serves N/);
-  assert.match(TEST_WRITER_INSTRUCTIONS.join("\n"), /\[J-n#m\]/);
+  assert.match(TEST_WRITER_INSTRUCTIONS, /\[J-n#m\]/);
   const owner = readFileSync(new URL("../../src/product-owner/product-owner.ts", import.meta.url), "utf8");
   assert.match(owner, /checkServes\(checked\.proposal, outcome\.doneWhen\.length\)/, "the product owner's check runs it");
   for (const f of ["../../src/gate/job-writer.ts", "../../src/build-job/build-job.ts"]) {
