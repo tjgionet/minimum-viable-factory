@@ -20,6 +20,7 @@
 // Recording the same check run again writes nothing. It never reads a pull request's title or body.
 // Tests: tests/J-106/job-evidence.test.ts.
 import { testCriteria } from "../planning/criteria.ts";
+import { runMandateChecks, type EnterpriseMandate } from "../enterprise/mandates.ts";
 import { readPullFiles, readPullMetadata, type GateAppOptions } from "./product-writer.ts";
 import { productRecords, RecordsRefusal } from "./product-records.ts";
 import { allowedPath, MAX_FILES, TEST_FILE } from "../build-job/job-patch.ts";
@@ -184,7 +185,7 @@ export function jobEvidence(o: GateAppOptions) {
 
       const tree = await c.call(`/git/trees/${head}?recursive=1`);
       if (!tree.ok) throw new Error(`GitHub refused reading main's files (${tree.status})`);
-      const listing = (await tree.json()) as { tree: { path: string; type: string }[]; truncated?: boolean };
+      const listing = (await tree.json()) as { tree: { path: string; type: string; size?: number }[]; truncated?: boolean };
       if (listing.truncated) throw new Error("main has too many files to list whole");
       const tests = listing.tree.filter((e) => e.type === "blob" && e.path.startsWith(`tests/${job.id}/`) && TEST_FILE.test(e.path)).map((e) => e.path).sort();
       if (tests.length === 0) return refused(EVIDENCE_REFUSALS.noTests, `tests/${job.id}/ has no test file on main at ${head}`);
@@ -235,7 +236,7 @@ export function jobEvidence(o: GateAppOptions) {
    * proves again. Reports are read only for a check that failed, and never turn it into a pass: a failed check whose
    * reports name no failing file fails every file. Nothing is written while either check is missing or unfinished.
    */
-  async function recordMain(req: { repository: string; readReports: ReadReports }): Promise<MainResult> {
+  async function recordMain(req: { repository: string; readReports: ReadReports; mandates?: readonly EnterpriseMandate[] }): Promise<MainResult> {
     const refused = (reason: string, detail: string) => ({ ok: false as const, reason, detail });
     try {
       const ctx = await records.open(req.repository);
@@ -297,9 +298,32 @@ export function jobEvidence(o: GateAppOptions) {
       });
       const jobOf = (path: string) => /^tests\/(J-[0-9]{1,6})\//.exec(path)![1]!;
 
+      // J-137 (ADR-0047 point 5): each enterprise mandate's criteria are checked over main's text files, as "static"
+      // evidence on a test node per criterion.
+      const mandateEvidence: Evidence[] = [];
+      if (req.mandates && req.mandates.length > 0) {
+        const textFiles = listing.tree.filter((e) => e.type === "blob" && ((e as { size?: number }).size ?? 0) < 512 * 1024 && !/\.(png|jpe?g|gif|ico|webp|woff2?|ttf|zip|gz|pdf)$/i.test(e.path));
+        const files: { path: string; text: string }[] = [];
+        for (const e of textFiles) {
+          const r = await c.read(e.path, head);
+          if (r) files.push({ path: e.path, text: r.text });
+        }
+        for (const r of runMandateChecks(req.mandates, files)) {
+          mandateEvidence.push({ testNode: `enterprise/${r.criterion}`, checkType: "static", passed: r.passed, runAt: new Date(t.completed_at!), commit: head, runLink: t.html_url!, criteria: [r.criterion],
+            summary: `${r.mandate}: ${r.detail}`.slice(0, 500) });
+        }
+      }
+
       const appended = await records.append(ctx, `evidence from main at ${head}`, async (store) => {
         const before = new Set(await provenJobIds(store, PRODUCT_CHECKS, o.now()));
         const recorded: Evidence[] = [];
+        for (const ev of mandateEvidence) {
+          const seen = (await store.listEvidence(ev.testNode)).some((e) => e.checkType === ev.checkType && e.commit === ev.commit);
+          if (seen) continue;
+          if (!(await store.getNode(ev.testNode))) await store.addNode({ id: ev.testNode, graph: "exploration", kind: "test", title: ev.testNode, payload: { mandate: ev.testNode.slice("enterprise/".length, "enterprise/".length + 6) } });
+          await store.recordEvidence(ev);
+          recorded.push(ev);
+        }
         for (const ev of evidence) {
           const seen = (await store.listEvidence(ev.testNode)).some((e) => e.checkType === ev.checkType && e.runLink === ev.runLink && e.commit === ev.commit);
           if (seen) continue;

@@ -10,6 +10,7 @@ import { appendFileSync } from "node:fs";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 import { jobEvidence } from "./job-evidence.ts";
 import { readRunArtifact } from "../reviewer/screenshots.ts";
+import { readEnterpriseMandates } from "../enterprise/mandates.ts";
 
 const env = process.env;
 const need = (name: string) => {
@@ -29,6 +30,8 @@ if (key.status !== 0) throw new Error(`reading ${GATE_SECRET_ID} failed: ${(key.
 const app = { fetch: globalThis.fetch as any, appId, privateKey: key.stdout, factoryRepository: need("GITHUB_REPOSITORY"), now: () => new Date() };
 const result = await jobEvidence(app).recordMain({
   repository: product,
+  // J-137: the factory's enterprise mandates are checked on the product's main.
+  mandates: readEnterpriseMandates(new URL("../../enterprise/", import.meta.url).pathname),
   readReports: async (runLink, artifact) => {
     const r = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact, names: NAMES[artifact], ...(token ? { token } : {}) });
     return r.ok ? r : { ok: false, detail: `${r.reason}: ${r.detail}` };

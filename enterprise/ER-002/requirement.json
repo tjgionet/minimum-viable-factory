@@ -4,5 +4,12 @@
   "owner": "tjgionet",
   "scope": "every-job",
   "status": "in-force",
-  "statement": "Every dependency a job asks for is verified by code before merge, as ADR-0009 decides: it exists under exactly that name, is not a near-miss of a popular name, is old enough, is licensed for use, has no known critical vulnerability, and runs no install script the policy does not allow. A job with an unverified dependency does not meet this requirement."
+  "statement": "Every dependency a job asks for is verified by code before merge, as ADR-0009 decides: it exists under exactly that name, is not a near-miss of a popular name, is old enough, is licensed for use, has no known critical vulnerability, and runs no install script the policy does not allow. A job with an unverified dependency does not meet this requirement.",
+  "criteria": [],
+  "concepts": [
+    {
+      "id": "ER-002-K1",
+      "text": "Every dependency change is verified before it merges (src/deps/verify.ts). A product-side check waits for an owner-approved list of verified dependencies; until then this mandate is guidance."
+    }
+  ]
 }

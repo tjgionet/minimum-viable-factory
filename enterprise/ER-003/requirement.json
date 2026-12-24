@@ -4,5 +4,13 @@
   "owner": "tjgionet",
   "scope": "every-job",
   "status": "in-force",
-  "statement": "Infrastructure a job defines, and access to any AI model, can be reached only from the source and identity it is meant for. Every CloudFormation template a job produces passes the template check: no role trusts anyone, no OIDC trust has a wildcard subject, no bucket policy is open to anyone without a source condition, no Bedrock grant covers every resource, no ingress is open to the internet, and no function URL without IAM auth exists unless it is listed in public-entrypoints.json. Infrastructure in any form the check does not read fails."
+  "statement": "Infrastructure a job defines, and access to any AI model, can be reached only from the source and identity it is meant for. Every CloudFormation template a job produces passes the template check: no role trusts anyone, no OIDC trust has a wildcard subject, no bucket policy is open to anyone without a source condition, no Bedrock grant covers every resource, no ingress is open to the internet, and no function URL without IAM auth exists unless it is listed in public-entrypoints.json. Infrastructure in any form the check does not read fails.",
+  "criteria": [
+    {
+      "id": "ER-003-C1",
+      "text": "Every infrastructure template on a product's main passes the reachability rules: no public endpoint outside the allowed list, and every identity is the intended one.",
+      "check": "infrastructure-templates"
+    }
+  ],
+  "concepts": []
 }

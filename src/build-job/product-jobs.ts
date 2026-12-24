@@ -22,6 +22,7 @@ import { replayInto, type ReadState, type StateRecord } from "../store/records.t
 import { buildBrief, dispatchNext, type Brief } from "../coordinator/coordinator.ts";
 import { doneWhenOf, prdCriteria, prdJobs, type SourcedCriterion } from "../reviewer/reviewer.ts";
 import { latestIntegrationRun } from "../proof/proven.ts";
+import type { EnterpriseMandate } from "../enterprise/mandates.ts";
 
 export const CRITERION_NODE = "criterion";
 
@@ -197,7 +198,7 @@ function admitProductRecord(jobs: readonly ProductJob[]) {
  * The product's jobs, and then its records if given, as a graph store for the coordinator's code and the proof
  * query. Throws, naming the file and line, if a record is refused or names a job the graph does not have.
  */
-export async function productStore(jobs: readonly ProductJob[], records?: ReadState, o: { createdAt?: ReadonlyMap<string, string>; lines?: readonly OutcomeLine[]; criteria?: readonly SourceCriterion[] } = {}): Promise<MemoryGraphStore> {
+export async function productStore(jobs: readonly ProductJob[], records?: ReadState, o: { createdAt?: ReadonlyMap<string, string>; lines?: readonly OutcomeLine[]; criteria?: readonly SourceCriterion[]; mandates?: readonly EnterpriseMandate[] } = {}): Promise<MemoryGraphStore> {
   const store = new MemoryGraphStore();
   // createdAt (J-124): when the job was proposed, for lead time (kit WO1); computed from the records by the caller.
   for (const j of jobs) {
@@ -238,15 +239,42 @@ export async function productStore(jobs: readonly ProductJob[], records?: ReadSt
   for (const j of jobs) {
     for (const c of j.pursues ?? j.criteria.map((_, i) => `${j.id}#${i + 1}`)) if (await store.getNode(c)) await store.addEdge({ src: j.id, dst: c, kind: "pursues" });
   }
+  // J-137 (ADR-0047 point 5): enterprise mandates, made of criteria and concepts; each criterion of a product mandate
+  // (one serving an outcome line) inherits every in-force mandate with criteria whose scope is every job.
+  const inheritable: string[] = [];
+  for (const m of o.mandates ?? []) {
+    if (m.status !== "in-force") continue;
+    await store.addNode({ id: m.id, graph: "enterprise", kind: "requirement", title: m.title, payload: { scope: m.scope } });
+    for (const c of m.criteria) {
+      await store.addNode({ id: c.id, graph: "enterprise", kind: CRITERION_NODE, title: c.text.slice(0, 200), payload: { source: m.id, text: c.text, check: c.check } });
+      await store.addEdge({ src: c.id, dst: m.id, kind: "serves" });
+    }
+    for (const k of m.concepts) {
+      await store.addNode({ id: k.id, graph: "enterprise", kind: "concept", title: k.text.slice(0, 200), payload: { source: m.id, text: k.text } });
+      await store.addEdge({ src: k.id, dst: m.id, kind: "part_of" });
+    }
+    if (m.criteria.length > 0 && m.scope === "every-job") inheritable.push(m.id);
+  }
+  if (inheritable.length > 0) {
+    for (const c of await store.listNodes({ graph: "prd", kind: CRITERION_NODE })) {
+      const servesLine = (await store.listEdges({ kind: "serves", src: c.id })).some((e) => lineIds.has(e.dst));
+      if (servesLine) for (const m of inheritable) await store.addEdge({ src: c.id, dst: m, kind: "inherits" });
+    }
+  }
   for (const j of jobs) {
     for (const r of j.requires) await store.addEdge({ src: j.id, dst: r, kind: "requires" });
     for (const a of j.anchors) await store.addAnchor(j.id, a);
   }
   if (records) await replayInto(store, records, admitProductRecord(jobs));
-  // J-135: each test file proves the criteria its latest integration record names, where they are nodes.
+  // J-135, J-137: each test proves the criteria its latest record of any check type names, where they are nodes.
   for (const t of await store.listNodes({ graph: "exploration", kind: "test" })) {
-    const run = latestIntegrationRun(await store.listEvidence(t.id));
-    for (const c of run?.criteria ?? []) {
+    const evidence = await store.listEvidence(t.id);
+    const named = new Set<string>(latestIntegrationRun(evidence)?.criteria ?? []);
+    for (const type of new Set(evidence.map((e) => e.checkType))) {
+      const latest = evidence.filter((e) => e.checkType === type).sort((a, b) => b.runAt.getTime() - a.runAt.getTime())[0];
+      for (const c of latest?.criteria ?? []) named.add(c);
+    }
+    for (const c of named) {
       const node = await store.getNode(c);
       if (node?.kind !== CRITERION_NODE) continue;
       if ((await store.listEdges({ kind: "proves", src: t.id, dst: c })).length === 0) await store.addEdge({ src: t.id, dst: c, kind: "proves" });
