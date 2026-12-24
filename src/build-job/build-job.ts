@@ -377,7 +377,8 @@ export async function proposeStage(o: {
     return refused(BUILD_REFUSALS.noTests, `tests/${job.id}/ is not on main yet; tests come before code (ADR-0005)`);
   }
 
-  const brief = { job: job.id, title: next.brief.title, criteria: next.brief.criteria, anchors: next.brief.anchors, requires: job.requires };
+  // J-139: the IDs of the criteria the job pursues, so its tests name them as the brief lists them.
+  const brief = { job: job.id, title: next.brief.title, criteria: next.brief.criteria, criteriaIds: job.pursues ?? job.criteria.map((_, i) => `${job.id}#${i + 1}`), anchors: next.brief.anchors, requires: job.requires };
   const marker = o.marker ?? newMarker();
   const scope = readScope(job, jobs, o.snapshot.paths);
   // J-117 and J-118 (ADR-0035, ADR-0036): the implementer sees its job's latest refused attempt that has a fact, even
