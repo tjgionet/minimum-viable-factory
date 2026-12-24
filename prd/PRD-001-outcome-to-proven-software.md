@@ -188,7 +188,7 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Test: the kit's scenario 7 known answers, ported; two jobs pursuing one criterion; a criterion broken by later work unproves every job that pursued it.
 
 ### J-137 Enterprise requirements and checkable ADRs are sources, held on every product's main (ADR-0045)
-- `enterprise/ER-n/requirement.json` gains its criteria and the check that proves each; every ADR that binds products declares `Checkable: yes|no|partly` and writes its checkable rules as its criteria, each with the test that proves it (ADR-0005, ADR-0009, ADR-0022, ADR-0024 once a product declares a UI, ADR-0027, ADR-0041).
+- `enterprise/ER-n/requirement.json` gains its criteria and the check that proves each; every ADR that binds products lists its criteria, each with the test that proves it, and its concepts (ADR-0005, ADR-0009, ADR-0022, ADR-0024 once a product declares a UI, ADR-0027, ADR-0041).
 - Code attaches each to the jobs in its scope (`inherits`); the gate runs the checks on each product's main with its evidence (ADR-0032), so they hold in production; a waiver is per job and source. The `enforces` edge and the synthetic `ER-n:J-m` tests go.
 - Test: attachment by scope; a job held by an unmet requirement and released by its owner's waiver until it expires; a failing check of a checkable ADR unproves every job that inherits it; the main-evidence workflow runs the checks.
 
@@ -210,11 +210,11 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 
 ### J-142 A required `proof` check is green only when the whole tree is (ADR-0045)
 - The gate posts the proof query's answer as a check named `proof` on every commit to a product's main and to the factory's: green only when every source is met, replaced or waived; its summary lists what is not. It is required on main; a job's tests pull request may merge while only its own criteria are red.
-- Test: the check is red for an untested criterion, a red criterion, an unserved line and an unclassified or unserved checkable ADR, and green when none is left; a tests pull request with only its own criteria red merges.
+- Test: the check is red for an untested criterion, a red criterion, an unserved line and an empty source, and green when none is left; a tests pull request with only its own criteria red merges.
 
-### J-143 Every factory ADR is classified, and its checkable rules are criteria with tests (ADR-0045)
-- Every ADR in adr/ declares `Checkable: yes|no|partly` and writes its checkable rules as criteria (`ADR-0032-C1`), named by the tests that prove them, most of them the tests of the jobs that name the ADR in graph.md. The factory's own records hold them, and the `proof` check runs on the factory's main.
-- Test: a consistency check refuses an ADR with no `Checkable:` line, and the factory's proof lists every checkable ADR with no criteria or an untested one.
+### J-143 Every factory ADR is written as criteria with tests and concepts (ADR-0045)
+- Every ADR in adr/ lists its criteria (`ADR-0032-C1`), named by the tests that prove them, and its concepts (`ADR-0031-K1`), most of them the tests of the jobs that name the ADR in graph.md. The factory's own records hold them, and the `proof` check runs on the factory's main.
+- Test: a consistency check refuses an ADR with neither criteria nor concepts, and the factory's proof lists every untested ADR criterion.
 
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
