@@ -12,7 +12,8 @@ import { productRecords } from "./product-records.ts";
 import { recordDelivery } from "../store/deliveries.ts";
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { decodeReads, decodeJobPatch } from "../build-job/job-patch.ts";
+import { decodeReads, decodeJobPatch, jobBranch } from "../build-job/job-patch.ts";
+import { createHash } from "node:crypto";
 import { jobWriter, JOB_WRITER_REFUSALS } from "./job-writer.ts";
 import { applyAndMerge } from "./product-apply.ts";
 import { jobEvidence } from "./job-evidence.ts";
@@ -22,6 +23,8 @@ import type { AttemptFact } from "./attempt-fact.ts";
 import { readRunArtifact } from "../reviewer/screenshots.ts";
 import { COUNTED_REFUSALS } from "../store/attempts.ts";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
+import { PROOF_RED, proofPoster } from "./proof-post.ts";
+import { productVerdict } from "../proof/product-verdict.ts";
 
 const env = process.env;
 const need = (name: string) => {
@@ -57,9 +60,31 @@ const writer = jobWriter({
     return ep;
   },
 });
+// J-153: a job's code merges only with a green `proof` on its pull request, posted here as soon as it is open; the
+// writer then waits for every check, this one with them. The verdict leaves out the criteria the job pursues
+// (allowRed): the pull request's own tests prove those.
+const opened = patch.stage !== "implementation" ? undefined : async (prUrl: string) => {
+  const token = env["GITHUB_TOKEN"]?.trim();
+  // The pull request's head is its branch's tip: the gate names the branch from the patch, and never reads the pull
+  // request itself (J-101).
+  const branch = jobBranch(patch, (x) => createHash("sha256").update(x, "utf8").digest("hex"));
+  const res = await fetch(`https://api.github.com/repos/${patch.repository}/commits/${encodeURIComponent(branch)}`, {
+    headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-gate", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+  });
+  if (!res.ok) throw new Error(`GitHub refused reading ${branch}'s tip for ${prUrl} (${res.status})`);
+  const sha = String(((await res.json()) as { sha?: unknown }).sha ?? "");
+  const verdict = await productVerdict(patch.repository, token, { allowRedForJob: patch.job });
+  const posted = await proofPoster(app).post(patch.repository, sha, verdict);
+  if (posted.status === "refused") throw new Error(posted.detail);
+  console.log(`proof: ${verdict.green ? "green" : `${verdict.summary.length} item(s) not green`} on ${prUrl} (allowRed: ${patch.job}'s criteria)`);
+  for (const s of verdict.summary) console.log(`- ${s}`);
+  // A red tree outside the job's own criteria is not the agent's fault: not counted, and its pull request stays open.
+  if (!verdict.green) return { refused: PROOF_RED, detail: `the product's tree is not green outside ${patch.job}'s criteria: ${verdict.summary.slice(0, 5).join("; ")}` };
+};
 const result = await applyAndMerge({
   writer, patch, attempts: 80, pollMs: 15_000, // 20 minutes: a product's checks took 14.5 (run 51133516170)
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  ...(opened ? { opened } : {}),
 });
 const what = `${patch.job} ${patch.stage}`;
 const line = result.status === "merged" ? `Merged ${what}: ${result.pr} as ${result.sha}.`

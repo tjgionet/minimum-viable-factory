@@ -252,6 +252,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - CI's deferral check reads each product's public files, one per job since J-140; GitHub answered 429 to its unauthenticated reads (factory #427, 2026-12-24). It reads with the workflow's own read-only token, and tries a 429, 502, 503 or 504 again after 2 s, then 4 s.
 - Test: the token is sent when given; a 429 is retried and the last answer returned after three tries; CI's step sets the token.
 
+### J-153 A job's code merges only with a green `proof` on its pull request (ADR-0045 point 7)
+- Once the gate opens a job's code pull request, it posts `proof` on the pull request's head: the product's tree with the criteria the job pursues left out, since the pull request's own tests prove those. A red tree is refused as `proof_red`, which is not counted against the agent, and its pull request is left open. If posting fails, nothing merges.
+- Test: the hook runs after the pull request opens and before any merge; a refusing or failing hook merges nothing; `proof_red` is not a counted refusal; the job's pursued criteria are its Pursues IDs.
+
 ### J-106 A first real outcome is proven end to end
 - The factory takes `outcomes/0001-example.md`, a small TypeScript command-line tool with at least three jobs in its own product repository, and proves every job and merges it there, with no code written by a person.
 - Test: the run's record shows every job proven by the proof query, every merge made by the gate, and no commit to the target's source by a person.

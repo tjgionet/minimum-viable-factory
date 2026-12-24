@@ -3,10 +3,20 @@
 // tokens keep checks: read (J-106). Tests: tests/J-142/proof-post.test.ts.
 import { gateAppClient, type GateAppOptions } from "./product-writer.ts";
 import type { ProofVerdict } from "../proof/check.ts";
+import type { ProductJob } from "../build-job/product-jobs.ts";
+
+/** J-153: the criteria a job pursues, left out of its code's verdict: the pull request's own tests prove them. */
+export function pursuedCriteria(jobs: readonly ProductJob[], job: string): Set<string> {
+  const j = jobs.find((x) => x.id === job);
+  if (!j) throw new Error(`${job} is not a job of this product`);
+  return new Set(j.pursues ?? j.criteria.map((_, i) => `${j.id}#${i + 1}`));
+}
 
 const SHA = /^[0-9a-f]{40}$/;
 const REPOSITORY = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const MAX_SUMMARY = 65535;
+/** J-153: the refusal of a job's code when the tree outside its own criteria is red; not counted against the agent. */
+export const PROOF_RED = "proof_red";
 export const PROOF_PERMISSIONS = { checks: "write", contents: "read" } as const;
 
 /** The check run's body for a verdict on one commit. */

@@ -5,8 +5,9 @@ import { githubApiCall, readRecords } from "../store/github-records.ts";
 import { outcomeLines, parseProductJobs, jobFilePaths, prdFiles, PRODUCT_CHECKS, productStore, sourceCriteria } from "../build-job/product-jobs.ts";
 import { readEnterpriseMandates } from "../enterprise/mandates.ts";
 import { proofVerdict, type ProofVerdict } from "./check.ts";
+import { pursuedCriteria } from "../gate/proof-post.ts";
 
-export async function productVerdict(repository: string, token?: string): Promise<ProofVerdict> {
+export async function productVerdict(repository: string, token?: string, o: { allowRedForJob?: string } = {}): Promise<ProofVerdict> {
   if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(repository)) throw new Error("give the product repository, owner/name");
   const read = githubFileReader(globalThis.fetch as any, token);
   const graph = await read(repository, "graph.md");
@@ -20,5 +21,8 @@ export async function productVerdict(repository: string, token?: string): Promis
     lines: outcomeLines(graph, readPrd), criteria: sourceCriteria(graph, readPrd),
     mandates: readEnterpriseMandates(new URL("../../enterprise/", import.meta.url).pathname),
   });
-  return proofVerdict(store, PRODUCT_CHECKS, new Date());
+  // J-153: a job's code pull request is judged without the criteria it pursues; its own tests prove them.
+  const jobs = parseProductJobs(graph, readPrd);
+  const allowRed = o.allowRedForJob ? pursuedCriteria(jobs, o.allowRedForJob) : undefined;
+  return proofVerdict(store, PRODUCT_CHECKS, new Date(), allowRed ? { allowRed } : {});
 }
