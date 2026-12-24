@@ -6,7 +6,8 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { ModelCallError, type Model, type RunCaps } from "./run.ts";
 import { outcomeRepository } from "../product-owner/product-owner.ts";
-import type { RunRecord, RunUsage } from "../store/graph-store.ts";
+import type { IntentTrace, RunRecord, RunUsage, TraceCall } from "../store/graph-store.ts";
+import { MAX_TRACE_CALLS, tracer } from "./trace.ts";
 
 type EndedBy = RunRecord["endedBy"];
 const ENDINGS: readonly EndedBy[] = ["frontier-empty", "cap", "no-progress", "error"];
@@ -20,24 +21,30 @@ export interface Ledger {
   finish(endedBy: EndedBy, o?: { cap?: RunRecord["cap"]; intentId?: string; error?: string }): RunRecord;
 }
 
-export function runLedger(o: { model: Model; runId: string; caps: RunCaps; now: () => Date; write: (record: string) => void }): Ledger {
+export function runLedger(o: { model: Model; runId: string; caps: RunCaps; now: () => Date; write: (record: string) => void; modelId?: string }): Ledger {
   const startedAt = o.now();
   const usage: RunUsage = { calls: 0, tokens: 0, costUsd: 0 };
+  // J-403 (ADR-0008): every call's trace rides on the run record.
+  const trace = tracer({ ...(o.modelId ? { modelId: o.modelId } : {}), now: o.now });
   const record = (endedBy: EndedBy, extra: { cap?: RunRecord["cap"]; intentId?: string; error?: string } = {}): RunRecord => ({
     runId: o.runId, startedAt, endedAt: o.now(), endedBy, usage: { ...usage }, caps: o.caps,
     ...(extra.cap ? { cap: extra.cap } : {}), ...(extra.intentId ? { intentId: extra.intentId } : {}), ...(extra.error ? { error: extra.error.slice(0, 500) } : {}),
+    ...(trace.traces().length > 0 ? { traces: trace.traces() } : {}),
   });
   // Until the run says how it ended, the latest record says it did not finish: a crash leaves exactly that.
   const interim = () => o.write(encodeRunRecord(record("error", { error: "the run did not finish" })));
   const model: Model = async (request) => {
     usage.calls++;
+    trace.request(request);
     try {
       const r = await model0(request);
+      trace.answer(request, { response: r });
       usage.tokens += r.tokens;
       usage.costUsd = Math.round((usage.costUsd + r.costUsd) * 1e9) / 1e9;
       if (r.cacheReadTokens !== undefined) usage.cacheReadTokens = (usage.cacheReadTokens ?? 0) + r.cacheReadTokens;
       return r;
     } catch (e) {
+      trace.answer(request, { error: (e as Error)?.message ?? String(e), ...(e instanceof ModelCallError && e.usage ? { costUsd: e.usage.costUsd } : {}) });
       if (e instanceof ModelCallError) {
         if (e.usage) {
           usage.tokens += e.usage.tokens;
@@ -80,7 +87,7 @@ export function decodeRunRecord(text: string): RunRecord {
   const num = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x >= 0;
   const date = (x: unknown) => typeof x === "string" && !Number.isNaN(Date.parse(x));
   if (typeof v !== "object" || v === null) throw new Error("the run record is not an object");
-  const allowed = new Set(["runId", "startedAt", "endedAt", "endedBy", "cap", "intentId", "usage", "caps", "error"]);
+  const allowed = new Set(["runId", "startedAt", "endedAt", "endedBy", "cap", "intentId", "usage", "caps", "error", "traces"]);
   if (Object.keys(v).some((k) => !allowed.has(k))) throw new Error("the run record has fields it may not have");
   if (typeof v.runId !== "string" || !/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/actions\/runs\/[0-9]+\/attempts\/[0-9]+#[a-z-]+$/.test(v.runId)) throw new Error("the run record's runId is not a workflow run");
   if (!date(v.startedAt) || !date(v.endedAt)) throw new Error("the run record's times are not dates");
@@ -93,12 +100,42 @@ export function decodeRunRecord(text: string): RunRecord {
     || (u.cacheReadTokens !== undefined && !num(u.cacheReadTokens)) || (u.unpricedCalls !== undefined && !num(u.unpricedCalls))) throw new Error("the run record's usage is malformed");
   const c = v.caps;
   if (typeof c !== "object" || c === null || !num(c.calls) || !num(c.tokens) || !num(c.costUsd) || !date(c.deadline)) throw new Error("the run record's caps are malformed");
+  const traces = v.traces === undefined ? undefined : decodeTraces(v.traces);
   return {
     runId: v.runId, startedAt: new Date(v.startedAt), endedAt: new Date(v.endedAt), endedBy: v.endedBy,
     usage: { calls: u.calls, tokens: u.tokens, costUsd: u.costUsd, ...(u.cacheReadTokens !== undefined ? { cacheReadTokens: u.cacheReadTokens } : {}), ...(u.unpricedCalls !== undefined ? { unpricedCalls: u.unpricedCalls } : {}) },
     caps: { calls: c.calls, tokens: c.tokens, costUsd: c.costUsd, deadline: new Date(c.deadline) },
     ...(v.cap ? { cap: v.cap } : {}), ...(v.intentId ? { intentId: v.intentId } : {}), ...(v.error ? { error: v.error } : {}),
+    ...(traces ? { traces } : {}),
   };
+}
+
+const HEX64 = /^[0-9a-f]{64}$/;
+/** J-403: a run record's traces, read strictly; a field may be missing (completeness says so), never malformed. */
+function decodeTraces(x: unknown): IntentTrace[] {
+  if (!Array.isArray(x) || x.length > 200) throw new Error("the run record's traces are not a list");
+  let calls = 0;
+  return x.map((t: any) => {
+    if (typeof t !== "object" || t === null) throw new Error("a trace is not an object");
+    if (Object.keys(t).some((k) => !["intentId", "briefSha", "modelId", "agentVersion", "calls", "truncated"].includes(k))) throw new Error("a trace has fields it may not have");
+    if (typeof t.intentId !== "string" || t.intentId.length === 0 || t.intentId.length > 300) throw new Error("a trace's intent is malformed");
+    if (t.briefSha !== undefined && !HEX64.test(t.briefSha)) throw new Error("a trace's brief hash is malformed");
+    if (t.agentVersion !== undefined && !HEX64.test(t.agentVersion)) throw new Error("a trace's agent version is malformed");
+    if (t.modelId !== undefined && (typeof t.modelId !== "string" || t.modelId.length > 200)) throw new Error("a trace's model is malformed");
+    if (t.truncated !== undefined && t.truncated !== true) throw new Error("a trace's truncation is malformed");
+    if (!Array.isArray(t.calls)) throw new Error("a trace's calls are not a list");
+    calls += t.calls.length;
+    if (calls > MAX_TRACE_CALLS) throw new Error("the run record's traces have too many calls");
+    const out: TraceCall[] = t.calls.map((c: any) => {
+      if (typeof c !== "object" || c === null || Object.keys(c).some((k) => !["tool", "inputSha", "outputSha", "costUsd", "finishedAt"].includes(k))) throw new Error("a trace call has fields it may not have");
+      if (typeof c.tool !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(c.tool)) throw new Error("a trace call's tool is malformed");
+      for (const f of ["inputSha", "outputSha"]) if (c[f] !== undefined && !HEX64.test(c[f])) throw new Error(`a trace call's ${f} is malformed`);
+      if (c.costUsd !== undefined && !(typeof c.costUsd === "number" && Number.isFinite(c.costUsd) && c.costUsd >= 0)) throw new Error("a trace call's cost is malformed");
+      if (c.finishedAt !== undefined && (typeof c.finishedAt !== "string" || Number.isNaN(Date.parse(c.finishedAt)))) throw new Error("a trace call's time is malformed");
+      return { tool: c.tool, ...(c.inputSha ? { inputSha: c.inputSha } : {}), ...(c.outputSha ? { outputSha: c.outputSha } : {}), ...(c.costUsd !== undefined ? { costUsd: c.costUsd } : {}), ...(c.finishedAt ? { finishedAt: c.finishedAt } : {}) };
+    });
+    return { intentId: t.intentId, ...(t.briefSha ? { briefSha: t.briefSha } : {}), ...(t.modelId ? { modelId: t.modelId } : {}), ...(t.agentVersion ? { agentVersion: t.agentVersion } : {}), calls: out, ...(t.truncated ? { truncated: true as const } : {}) };
+  });
 }
 
 /** The run's ID: its workflow run, attempt and the agent job's role, as a link. */
@@ -111,10 +148,10 @@ export function workflowRunId(env: Record<string, string | undefined>, role: str
  * The ledger as an agent CLI uses it in a GitHub workflow: the run record goes to the job's output `run`, and the
  * product to `run_repository`, for the gate's ledger step. Outside a workflow nothing is written.
  */
-export function githubLedger(o: { env: Record<string, string | undefined>; role: string; model: Model; caps: RunCaps; now: () => Date; repository?: string }): Ledger {
+export function githubLedger(o: { env: Record<string, string | undefined>; role: string; model: Model; caps: RunCaps; now: () => Date; repository?: string; modelId?: string }): Ledger {
   const out = o.env["GITHUB_OUTPUT"];
   if (out && o.repository) appendFileSync(out, `run_repository=${o.repository}\n`);
-  return runLedger({ model: o.model, runId: workflowRunId(o.env, o.role), caps: o.caps, now: o.now, write: (rec) => { if (out) appendFileSync(out, `run=${rec}\n`); } });
+  return runLedger({ model: o.model, runId: workflowRunId(o.env, o.role), caps: o.caps, now: o.now, write: (rec) => { if (out) appendFileSync(out, `run=${rec}\n`); }, ...(o.modelId ? { modelId: o.modelId } : {}) });
 }
 
 /** The product an outcome names, read from this repository's outcomes/; undefined if it cannot be read. */
