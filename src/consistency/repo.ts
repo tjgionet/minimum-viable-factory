@@ -4,7 +4,7 @@
 import { adrMandateFindings } from "./adr-mandates.ts";
 
 /** The machines-that-learn kit version the factory follows. */
-export const KIT_VERSION = "0.19.0";
+export const KIT_VERSION = "0.20.0";
 
 function cells(line: string): string[] {
   return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
