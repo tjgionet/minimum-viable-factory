@@ -37,7 +37,9 @@ test("an empty ADR, a criterion with no test, and a test that does not exist are
   assert.ok(f.some((x) => /ADR-0001/.test(x) && /neither/.test(x)));
   assert.ok(f.some((x) => /ADR-0039-C2/.test(x) && /names no test/.test(x)));
   assert.ok(f.some((x) => /ADR-0039-C3/.test(x) && /tests\/J-999\//.test(x)));
-  assert.ok(!f.some((x) => /ADR-0039-C1/.test(x)));
+  // Changed 2026-12-24 with the owner's yes (ADR-0041): one test per criterion (J-159, kit 0.19.0), so a criterion
+  // naming a folder is a finding.
+  assert.ok(f.some((x) => /ADR-0039-C1/.test(x) && /one test per criterion/.test(x)));
 });
 
 test("every factory ADR is written as criteria and concepts, and every criterion's tests exist", () => {
