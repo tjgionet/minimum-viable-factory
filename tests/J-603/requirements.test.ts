@@ -9,9 +9,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MemoryGraphStore } from "../../src/store/memory.ts";
-import { attachRequirements, loadRequirements, readRequirements } from "../../src/enterprise/requirements.ts";
-import { enforceRequirements } from "../../src/gate/enforce.ts";
-import { provenJobIds } from "../../src/proof/proven.ts";
+// Changed 2026-12-24 with the owner's yes (ADR-0041): the per-job enforcement is gone (J-162, kit 0.20.0); each
+// requirement is checked as itself on the product's main (J-137). The requirements' own files and tests stay.
+import { readRequirements } from "../../src/enterprise/requirements.ts";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const ENTERPRISE = join(ROOT, "enterprise");
@@ -36,61 +36,3 @@ test("the test command runs the requirements' own tests", () => {
   assert.match(scripts["test"] ?? "", /enterprise\/\*\*\/\*\.test\.ts/);
 });
 
-async function jobWithOwnTestPassing() {
-  const s = new MemoryGraphStore();
-  await loadRequirements(s, ENTERPRISE);
-  await s.addNode({ id: "J-1", graph: "prd", kind: "job", title: "A job" });
-  await s.addNode({ id: "J-1-own", graph: "exploration", kind: "test", title: "own" });
-  await s.addEdge({ src: "J-1-own", dst: "J-1", kind: "proves" });
-  await s.recordEvidence({ testNode: "J-1-own", checkType: "integration", passed: true, runAt: NOW });
-  await attachRequirements(s);
-  return s;
-}
-
-const CLEAN_PATCH = "diff --git a/src/a.ts b/src/a.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+export const a = 1;\n";
-
-test("a job is unproven until the gate enforces its inherited requirements, and proven once all three pass", async () => {
-  const s = await jobWithOwnTestPassing();
-  assert.deepEqual(await provenJobIds(s, ["integration"], NOW), [], "inherited, not yet enforced");
-  const results = await enforceRequirements(s, { jobId: "J-1", patch: CLEAN_PATCH }, CTX);
-  assert.deepEqual(Object.fromEntries(Object.entries(results).map(([k, v]) => [k, v.passed])), { "ER-001": true, "ER-002": true, "ER-003": true });
-  assert.deepEqual(await provenJobIds(s, ["integration"], NOW), ["J-1"]);
-});
-
-test("a failing requirement keeps the job unproven, and is recorded as a finding against it", async () => {
-  const s = await jobWithOwnTestPassing();
-  await s.recordDependencyChange({
-    jobId: "J-1", ecosystem: "npm", package: "lodahs", version: "1.0.0", change: "add", why: "x",
-    verified: false, checks: [], recordedAt: NOW,
-  });
-  const infra = mkdtempSync(join(tmpdir(), "j603-"));
-  writeFileSync(join(infra, "main.tf"), "resource \"aws_s3_bucket\" \"b\" {}\n");
-  const results = await enforceRequirements(s, { jobId: "J-1", patch: CLEAN_PATCH, infraDir: infra }, CTX);
-  assert.equal(results["ER-001"]?.passed, true);
-  assert.equal(results["ER-002"]?.passed, false);
-  assert.equal(results["ER-003"]?.passed, false);
-  assert.deepEqual(await provenJobIds(s, ["integration"], NOW), []);
-  const against = (await s.listNodes({ kind: "finding" })).map((f) => f.payload?.["requirementId"]).sort();
-  assert.deepEqual(against, ["ER-002", "ER-003"]);
-});
-
-test("an in-force requirement with no check built fails enforcement: it is never skipped", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "j603-er-"));
-  mkdirSync(join(dir, "ER-099"));
-  writeFileSync(join(dir, "ER-099", "requirement.json"), JSON.stringify({
-    id: "ER-099", title: "A new requirement", owner: "privacy", scope: "every-job", status: "in-force", statement: "Something new must hold.",
-  }));
-  const s = new MemoryGraphStore();
-  await loadRequirements(s, dir);
-  await s.addNode({ id: "J-1", graph: "prd", kind: "job", title: "A job" });
-  await attachRequirements(s);
-  const results = await enforceRequirements(s, { jobId: "J-1", patch: CLEAN_PATCH }, CTX);
-  assert.equal(results["ER-099"]?.passed, false);
-});
-
-test("enforcement records evidence only for requirements the job inherits", async () => {
-  const s = new MemoryGraphStore();
-  await s.addNode({ id: "J-1", graph: "prd", kind: "job", title: "A job with nothing inherited" });
-  const results = await enforceRequirements(s, { jobId: "J-1", patch: CLEAN_PATCH }, CTX);
-  assert.deepEqual(results, {});
-});
