@@ -26,3 +26,10 @@ The kit makes static analysis, a type check and review required checks for every
 
 - Jobs already proven stay proven by the evidence recorded for them. The type check applies from the next job, and the owner may re-run it on main to backfill.
 - The gate waits for one more check before it merges a job's code.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0027-C1 A product job is proven by its tests and its type check [tests: tests/J-108/]
+- ADR-0027-C2 Every change to a product's main re-proves every job [tests: tests/J-111/]

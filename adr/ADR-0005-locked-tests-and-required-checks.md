@@ -22,3 +22,14 @@ The kit requires tests to be written from the PRD before implementation, and tha
 
 - Changing a test after it is locked takes a new testing intent and the owner's approval, which is slower by design. Since [ADR-0041](ADR-0041-a-test-changes-only-under-a-rule-the-gate-checks.md), a test changes under a rule the gate checks; only what no rule allows waits for the owner.
 - Tests must assert effects, such as stored data or a returned value, not signals that usually come with success (kit SPEC section 6). The reviewer checks this before tests are locked.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0005-C1 Validators record evidence; reports are not evidence [tests: tests/J-202/]
+- ADR-0005-C2 Tests are locked by path [tests: tests/J-203/]
+- ADR-0005-C3 A hollow implementation fails the gate [tests: tests/J-204/]
+- ADR-0005-C4 Reviewer checks criteria for what they leave out [tests: tests/J-103/]
+- ADR-0005-C5 A job's new tests must fail before its code; if they pass, the owner decides [tests: tests/J-122/]
+- ADR-0005-C6 A test changes only under a rule the gate checks [tests: tests/J-125/]

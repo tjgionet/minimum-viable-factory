@@ -24,3 +24,13 @@ Security and other enterprise-wide requirements must reach every job as checks t
 ## Consequences
 
 - A security team can add a requirement once and see it reach every job, including jobs already proven, which become unproven until they pass it.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0016-C1 Requirements attach to every job by code [tests: tests/J-601/]
+- ADR-0016-C2 Inherited requirements are part of proof [tests: tests/J-602/]
+- ADR-0016-C3 Three requirements ship with version 1 [tests: tests/J-603/]
+- ADR-0016-C4 The product owner and the criteria reviewer see the constraints a product must keep [tests: tests/J-130/]
+- ADR-0016-C5 Enterprise and architecture mandates are held on every product's main [tests: tests/J-137/]

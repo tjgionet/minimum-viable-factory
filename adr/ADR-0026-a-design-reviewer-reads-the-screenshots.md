@@ -37,3 +37,12 @@ The kit's reviewer challenges a proof, and an open challenge blocks it (SPEC sec
 - The reviewer reads the screenshots from the product's CI artifact for the run named in the evidence. An artifact that has expired, or a run with no screenshots, is a refusal, not a pass.
 - Findings appear with the waiting challenges in the Product records workflow and the console, and the owner acts on them in the same way.
 - New jobs are needed to build it, under PRD-001, once this ADR is accepted.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0026-C1 A design reviewer reads a proven UI job's screenshots [tests: tests/J-109/]
+- ADR-0026-C2 Design findings are merged, by code then by a reporter [tests: tests/J-110/]
+- ADR-0026-C3 Stale evidence and work built on unproven jobs are flagged [tests: tests/J-112/]
+- ADR-0026-C4 The design reviewer gets a brief, an index of screenshots, and scoped retrieval [tests: tests/J-121/]

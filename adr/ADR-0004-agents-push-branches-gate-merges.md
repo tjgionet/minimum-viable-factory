@@ -21,3 +21,13 @@ The kit says credentials that can merge to main or change gates are held only by
 
 - An agent can push any content to a branch. It cannot change `main`, so the gate's checks, and the tests of the gate itself (ADR-0005's canary), are the only protection between an agent and `main`.
 - This departs from the kit's human role, which "verifies criteria no code can check" (SPEC §1), for acceptance criteria the product owner agent writes. The owner accepted that on 2026-12-14; outcomes are still approved by them.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0004-C1 Credentials scoped to the job that needs them [tests: tests/J-304/]
+- ADR-0004-C2 Validators record evidence; reports are not evidence [tests: tests/J-202/]
+- ADR-0004-C3 Tests are locked by path [tests: tests/J-203/]
+- ADR-0004-C4 No model is the only thing between work and main [tests: tests/J-205/]
+- ADR-0004-C5 Every agent workflow run leaves a run record, and a product's outcomes are computed from them [tests: tests/J-124/]

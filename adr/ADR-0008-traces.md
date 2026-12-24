@@ -21,3 +21,9 @@ The kit requires that a person can see, and repeat, what each agent was given an
 ## Consequences
 
 - Trace completeness (kit SPEC section 11) is computed every run. A finished intent without a complete trace is a finding.
+
+## Concepts
+
+Guidance until its rules are written as criteria with tests (ADR-0045 point 6, J-143).
+
+- ADR-0008-K1 Every agent run leaves a trace written by code

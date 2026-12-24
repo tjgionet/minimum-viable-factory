@@ -31,3 +31,10 @@ The reset was meant for one case: the owner fixed the job's tests, so an old fai
 
 - J-118 (PRD-001) builds it. One locked J-117 test, "after the owner sends the job back, the brief shows no previous attempt", is replaced by two: a send-back with the same tests keeps the fact, and a send-back after the job's tests changed hides it. That is a locked-test change (ADR-0041) for the owner to approve.
 - Once J-118 is proven, the owner's send-back of J-17 lets its fourth attempt see the third's fact.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0036-C1 A send-back keeps the job\'s last fact, unless the job\'s tests changed [tests: tests/J-118/]
+- ADR-0036-C2 The implementer\'s brief lists every failure that still applies [tests: tests/J-120/]

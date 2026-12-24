@@ -51,3 +51,12 @@ It does not. Section 6's "testing intent" is the tests pull request. The scope a
 - A new job under PRD-001 builds the gate's checks: tests first, then code. Until it is proven, ADR-0028's practice continues: the owner approves each change.
 - The owner approves outcomes and PRDs, which already list the locked tests they change. Test edits that follow from them need no further approval.
 - Each test change records its rule and evidence, so an unexpected rise in test changes shows up in the records.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0041-C1 A test changes only under a rule the gate checks [tests: tests/J-125/]
+- ADR-0041-C2 A new outcome names what it replaces; only a replacement reaches the owner [tests: tests/J-127/]
+- ADR-0041-C3 The tree is walked from an outcome's lines to evidence: criteria serve lines, tests prove criteria [tests: tests/J-133/]
+- ADR-0041-C4 Nothing records whether a job is proven [tests: tests/J-148/]

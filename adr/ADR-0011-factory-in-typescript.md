@@ -20,3 +20,9 @@ The owner chose TypeScript as the first language the factory builds (ADR-0009), 
 ## Consequences
 
 - One toolchain, one test setup, and one package system for the factory and for the projects it builds.
+
+## Concepts
+
+Guidance until its rules are written as criteria with tests (ADR-0045 point 6, J-143).
+
+- ADR-0011-K1 The factory is written in TypeScript

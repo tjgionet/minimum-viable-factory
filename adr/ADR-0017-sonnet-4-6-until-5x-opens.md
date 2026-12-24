@@ -26,3 +26,9 @@ On 2026-12-18 the Claude 4.x quotas were above 0: Sonnet 4.6 at 6,000,000 tokens
 - Work proven under Sonnet 4.6 stays proven. Proof rests on locked tests and checks, not on the model that wrote the patch.
 - Cost per proven job will differ between the two pins; outcome measures (WO5) are compared within one pin.
 - Swapping back needs `FACTORY_MODEL_ID` changed and, if the Opus ARNs were ever removed, a redeploy.
+
+## Concepts
+
+Guidance until its rules are written as criteria with tests (ADR-0045 point 6, J-143).
+
+- ADR-0017-K1 Agents use Claude Sonnet 4.6 until AWS opens the 5.x models

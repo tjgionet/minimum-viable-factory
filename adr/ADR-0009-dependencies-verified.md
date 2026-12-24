@@ -23,3 +23,10 @@ Models sometimes name packages that do not exist, and attackers register those n
 
 - The factory builds TypeScript projects first, chosen by the owner. That is a constraint on version 1, recorded in PRD-001.
 - Transitive dependencies are pinned by the lockfile and checked for known critical vulnerabilities; the name and age checks apply to the packages a worker asks for directly.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0009-C1 Dependencies verified before merge [tests: tests/J-305/]
+- ADR-0009-C2 Three requirements ship with version 1 [tests: tests/J-603/]

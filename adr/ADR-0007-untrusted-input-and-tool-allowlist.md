@@ -20,3 +20,12 @@ Agents read content they did not write: package documentation, error output, web
 ## Consequences
 
 - Workers cannot fetch packages themselves. Dependencies come only through the dependency request (ADR-0009).
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0007-C1 Outside content reaches agents only as marked data [tests: tests/J-301/]
+- ADR-0007-C2 Each role has a tool allowlist [tests: tests/J-302/]
+- ADR-0007-C3 The test writer and the implementer get a brief, an index and scoped retrieval [tests: tests/J-113/]
+- ADR-0007-C4 A refused attempt leaves a fact, and the next attempt at the job reads it [tests: tests/J-117/]

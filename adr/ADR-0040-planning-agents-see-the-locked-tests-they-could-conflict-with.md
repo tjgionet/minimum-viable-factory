@@ -40,3 +40,10 @@ E11 is still deferred for the product owner and the criteria reviewer, "whose in
 - PRD-001's E11 deferral row narrows to the reporter.
 - A new job under PRD-001 builds this, reusing J-113's conversation and `read_files`: tests first, then code. It changes three agents' tools and instructions, so it follows ADR-0029: new versions, recorded on their work.
 - Planning becomes a few calls instead of one. Its cost is small beside one refused build, which cost about $0.50 in v5.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0040-C1 The product owner and the criteria reviewer see the product's locked tests [tests: tests/J-123/]
+- ADR-0040-C2 The product owner and the criteria reviewer see the constraints a product must keep [tests: tests/J-130/]

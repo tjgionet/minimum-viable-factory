@@ -21,3 +21,11 @@ The kit's rule is that code decides and LLMs propose (V6). The kit gives the hum
 
 - The owner's control is what they approve as an outcome, and what they ask for. Everything after that is decided by the gate's checks, which are tested (ADR-0005).
 - Acceptance criteria that the product owner agent writes are not reviewed by a person before merge. This departs from the kit's human role, which verifies criteria no code can check (SPEC §1). The owner accepted that departure on 2026-12-14, with outcomes still reviewed by them.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0014-C1 The console stack exists; each function holds only what it needs [tests: tests/J-700/]
+- ADR-0014-C2 Approving an outcome opens a pull request; the gate merges it [tests: tests/J-703/]
+- ADR-0014-C3 Run links to GitHub's own Run page [tests: tests/J-704/]

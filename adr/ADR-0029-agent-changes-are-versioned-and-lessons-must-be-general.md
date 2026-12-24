@@ -28,3 +28,14 @@ While building Tic Tac Toe, the implementer's instructions gained six lessons, a
 
 - PRD-001's deferral row for V7 becomes true once this is built.
 - The factory's records grow by one field per piece of work.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0029-C1 Every agent's work records its version [tests: tests/J-107/]
+- ADR-0029-C2 Design findings are merged, by code then by a reporter [tests: tests/J-110/]
+- ADR-0029-C3 The test writer and the implementer get a brief, an index and scoped retrieval [tests: tests/J-113/]
+- ADR-0029-C4 A refused attempt leaves a fact, and the next attempt at the job reads it [tests: tests/J-117/]
+- ADR-0029-C5 A proposal refused for an undecided pair gets one more answer [tests: tests/J-131/]
+- ADR-0029-C6 The agents work in criteria by source [tests: tests/J-139/]

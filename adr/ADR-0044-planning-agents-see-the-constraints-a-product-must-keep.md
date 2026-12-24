@@ -37,3 +37,9 @@ A new outcome is checked against earlier asks: the product owner and the criteri
 - New job J-130 under PRD-001. Its tests come first, then the code, then the agents' rules as their own pull request (ADR-0029).
 - **This does not fully answer QUICK_ASSESSMENT question 11.** Enterprise requirements reach product planning, but product jobs still do not inherit them in the proof query, the kit's E14 points 2 to 4. That stays an open gap.
 - A new ADR must have a `Fixes:` line, and a `Binds: products` line where it binds products.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0044-C1 The product owner and the criteria reviewer see the constraints a product must keep [tests: tests/J-130/]

@@ -33,3 +33,12 @@ The kit asks that failures be recorded by code as they happen (E12), and that wh
 - An authentication failure arrives as an email with its reason and the CloudTrail record behind it, rather than as a bare denial in a job log.
 - A trail and an alarm cost a little each month at this volume. Bedrock model invocation logging, which records prompts and replies, stays off: the factory's own traces already record those.
 - Because the trust policy is written from GitHub's actual subject template, a future change to that format breaks the preflight with a message, instead of the first run.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0015-C1 The agent access stack exists; only agent jobs on main can use it [tests: tests/J-306/]
+- ADR-0015-C2 Escalations reach the owner [tests: tests/J-503/]
+- ADR-0015-C3 The console stack exists; each function holds only what it needs [tests: tests/J-700/]
+- ADR-0015-C4 Only the owner can sign in [tests: tests/J-701/]

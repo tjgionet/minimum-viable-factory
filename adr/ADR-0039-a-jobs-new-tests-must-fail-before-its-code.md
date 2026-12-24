@@ -47,3 +47,11 @@ The kit's answer to tests that do not detect anything is mutation testing (V4), 
 - A new job under PRD-001 builds this: tests first, then the gate's check, the finding and the owner's two actions in the Product records workflow. It changes how the gate proves a job, so it follows ADR-0005 and changes no locked test. The #164/#165 path, an empty code PR as proof, is replaced by the owner's acceptance; its locked test changes under ADR-0041 if it must.
 - A job whose tests pass early costs its test-writing call and one implementation call that is not merged, then waits for the owner. The owner chose this over waiting for the tests' checks before writing code, which would add about 15 minutes to every build.
 - PRD-001's E10 and V4 deferral rows note this check at the next revisit.
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0039-C1 A job's new tests must fail before its code; if they pass, the owner decides [tests: tests/J-122/]
+- ADR-0039-C2 A test changes only under a rule the gate checks [tests: tests/J-125/]
+- ADR-0039-C3 Tests that passed before the code reach the owner even when the code fails its checks [tests: tests/J-132/]
