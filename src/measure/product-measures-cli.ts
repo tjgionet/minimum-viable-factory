@@ -6,7 +6,7 @@ import { githubApiCall, readRecords } from "../store/github-records.ts";
 import { parseProductJobs, prdFiles } from "../build-job/product-jobs.ts";
 import { productMeasures } from "./product-measures.ts";
 import { runSummary } from "./outcomes.ts";
-import { criteriaWithoutPassingTests, criteriaWithoutTests, linesWithoutCriteria, testsNamingNoCriterion, testsWithoutCriteria, undecidedPairsIn } from "../planning/gaps.ts";
+import { criterionColours, lineColours, criteriaWithoutPassingTests, criteriaWithoutTests, linesWithoutCriteria, testsNamingNoCriterion, testsWithoutCriteria, undecidedPairsIn } from "../planning/gaps.ts";
 import { outcomeLines, productStore } from "../build-job/product-jobs.ts";
 
 const repository = process.argv[2] ?? "";
@@ -35,3 +35,8 @@ console.log(`Undecided pairs: ${pairs.length}${pairs.length ? ` (${pairs.slice(0
 const list = (xs: string[]) => (xs.length ? ` (${xs.slice(0, 20).join(", ")}${xs.length > 20 ? ", …" : ""})` : "");
 const noCriterion = await linesWithoutCriteria(store), unprovenCriteria = await criteriaWithoutPassingTests(store), untagged = await testsNamingNoCriterion(store);
 console.log(`Tree: ${noCriterion.length} outcome line(s) no criterion serves${list(noCriterion)}; ${unprovenCriteria.length} criterion(s) no passing test names${list(unprovenCriteria)}; ${untagged.length} test file(s) naming no criterion${list(untagged)}.`);
+// J-134: colours, each a count, then the red ones.
+const count = <T extends string>(m: Map<string, T>) => [...m.values()].reduce((a, v) => a.set(v, (a.get(v) ?? 0) + 1), new Map<T, number>());
+const cc = await criterionColours(store), lc = await lineColours(store);
+const red = (m: Map<string, string>) => [...m].filter(([, v]) => v === "red").map(([k]) => k);
+console.log(`Criteria: ${[...count(cc)].map(([k, n]) => `${n} ${k}`).join(", ")}${list(red(cc))}. Outcome lines: ${[...count(lc)].map(([k, n]) => `${n} ${k}`).join(", ")}${list(red(lc))}.`);

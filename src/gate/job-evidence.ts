@@ -26,7 +26,7 @@ import { allowedPath, MAX_FILES, TEST_FILE } from "../build-job/job-patch.ts";
 import { PRODUCT_CHECKS, PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.ts";
 import { provenJobIds } from "../proof/proven.ts";
 import type { Evidence } from "../store/graph-store.ts";
-import { browserResults, mainEvidence, typeErrorFiles, unitResults } from "./main-reports.ts";
+import { browserResults, browserTestResults, mainEvidence, typeErrorFiles, unitResults } from "./main-reports.ts";
 import { openRegressions, REGRESSION_FINDING } from "../store/regressions.ts";
 import { randomUUID } from "node:crypto";
 
@@ -125,14 +125,14 @@ export function jobEvidence(o: GateAppOptions) {
 
       const evidence: Evidence[] = [];
       // J-133: the criteria each test file's tests name at the commit.
-      const named = await namedCriteria(c, tests, head);
+      const named = await namedTests(c, tests, head);
       for (const [name, checkType] of Object.entries(PRODUCT_CHECK_TYPES)) {
         const passing = latestSuccess(runs, name);
         if (!passing) return refused(EVIDENCE_REFUSALS.checkMissing, `no successful check named ${name} on ${head}`);
         for (const path of tests) {
           evidence.push({
             testNode: testNodeId(path), checkType, passed: true, runAt: new Date(passing.completed_at!), commit: head, runLink: passing.html_url!,
-            ...(checkType === "integration" && named.has(path) ? { criteria: named.get(path)! } : {}),
+            ...(checkType === "integration" && named.criteria.has(path) ? { criteria: named.criteria.get(path)!, tests: named.tests.get(path)!.filter((t) => t.criteria.length > 0).map((t) => ({ ...t, passed: true })) } : {}),
             summary: `${name} passed on ${head}; ${req.repository}#${req.pr} merged to main as ${mergeCommit}`,
           });
         }
@@ -269,13 +269,15 @@ export function jobEvidence(o: GateAppOptions) {
 
       let unit: Map<string, boolean> | undefined;
       let browser: Map<string, boolean> | undefined;
+      let browserTests: Map<string, Map<string, boolean>> | undefined;
       if (!tPassed) {
         const r = await req.readReports(t.html_url!, "test-report");
         if (r.ok) {
           unit = r.files["unit.txt"] !== undefined ? unitResults(r.files["unit.txt"]) : undefined;
           browser = r.files["playwright.json"] !== undefined ? browserResults(r.files["playwright.json"]) : undefined;
+          browserTests = r.files["playwright.json"] !== undefined ? browserTestResults(r.files["playwright.json"]) : undefined;
           const namesAFailure = [...(unit?.values() ?? []), ...(browser?.values() ?? [])].some((v) => !v);
-          if (!namesAFailure) { unit = undefined; browser = undefined; }
+          if (!namesAFailure) { unit = undefined; browser = undefined; browserTests = undefined; }
         }
       }
       let errors: Set<string> | undefined;
@@ -287,9 +289,10 @@ export function jobEvidence(o: GateAppOptions) {
         }
       }
 
+      const named = await namedTests(c, testFiles, head);
       const evidence = mainEvidence({
-        jobs: ctx.jobs, testFiles, commit: head, criteria: await namedCriteria(c, testFiles, head),
-        test: { passed: tPassed, link: t.html_url!, at: new Date(t.completed_at!), ...(unit ? { unit } : {}), ...(browser ? { browser } : {}) },
+        jobs: ctx.jobs, testFiles, commit: head, criteria: named.criteria, tests: named.tests,
+        test: { passed: tPassed, link: t.html_url!, at: new Date(t.completed_at!), ...(unit ? { unit } : {}), ...(browser ? { browser } : {}), ...(browserTests ? { browserTests } : {}) },
         typecheck: { passed: kPassed, link: k.html_url!, at: new Date(k.completed_at!), ...(errors ? { errors } : {}) },
       });
       const jobOf = (path: string) => /^tests\/(J-[0-9]{1,6})\//.exec(path)![1]!;
@@ -354,16 +357,22 @@ export function jobEvidence(o: GateAppOptions) {
   return { record, recordMainTypecheck, recordMain };
 }
 
-/** J-133 (ADR-0042 point 1): each test file's named criteria at a commit, in order, once each. */
-async function namedCriteria(c: { read(path: string, ref: string): Promise<{ text: string } | undefined> }, paths: readonly string[], sha: string): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>();
+/**
+ * J-133, J-134 (ADR-0042 point 1): each test file's named criteria at a commit, in order and once each, and its named
+ * tests with the criteria each names. A file that names none is left out of criteria: its records keep the rule from
+ * before J-133, and the gap list shows it.
+ */
+async function namedTests(c: { read(path: string, ref: string): Promise<{ text: string } | undefined> }, paths: readonly string[], sha: string):
+  Promise<{ criteria: Map<string, string[]>; tests: Map<string, { name: string; criteria: string[] }[]> }> {
+  const criteria = new Map<string, string[]>();
+  const tests = new Map<string, { name: string; criteria: string[] }[]>();
   for (const path of paths) {
-    const text = (await c.read(path, sha))?.text ?? "";
-    // A file that names none is left out: its records keep the rule from before J-133, and the gap list shows it.
-    const named = [...new Set(testCriteria(text).flatMap((t) => t.criteria))];
-    if (named.length > 0) out.set(path, named);
+    const named = testCriteria((await c.read(path, sha))?.text ?? "");
+    tests.set(path, named);
+    const ids = [...new Set(named.flatMap((t) => t.criteria))];
+    if (ids.length > 0) criteria.set(path, ids);
   }
-  return out;
+  return { criteria, tests };
 }
 
 /** Reads a run's per-file report artifact (the gate app cannot: the workflow's own token does, for a public product). */

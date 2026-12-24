@@ -5,6 +5,7 @@
 import type { GraphStore } from "../store/graph-store.ts";
 import { replacedCriteria, undecidedPairs, type CriterionNode, type UndecidedPair } from "./criteria.ts";
 import { latestIntegrationRun } from "../proof/proven.ts";
+import type { Evidence } from "../store/graph-store.ts";
 
 export async function criteriaWithoutTests(store: GraphStore): Promise<string[]> {
   const replaced = await replacedCriteria(store as never);
@@ -68,20 +69,53 @@ export async function linesWithoutCriteria(store: GraphStore): Promise<string[]>
   return out.sort(byLine);
 }
 
-/** Live criteria no proving test of their job names in a passing latest integration run. */
-export async function criteriaWithoutPassingTests(store: GraphStore): Promise<string[]> {
+export type CriterionColour = "green" | "red" | "untested";
+export type LineColour = "green" | "red" | "replaced" | "no-criterion";
+
+/**
+ * J-134: each live criterion's colour, over its job's proving test files' latest integration records: the tests
+ * naming it (their own results where recorded, else the file's result for a file whose criteria name it).
+ */
+export async function criterionColours(store: GraphStore): Promise<Map<string, CriterionColour>> {
   const replaced = await replacedCriteria(store as never);
-  const out: string[] = [];
+  const runs = new Map<string, Evidence[]>();
+  const out = new Map<string, CriterionColour>();
   for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
     if (replaced.has(c.id)) continue;
     const job = String(c.payload?.["job"]);
-    let ok = false;
-    for (const e of await store.listEdges({ kind: "proves", dst: job })) {
-      if ((await store.getNode(e.src))?.status === "superseded") continue;
-      const run = latestIntegrationRun(await store.listEvidence(e.src));
-      if (run?.passed && run.criteria?.includes(c.id)) { ok = true; break; }
+    if (!runs.has(job)) {
+      const latest: Evidence[] = [];
+      for (const e of await store.listEdges({ kind: "proves", dst: job })) {
+        if ((await store.getNode(e.src))?.status === "superseded") continue;
+        const run = latestIntegrationRun(await store.listEvidence(e.src));
+        if (run) latest.push(run);
+      }
+      runs.set(job, latest);
     }
-    if (!ok) out.push(c.id);
+    const results: boolean[] = [];
+    for (const run of runs.get(job)!) {
+      if (run.tests !== undefined) results.push(...run.tests.filter((t) => t.criteria.includes(c.id)).map((t) => t.passed));
+      else if (run.criteria?.includes(c.id)) results.push(run.passed);
+    }
+    out.set(c.id, results.length === 0 ? "untested" : results.every((r) => r) ? "green" : "red");
+  }
+  return out;
+}
+
+/** Live criteria that are not green (J-133, as J-134 colours them). */
+export async function criteriaWithoutPassingTests(store: GraphStore): Promise<string[]> {
+  return [...(await criterionColours(store))].filter(([, colour]) => colour !== "green").map(([id]) => id);
+}
+
+/** J-134: each outcome line's colour, from the live criteria serving it. */
+export async function lineColours(store: GraphStore): Promise<Map<string, LineColour>> {
+  const colours = await criterionColours(store);
+  const out = new Map<string, LineColour>();
+  const lines = (await store.listNodes({ graph: "prd", kind: "outcome-line" })).map((l) => l.id).sort(byLine);
+  for (const l of lines) {
+    const serving = (await store.listEdges({ kind: "derived_from", dst: l })).map((e) => e.src);
+    const live = serving.filter((c) => colours.has(c));
+    out.set(l, serving.length === 0 ? "no-criterion" : live.length === 0 ? "replaced" : live.every((c) => colours.get(c) === "green") ? "green" : "red");
   }
   return out;
 }

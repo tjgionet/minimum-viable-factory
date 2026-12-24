@@ -83,7 +83,11 @@ export async function provenJobIds(store: GraphStore, requiredChecks: readonly C
       const replaced = await replacedOnce();
       for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
         if (c.payload?.["job"] !== jobId || replaced.has(c.id)) continue;
-        if (!named.some((e) => e !== undefined && e.passed && e.criteria?.includes(c.id))) return false;
+        // J-134: green, as src/planning/gaps.ts criterionColours computes it: named, and every naming test passed.
+        const results = named.flatMap((e) => e === undefined ? [] : e.tests !== undefined
+          ? e.tests.filter((t) => t.criteria.includes(c.id)).map((t) => t.passed)
+          : e.criteria?.includes(c.id) ? [e.passed] : []);
+        if (results.length === 0 || results.includes(false)) return false;
       }
     }
 
