@@ -69,9 +69,6 @@ function withCachePoints(messages: Message[]): Message[] {
   return messages.map((m, i) => (users.includes(i) ? { ...m, content: [...m.content, { cachePoint: { type: "default", ttl: "1h" } }] } : m));
 }
 
-/** J-178: the conversation is about the project the owner chose, so its repository is not a question. */
-const aboutProject = (project: string) => `\n\nThe owner has chosen the project ${project}. Every outcome here is for it: write "Repository: ${project}" and do not ask for the repository.`;
-
 const refuse = (log: Log, reason: string, extra: Record<string, unknown> = {}) =>
   log(JSON.stringify({ fn: "front", outcome: "refused", reason, ...extra }));
 
@@ -103,7 +100,7 @@ export async function chat(o: {
     let said = "";
     const tools = new Map<number, { toolUseId: string; name: string; json: string }>();
     let stopReason = "";
-    for await (const e of o.model({ modelId: o.modelId, system: [{ text: o.project === undefined ? SYSTEM : SYSTEM + aboutProject(o.project) }], messages: withCachePoints(messages), toolConfig: { tools: CHAT_TOOLS } })) {
+    for await (const e of o.model({ modelId: o.modelId, system: [{ text: SYSTEM }], messages: withCachePoints(messages), toolConfig: { tools: CHAT_TOOLS } })) {
       const start = e.contentBlockStart?.start?.toolUse;
       if (start) tools.set(e.contentBlockStart.contentBlockIndex, { toolUseId: start.toolUseId, name: start.name, json: "" });
       const delta = e.contentBlockDelta?.delta;
