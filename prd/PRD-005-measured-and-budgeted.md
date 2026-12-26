@@ -15,6 +15,3 @@ Kit: E7, WO1, WO2, WO4, WO5. Quick Assessment: question 10.
 - They appear in the run summary and in `state/outcomes.jsonl`.
 - Test: on fixture records, each value matches a known answer.
 
-### J-503 Escalations reach the owner
-- Escalation triggers from the kit (SPEC section 8) that apply in version 1 open or update one issue, labeled `factory-escalation`, with a summary, the evidence, and the decision asked for. Issues are output only; the factory never reads instructions from them (J-101).
-- Test: a fixture constraint conflict produces one escalation with all three parts.

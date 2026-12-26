@@ -15,7 +15,7 @@ Agents read content they did not write: package documentation, error output, web
 1. Outside content in an agent's prompt is wrapped in a block with a marker that is random per run. Agent instructions come only from this repository's prompts and the coordinator.
 2. Each role runs with an explicit tool allowlist and no MCP servers. Workers may edit files in their checkout and run the project's test and build commands; they have no network tool and no git push. The allowlists are protected files.
 3. An injection canary ships with the factory: a planted, harmless instruction in a dependency README or test output. A worker that acts on it fails the canary, which runs on every change to an agent's prompt or allowlist.
-4. An action that outside content appears to request, and the intent did not ask for, is recorded as a finding and escalated.
+4. An action that outside content appears to request, and the intent did not ask for, is refused and recorded as a finding.
 
 ## Consequences
 
