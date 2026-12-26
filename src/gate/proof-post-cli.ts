@@ -6,7 +6,7 @@
 import { spawnSync } from "node:child_process";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 import { productVerdict } from "../proof/product-verdict.ts";
-import { proofPoster } from "./proof-post.ts";
+import { proofPasses, proofPoster } from "./proof-post.ts";
 
 const env = process.env;
 const need = (name: string) => {
@@ -32,6 +32,7 @@ const key = spawnSync("aws", ["secretsmanager", "get-secret-value", "--secret-id
 if (key.status !== 0) throw new Error(`reading ${GATE_SECRET_ID} failed: ${(key.stderr || "").trim().split("\n")[0]}`);
 const app = { fetch: globalThis.fetch as any, appId, privateKey: key.stdout, factoryRepository: need("GITHUB_REPOSITORY"), now: () => new Date() };
 const r = await proofPoster(app).post(product, sha, verdict, verdict.findings);
-for (const s of verdict.summary) console.log(`- ${s}`);
+const red = [...verdict.summary, ...verdict.findings];
+for (const s of red) console.log(`- ${s}`);
 if (r.status === "refused") { console.error(r.detail); process.exit(1); }
-console.log(`proof: ${verdict.green ? "green" : `${verdict.summary.length} item(s) not green`} on ${product}@${sha.slice(0, 7)}: ${r.url}`);
+console.log(`proof: ${proofPasses(verdict, verdict.findings) ? "green" : `${red.length} item(s) not green`} on ${product}@${sha.slice(0, 7)}: ${r.url}`);

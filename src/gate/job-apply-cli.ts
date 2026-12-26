@@ -23,7 +23,7 @@ import type { AttemptFact } from "./attempt-fact.ts";
 import { readRunArtifact } from "../reviewer/screenshots.ts";
 import { COUNTED_REFUSALS } from "../store/attempts.ts";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
-import { PROOF_RED, proofPoster } from "./proof-post.ts";
+import { PROOF_RED, proofPasses, proofPoster } from "./proof-post.ts";
 import { productVerdict } from "../proof/product-verdict.ts";
 
 const env = process.env;
@@ -76,10 +76,11 @@ const opened = patch.stage !== "implementation" ? undefined : async (prUrl: stri
   const verdict = await productVerdict(patch.repository, token, { allowRedForJob: patch.job });
   const posted = await proofPoster(app).post(patch.repository, sha, verdict, verdict.findings);
   if (posted.status === "refused") throw new Error(posted.detail);
-  console.log(`proof: ${verdict.green ? "green" : `${verdict.summary.length} item(s) not green`} on ${prUrl} (allowRed: ${patch.job}'s criteria)`);
-  for (const s of verdict.summary) console.log(`- ${s}`);
+  const red = [...verdict.summary, ...verdict.findings];
+  console.log(`proof: ${proofPasses(verdict, verdict.findings) ? "green" : `${red.length} item(s) not green`} on ${prUrl} (allowRed: ${patch.job}'s criteria)`);
+  for (const s of red) console.log(`- ${s}`);
   // A red tree outside the job's own criteria is not the agent's fault: not counted, and its pull request stays open.
-  if (!verdict.green) return { refused: PROOF_RED, detail: `the product's tree is not green outside ${patch.job}'s criteria: ${verdict.summary.slice(0, 5).join("; ")}` };
+  if (!proofPasses(verdict, verdict.findings)) return { refused: PROOF_RED, detail: `the product's tree is not green outside ${patch.job}'s criteria: ${red.slice(0, 5).join("; ")}` };
 };
 const result = await applyAndMerge({
   writer, patch, attempts: 80, pollMs: 15_000, // 20 minutes: a product's checks took 14.5 (run 51133516170)
