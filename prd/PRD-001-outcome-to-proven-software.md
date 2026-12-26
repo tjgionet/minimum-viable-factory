@@ -261,8 +261,8 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Test: a test with no run holds its criterion back; once every test has passed it is proven; one failure fails it; a superseded test does not count; the factory follows kit 0.18.0.
 
 ### J-155 One test per criterion: the gate refuses, the proof check reports (ADR-0045; kit 0.19.0)
-- The owner, 2026-12-24: "lock to one test per criterion in all places." The gate refuses a tests patch with a test naming more than one criterion, or a criterion named by more than one of its tests. The proof check lists each live criterion with more than one test and each test naming more than one; while a product moves to the rule, those findings make a green check neutral, so a job's code still merges. J-133's and J-135's locked tests that allowed a test of two criteria change with the owner's yes (ADR-0041).
-- Test: both refusals; the findings from records, superseded tests left out; a green check with findings is neutral, a red one stays failure.
+- The owner, 2026-12-24: "lock to one test per criterion in all places." The gate refuses a tests patch with a test naming more than one criterion, or a criterion named by more than one of its tests. The proof check lists each live criterion with more than one test and each test naming more than one; those findings left a green check neutral while tictactoe moved to the rule, and fail it since J-163. J-133's and J-135's locked tests that allowed a test of two criteria change with the owner's yes (ADR-0041).
+- Test: both refusals; the findings from records, superseded tests left out; a green check with findings fails, a red one stays failure.
 
 ### J-156 The test writer writes exactly one test per criterion (ADR-0029; kit 0.19.0)
 - Its instructions said "a few focused tests per criterion" and allowed one test to name several; they now say exactly one test per criterion, its cases as a table inside it, naming exactly one criterion.
