@@ -19,20 +19,25 @@ const MAX_SUMMARY = 65535;
 export const PROOF_RED = "proof_red";
 export const PROOF_PERMISSIONS = { checks: "write", contents: "read" } as const;
 
+/** J-163: proof passes only when the tree is green and every criterion has one test of its own. */
+export function proofPasses(v: ProofVerdict, findings: readonly string[] = []): boolean {
+  return v.green && findings.length === 0;
+}
+
 /** The check run's body for a verdict on one commit. */
 export function proofCheckRun(v: ProofVerdict, sha: string, findings: readonly string[] = []) {
   const n = v.summary.length;
   let summary = v.green ? "Every outcome line is met or replaced, every live criterion is proven, and no mandate is unmet or unserved."
     : v.summary.map((s) => `- ${s}`).join("\n");
-  // J-155: one test per criterion. Reported, and neutral while the product moves to it; never hides a red tree.
+  // J-155, J-163: one test per criterion. A finding fails the check, and never hides a red tree.
   if (findings.length > 0) summary += `\n\nOne test per criterion (${findings.length} finding${findings.length === 1 ? "" : "s"}):\n${findings.map((f) => `- ${f}`).join("\n")}`;
   if (summary.length > MAX_SUMMARY) {
     const tail = `\n… and more; run src/proof/check-cli.ts for all ${n}.`;
     summary = summary.slice(0, MAX_SUMMARY - tail.length) + tail;
   }
   return {
-    name: "proof", head_sha: sha, status: "completed", conclusion: !v.green ? "failure" : findings.length > 0 ? "neutral" : "success",
-    output: { title: !v.green ? `proof: ${n} item${n === 1 ? "" : "s"} not green` : findings.length > 0 ? `proof: green; ${findings.length} one-test-per-criterion finding${findings.length === 1 ? "" : "s"}` : "proof: green", summary },
+    name: "proof", head_sha: sha, status: "completed", conclusion: proofPasses(v, findings) ? "success" : "failure",
+    output: { title: !v.green ? `proof: ${n} item${n === 1 ? "" : "s"} not green` : findings.length > 0 ? `proof: ${findings.length} one-test-per-criterion finding${findings.length === 1 ? "" : "s"}` : "proof: green", summary },
   };
 }
 
