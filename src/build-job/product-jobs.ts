@@ -293,13 +293,15 @@ export async function productStore(jobs: readonly ProductJob[], records?: ReadSt
   // another, so no product criterion inherits them; each is proven through its own criteria, and reported as itself.
   for (const m of o.mandates ?? []) {
     if (m.status !== "in-force") continue;
-    await store.addNode({ id: m.id, graph: "enterprise", kind: "requirement", title: m.title, payload: { scope: m.scope } });
+    // J-165: an architecture decision that binds products is held the same way, in the ADR graph.
+    const [graph, kind] = m.id.startsWith("ADR-") ? ["adr", "decision"] as const : ["enterprise", "requirement"] as const;
+    await store.addNode({ id: m.id, graph, kind, title: m.title, payload: { scope: m.scope } });
     for (const c of m.criteria) {
-      await store.addNode({ id: c.id, graph: "enterprise", kind: CRITERION_NODE, title: c.text.slice(0, 200), payload: { source: m.id, text: c.text, check: c.check } });
+      await store.addNode({ id: c.id, graph, kind: CRITERION_NODE, title: c.text.slice(0, 200), payload: { source: m.id, text: c.text, check: c.check } });
       await store.addEdge({ src: c.id, dst: m.id, kind: "serves" });
     }
     for (const k of m.concepts) {
-      await store.addNode({ id: k.id, graph: "enterprise", kind: "concept", title: k.text.slice(0, 200), payload: { source: m.id, text: k.text } });
+      await store.addNode({ id: k.id, graph, kind: "concept", title: k.text.slice(0, 200), payload: { source: m.id, text: k.text } });
       await store.addEdge({ src: k.id, dst: m.id, kind: "part_of" });
     }
   }

@@ -4,6 +4,7 @@
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { PRODUCT_FILE_CHECKS } from "./product-checks.ts";
 import { findSecrets } from "./secrets.ts";
 import { checkInfrastructure } from "./templates.ts";
 
@@ -17,6 +18,7 @@ const ENTRYPOINTS = new URL("../../enterprise/ER-003/public-entrypoints.json", i
 
 /** The checks a mandate's criterion may name; each reads a product's files and never prints a secret. */
 export const MANDATE_CHECKS: Readonly<Record<string, (files: readonly ProductFile[]) => CheckResult>> = {
+  ...PRODUCT_FILE_CHECKS, // J-165
   "no-secrets": (files) => {
     // findSecrets reads the lines a patch adds: each file is given as one added file.
     const patch = files.map((f) => [`+++ b/${f.path}`, `@@ -0,0 +1,${f.text.split("\n").length} @@`, ...f.text.split("\n").map((l) => `+${l}`)].join("\n")).join("\n");

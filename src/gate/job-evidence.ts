@@ -323,7 +323,7 @@ export function jobEvidence(o: GateAppOptions) {
         for (const ev of mandateEvidence) {
           const seen = (await store.listEvidence(ev.testNode)).some((e) => e.checkType === ev.checkType && e.commit === ev.commit);
           if (seen) continue;
-          if (!(await store.getNode(ev.testNode))) await store.addNode({ id: ev.testNode, graph: "exploration", kind: "test", title: ev.testNode, payload: { mandate: ev.testNode.slice("enterprise/".length, "enterprise/".length + 6) } });
+          if (!(await store.getNode(ev.testNode))) await store.addNode({ id: ev.testNode, graph: "exploration", kind: "test", title: ev.testNode, payload: { mandate: ev.testNode.slice("enterprise/".length).replace(/-C[0-9]+$/, "") } });
           await store.recordEvidence(ev);
           recorded.push(ev);
         }
