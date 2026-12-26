@@ -385,6 +385,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - The owner names the repository and sets the monthly budget. The console then shows the steps left (the repository from the product template, its branch protection, the gate app), each with a link to GitHub's own page for it, and marks each done from what it can read.
 - Test: a repository name and an amount open a pull request with that project's budget and nothing else; the factory's own repository, a project that exists already, and an amount that is not a positive number are refused; a project with a step left is shown as not ready and no paid run starts for it; no function of the console holds a permission to create a repository or change its settings.
 
+### J-181 The console's chat spends from its project's budget (ADR-0048, ADR-0021)
+- Asked for by the owner, 2026-12-26: "We also want the console chat to bill against the same project budget".
+- Test: every model call of a conversation counts in its project's month, a failed call too; with no project chosen, no budget for the month, or too little left for the most a message may cost, the message is refused before any model call and says why; a paid run counts what the chat has spent, and the chat what runs have spent; if either cannot be read, nothing is spent; the daily cap still holds.
+
 ### J-109 A design reviewer reads a proven UI job's screenshots (ADR-0026)
 - For a job the proof query says is proven, the reviewer reads the screenshots of the run named in its evidence, with the job's criteria and the outcome's personas, all as marked data, in one metered model call.
 - What it finds is recorded in the product's records as a design finding that waits for the owner, who dismisses it with a reason; a finding never makes a job unproven. A job is read again only when new evidence is recorded for it.
