@@ -8,6 +8,7 @@
 import { endedBy, githubLedger, outcomeProduct } from "../run/run-ledger.ts";
 import { appendFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
+import { requireBudget } from "../run/budget-check.ts";
 import { bedrockCliModel } from "../run/bedrock-cli.ts";
 import { FILES_TOOL, proposeStage } from "./build-job.ts";
 import { gitSnapshot } from "./git-snapshot.ts";
@@ -29,6 +30,7 @@ const records = await readRecords(githubApiCall(globalThis.fetch as any, reposit
 const snapshot = gitSnapshot(repository);
 // J-124: every call this run makes is counted, and the run record handed to the gate's ledger step.
 const ledgerCaps = capsFromEnv(env, now());
+await requireBudget({ env, product: repository, capUsd: ledgerCaps.costUsd, now: now() });
 const ledger = githubLedger({ env, role: stage, modelId: need("FACTORY_MODEL_ID"), model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 32000, tool: FILES_TOOL }), caps: ledgerCaps, now, ...((repository) ? { repository: (repository)! } : {}) });
 let result;
 try {

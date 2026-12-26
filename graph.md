@@ -130,7 +130,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-173 | The escalation issue nothing opened is culled | J-705 | ADR-0033 | delivered ([\#481](https://github.com/tjgionet/minimum-viable-factory/pull/481), [\#482](https://github.com/tjgionet/minimum-viable-factory/pull/482), [\#483](https://github.com/tjgionet/minimum-viable-factory/pull/483)) |
 | J-174 | The factory can hold more than one product | J-111, J-142, J-165 | ADR-0022, ADR-0032, ADR-0033 | delivered ([\#479](https://github.com/tjgionet/minimum-viable-factory/pull/479), [\#480](https://github.com/tjgionet/minimum-viable-factory/pull/480)) |
 | J-175 | One command starts a new product repository from the template | J-174 | ADR-0022 | delivered ([\#485](https://github.com/tjgionet/minimum-viable-factory/pull/485), [\#486](https://github.com/tjgionet/minimum-viable-factory/pull/486)) |
-| J-176 | A project's paid run starts only within its monthly budget | J-174 | ADR-0048, ADR-0012 | open |
+| J-176 | A project's paid run starts only within its monthly budget | J-174 | ADR-0048, ADR-0012 | delivered ([\#489](https://github.com/tjgionet/minimum-viable-factory/pull/489), [\#491](https://github.com/tjgionet/minimum-viable-factory/pull/491)) |
 | J-177 | The AWS alert counts real model usage | J-306 | ADR-0012 | open |
 | J-178 | The console has a view for the outcome owner and one for the factory manager, for any project | J-174, J-705 | ADR-0021, ADR-0022 | open |
 | J-179 | What waits for the owner is listed and answered in the console | J-176, J-178, J-166 | ADR-0049, ADR-0048, ADR-0016 | open |
