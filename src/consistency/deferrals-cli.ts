@@ -3,8 +3,8 @@
 // product per repository named by an outcome in outcomes/) are REVISIT_EVERY or more above its count at its last
 // revisit. A product that cannot be read fails the check: it never passes on a count it could not take.
 import { readdirSync, readFileSync } from "node:fs";
-import { outcomeRepository } from "../product-owner/product-owner.ts";
-import { deferralProblems, factoryProvenCount, productProvenCount } from "./deferrals.ts";
+import { productRepositories, productStarted } from "../outcomes/products.ts";
+import { deferralProblems, factoryProvenCount, politeFetch, productProvenCount } from "./deferrals.ts";
 
 const root = new URL("../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
@@ -12,16 +12,14 @@ const prd = read("prd/PRD-001-outcome-to-proven-software.md");
 let proven = factoryProvenCount(read("graph.md"));
 const counts = [`factory: ${proven}`];
 
-// GitHub's names are case-insensitive: one product, however its outcomes spell it.
-const products = new Map<string, string>();
-for (const f of readdirSync(new URL("outcomes/", root)).filter((f) => f.endsWith(".md")).sort()) {
-  const repository = outcomeRepository(read(`outcomes/${f}`));
-  if (repository !== undefined && !products.has(repository.toLowerCase())) products.set(repository.toLowerCase(), repository);
-}
-for (const repository of products.values()) {
+const products = productRepositories(readdirSync(new URL("outcomes/", root)).filter((f) => f.endsWith(".md")).sort().map((f) => read(`outcomes/${f}`)));
+for (const repository of products) {
   try {
     // J-152: the workflow's own read-only token, when CI gives it, so GitHub does not refuse unauthenticated reads.
     const token = process.env["GITHUB_TOKEN"]?.trim();
+    // J-174: a product whose first jobs have not merged yet has no graph.md, and no jobs to count.
+    const fetch = politeFetch(globalThis.fetch, { ...(token ? { token } : {}), wait: (ms) => new Promise((r) => setTimeout(r, ms)), attempts: 7 });
+    if (!(await productStarted({ fetch, repository }))) { counts.push(`${repository}: not started`); continue; }
     const n = await productProvenCount({ fetch: globalThis.fetch, repository, now: new Date(), ...(token ? { token } : {}) });
     counts.push(`${repository}: ${n}`);
     proven += n;
