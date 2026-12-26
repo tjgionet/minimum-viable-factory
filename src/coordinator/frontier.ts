@@ -14,7 +14,7 @@ export async function frontierJobs(store: GraphStore, requiredChecks: readonly C
   const jobs = await store.listNodes({ graph: "prd", kind: "job" });
   // J-148 (ADR-0047 points 2 and 3): a job is not proven; it is delivered. The frontier holds jobs not yet delivered
   // whose requires are delivered, and, as a follow-up (kit SPEC section 3), a delivered job whose work no longer holds:
-  // a criterion it pursued is not proven (or, for a job with no criteria, its tests or inherited requirements fail).
+  // a criterion it pursued is not proven (or, for a job with no criteria, its tests fail).
   // Nothing is recorded: whether work holds is computed each time from the evidence.
   const delivered = new Set(await deliveredJobIds(store, requiredChecks));
   const holding = new Set(await provenJobIds(store, requiredChecks, now));
