@@ -389,6 +389,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Asked for by the owner, 2026-12-26: "We also want the console chat to bill against the same project budget".
 - Test: every model call of a conversation counts in its project's month, a failed call too; with no project chosen, no budget for the month, or too little left for the most a message may cost, the message is refused before any model call and says why; a paid run counts what the chat has spent, and the chat what runs have spent; if either cannot be read, nothing is spent; the daily cap still holds.
 
+### J-182 The console reads a product whose jobs are in its own files (ADR-0021, ADR-0022)
+- Found 2026-12-26: a product's records name jobs that only its `graph.md`, `prd/` and `jobs/` hold. The console replayed the records alone, so tictactoe's status could not be read, and its results found no jobs. The tests' own records held their jobs, so they passed.
+- Test: over a product with its jobs in its own files, the status and the results show each job as its evidence decides, in the deployed console too; only the product's own files are read, without a credential.
+
 ### J-109 A design reviewer reads a proven UI job's screenshots (ADR-0026)
 - For a job the proof query says is proven, the reviewer reads the screenshots of the run named in its evidence, with the job's criteria and the outcome's personas, all as marked data, in one metered model call.
 - What it finds is recorded in the product's records as a design finding that waits for the owner, who dismisses it with a reason; a finding never makes a job unproven. A job is read again only when new evidence is recorded for it.
