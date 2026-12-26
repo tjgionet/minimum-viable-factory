@@ -54,7 +54,10 @@ const SYSTEM =
   "# <Title>\n\nPersonas: <who it is for, comma-separated>\nRepository: <owner>/<repository>\n\n<a short paragraph on what changes for them>\n\n" +
   "## Done when\n- <a result anyone could check>\n- <another>\n\n" +
   "Repository names the product's own GitHub repository, which the owner creates; never the factory's own. " +
-  "Ask the owner for it if they have not said. Keep Done when to results, not implementation steps.";
+  "Ask the owner for it if they have not said. Keep Done when to results, not implementation steps. " +
+  "Do not write a Done when line that only restates that earlier outcomes still work. The factory already checks every " +
+  "earlier result on each change, so such a line can never be met by work of its own. A line may name one particular " +
+  "earlier result that this outcome could break.";
 
 /**
  * ADR-0034 point 4: the conversation so far is cached for 1 hour, since the owner often answers more than 5 minutes
