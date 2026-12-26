@@ -23,7 +23,7 @@ The gate enforces this table by path. A patch that crosses it is refused, not me
 
 ## Done means proven
 
-Nothing is done because an agent says so (V1). A job is done only when the proof query says it is: every required check has a passing run, none has a failing run, no challenge is open, and every inherited enterprise requirement passes. Your report is not evidence. Test runs, build results, and reproduction scripts with exit codes are.
+Nothing is done because an agent says so (V1). What a job pursued is done only when the proof query says so: each criterion has exactly one test, that test's latest run of every required check passes, and no challenge on it is open. Each enterprise requirement is proven through its own criteria and reported as itself; it holds no job or criterion back (ADR-0016). Your report is not evidence. Test runs, build results, and reproduction scripts with exit codes are.
 
 When you finish, write back what you learned that a later job could use, as short facts tied to the files they concern (E4).
 
