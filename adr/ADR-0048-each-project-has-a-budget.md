@@ -8,7 +8,7 @@ Kit lineage: [SPEC section 8 (budgets, E7)](https://github.com/tjgionet/machines
 
 ## Context
 
-The owner (2026-12-26): "We will move to project based accounting", and "when you create a new project you set a monthly budget and the repo." Until now only each run was capped (ADR-0012). Any number of runs could follow one another, and the AWS alert meant to catch that could not see the usage. With two projects, nothing says which one spent what.
+The owner (2026-12-26): "We will move to project based accounting", and "when you create a new project you set a monthly budget and the repo." The console's chat is to "bill against the same project budget". Until now only each run was capped (ADR-0012). Any number of runs could follow one another, and the AWS alert meant to catch that could not see the usage. With two projects, nothing says which one spent what.
 
 ## Decision
 
@@ -16,6 +16,7 @@ The owner (2026-12-26): "We will move to project based accounting", and "when yo
 2. **Code checks before the first model call.** A paid run for a project starts only if what the project has spent, this month, plus the most the run may cost (ADR-0012), fits the month's budget. Otherwise the run ends without a model call and says what it needs.
 3. **Spending is what the runs recorded.** A run counts in the month it started. A call whose cost is unknown counts as the run's whole cap, so the total is never understated.
 4. **One paid run at a time.** Two runs that each fit cannot pass the budget together.
+5. **The console's chat spends from the same budget.** A conversation is about one project, and every model call in it counts in that project's month. A message is refused before any model call when the most it may cost does not fit what is left. Runs count what the chat has spent, and the chat counts what runs have spent.
 
 ## Alternatives
 
@@ -24,11 +25,18 @@ The owner (2026-12-26): "We will move to project based accounting", and "when yo
 
 ## Consequences
 
-- The console's chat is not a project's run. It keeps its own daily cap (ADR-0021), and so do the factory's own reviews (ADR-0012).
+- An idea needs a project, with its budget, before the console can talk about it.
+- The chat keeps its daily cap as well (ADR-0021). The factory's own reviews belong to no project and keep their run caps (ADR-0012).
 - A project waits when its month's budget is reached, until the next month or the owner's answer. How the owner hears of it is [ADR-0049](ADR-0049-the-owner-answers-in-the-console.md).
+
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0048-C1 A project's paid run starts only within the monthly budget the owner set for it [test: tests/J-176/project-budget.test.ts "a run starts when its whole cap fits what is left of the month, and not when it does not"]
 
 ## Concepts
 
 Guidance until its rules are written as criteria with tests (ADR-0045 point 6, J-143).
 
-- ADR-0048-K1 A project's paid run starts only within the monthly budget the owner set for it
+- ADR-0048-K1 The console's chat spends from its project's budget
