@@ -18,7 +18,7 @@ On 2026-12-18 the Claude 4.x quotas were above 0: Sonnet 4.6 at 6,000,000 tokens
 
 1. **The pin.** `FACTORY_MODEL_ID` is `us.anthropic.claude-sonnet-4-6`, the US cross-region inference profile. It is a pinned identifier, not an alias (V7). `FACTORY_AWS_REGION` stays `us-east-1`.
 2. **The role.** FactoryAgentAccess allows the Sonnet 4.6 profile and the foundation model in each Region it routes to (us-east-1, us-east-2, us-west-2). The Opus 5.5 ARNs stay allowed, so the swap back is a variable change.
-3. **Caps.** Each run is capped at 50 calls, 2,000,000 tokens, US$3 and 60 minutes (`FACTORY_CAP_CALLS`, `FACTORY_CAP_TOKENS`, `FACTORY_CAP_COST_USD`, `FACTORY_CAP_MINUTES`). The US$10 monthly Bedrock budget alert stays.
+3. **Caps.** Each run is capped at 50 calls, 2,000,000 tokens, US$3 and 60 minutes (`FACTORY_CAP_CALLS`, `FACTORY_CAP_TOKENS`, `FACTORY_CAP_COST_USD`, `FACTORY_CAP_MINUTES`). What a project may spend in total is [ADR-0048](ADR-0048-each-project-has-a-budget.md)'s.
 4. **Temporary.** The AWS Support case stays open. When Sonnet 5.5 or Opus 5.5 can be called, the owner chooses the pin again and records it in a new ADR that supersedes this one.
 
 ## Consequences

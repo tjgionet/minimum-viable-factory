@@ -363,6 +363,21 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Asked for by the owner, 2026-12-26: the files in `product-template/` are pushed to each new product repository by a command, not copied by hand.
 - Test: an empty repository gets exactly the template's files as one commit on `main`; a repository that holds anything is refused and unchanged; without `--apply` nothing is pushed.
 
+### J-176 A project's paid run starts only within its budget (ADR-0048)
+- Asked for by the owner, 2026-12-26: project based accounting. The amounts are in `enterprise/budgets.json`, which only a person may change.
+- Test: with no approved amount, or when the run's cap does not fit what is left, the run ends before any model call and says what it needs; a call of unknown cost counts as the run's cap; every agent that calls a model for a project is checked.
+
+### J-177 The AWS alert counts real model usage (ADR-0012)
+- Found 2026-12-26: the alert filters on the service "Amazon Bedrock", but AWS bills each model as a service of its own ("Claude Sonnet 4.6 (Amazon Bedrock Edition)"), and it counts cost after credits. It read $0 at $43.15 of usage.
+- Test: the budget covers the pinned models' own services and leaves credits out.
+
+### J-178 The console shows every project (ADR-0021, ADR-0022)
+- The console is deployed for one product. The owner picks a project and sees its status, its results, what it has spent of its budget, and the setup steps still to do.
+- Test: with two products' records, each page shows only its own; a project not yet set up shows the steps left; one that cannot be read does not hide the others.
+
+### J-179 What waits for the owner is listed and answered in the console (ADR-0049)
+- Test: an unmet mandate, a reached budget and a job waiting for the owner are each listed with their evidence; an answer opens a pull request with exactly the change shown; an answer to an entry that has changed, or without the owner's session, is refused; the chat's model has no tool that answers; one email is sent per new entry.
+
 ### J-109 A design reviewer reads a proven UI job's screenshots (ADR-0026)
 - For a job the proof query says is proven, the reviewer reads the screenshots of the run named in its evidence, with the job's criteria and the outcome's personas, all as marked data, in one metered model call.
 - What it finds is recorded in the product's records as a design finding that waits for the owner, who dismisses it with a reason; a finding never makes a job unproven. A job is read again only when new evidence is recorded for it.
