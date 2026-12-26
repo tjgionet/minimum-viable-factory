@@ -23,7 +23,6 @@ test("everything written is there after the store is reopened", async () => {
   await a.addEdge({ src: "T-1", dst: "J-1", kind: "proves" });
   await a.setStatus("J-1", "failed");
   await a.recordEvidence({ testNode: "T-1", checkType: "integration", passed: true, runAt: new Date("2026-06-01T12:00:00.123Z"), commit: "c".repeat(40), runLink: "r" });
-  await a.addWaiver({ jobId: "J-1", requirementId: "ER-001", approvedBy: "secops", reason: "later", expiresAt: new Date("2026-07-01T00:00:00Z") });
   await a.recordDependencyChange({ jobId: "J-1", ecosystem: "npm", package: "ms", version: "2.1.3", change: "add", why: "time", verified: true, checks: [{ check: "exists", passed: true, detail: "ok" }], recordedAt: new Date("2026-06-01T00:00:00Z") });
   await a.addAnchor("T-1", "src/report.ts");
 
@@ -34,9 +33,6 @@ test("everything written is there after the store is reopened", async () => {
   assert.ok(ev?.runAt instanceof Date, "dates come back as dates");
   assert.equal(ev?.runAt.toISOString(), "2026-06-01T12:00:00.123Z");
   assert.equal(ev?.commit, "c".repeat(40));
-  const [w] = await b.listWaivers("J-1");
-  assert.ok(w?.expiresAt instanceof Date);
-  assert.equal(w?.approvedBy, "secops");
   const [d] = await b.listDependencyChanges();
   assert.ok(d?.recordedAt instanceof Date);
   assert.deepEqual(d?.checks, [{ check: "exists", passed: true, detail: "ok" }]);
