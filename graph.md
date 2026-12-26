@@ -127,7 +127,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-169 | The documents agree with kit 0.20.0 and with what the factory does | J-161, J-162, J-163, J-164 | ADR-0016, ADR-0044, ADR-0045, ADR-0047 | open |
 | J-170 | A product's graph.md does not call a delivered job open | J-147 | ADR-0047, ADR-0022 | open |
 | J-171 | The owner decides whether GitHub requires `test` and `proof` on main | J-142, J-153 | ADR-0005, ADR-0045 | open |
-| J-172 | A mutation run shows which of a product's tests are weak | J-163 | ADR-0033 | delivered ([\#477](https://github.com/tjgionet/minimum-viable-factory/pull/477)) |
+| J-172 | A mutation run shows which of a product's tests are weak | J-163 | ADR-0033 | delivered ([\#477](https://github.com/tjgionet/minimum-viable-factory/pull/477), [\#478](https://github.com/tjgionet/minimum-viable-factory/pull/478)) |
 | J-173 | Escalations reach the owner's one issue, or the issue is culled | J-503, J-705 | ADR-0033 | open |
 | J-106 | A first real outcome is met end to end | J-101, J-102, J-103, J-104, J-105 | all | delivered (tictactoe v1 to v8; accepted by the owner, 2026-12-24) |
 
