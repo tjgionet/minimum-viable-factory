@@ -23,7 +23,7 @@ A new outcome is checked against earlier asks: the product owner and the criteri
 4. **The product owner and the criteria reviewer get that list as a block in their prompt,** next to the locked tests' index.
    - The product owner writes criteria that keep every constraint.
    - The reviewer raises a challenge on any criterion that breaks one, naming the constraint's ID and how it breaks it.
-5. **A constraint conflict uses the challenge J-103 already has.** The challenge holds the job off the frontier. Either the product owner changes the criteria, or the owner dismisses the challenge with a reason. That dismissal is the kit's escalation of a constraint conflict to a person. No new record, workflow or refusal is added. A waiver of an enterprise requirement for one job stays as kit E14 point 5 describes it, and it is not built here.
+5. **A constraint conflict uses the challenge J-103 already has.** The challenge holds the job off the frontier. Either the product owner changes the criteria, or the owner dismisses the challenge with a reason. That dismissal is the kit's escalation of a constraint conflict to a person. No new record, workflow or refusal is added. A waiver of an enterprise requirement is for one product (ADR-0016), and it is not built here.
 6. **A CLI prints a product's constraints,** so the owner can see what planning sees.
 
 ## Alternatives
@@ -35,7 +35,7 @@ A new outcome is checked against earlier asks: the product owner and the criteri
 ## Consequences
 
 - New job J-130 under PRD-001. Its tests come first, then the code, then the agents' rules as their own pull request (ADR-0029).
-- **This does not fully answer QUICK_ASSESSMENT question 11.** Enterprise requirements reach product planning, but product jobs still do not inherit them in the proof query, the kit's E14 points 2 to 4. That stays an open gap.
+- **This does not fully answer QUICK_ASSESSMENT question 11.** Enterprise requirements reach product planning here, and each product's main through ADR-0045. The architecture decisions that bind products reach planning only, until J-165.
 - A new ADR must have a `Fixes:` line, and a `Binds: products` line where it binds products.
 
 ## Criteria
