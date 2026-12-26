@@ -15,8 +15,7 @@ export function latestIntegrationRun(evidence: readonly Evidence[], stale: (ev: 
 }
 
 /**
- * The ids of the jobs proven under the given required check types, at the given time (which decides whether a
- * waiver is still active). A job is proven when:
+ * The ids of the jobs proven under the given required check types, at the given time. A job is proven when:
  * - for every required check type, at least one proving test's latest run of that type passes and none fails;
  * - no open finding challenges it.
  * J-162 (kit 0.20.0): nothing holds another, so no enterprise requirement holds a job back; each is checked as

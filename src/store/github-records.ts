@@ -17,7 +17,7 @@
 // Tests: tests/J-106/product-records.test.ts.
 import { applyRecord, fileOf, STATE_FILES, isStateFile, type ReadState, type StateFile, type StateRecord } from "./records.ts";
 import type {
-  ClaimRecord, DependencyChange, EdgeQuery, EscalationRecord, OutcomesRecord, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
+  ClaimRecord, DependencyChange, EdgeQuery, EscalationRecord, OutcomesRecord, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus,
 } from "./graph-store.ts";
 
 /** The product repository's branch that holds its records. Only the gate writes it. */
@@ -92,7 +92,6 @@ export class RecordingStore implements GraphStore {
   setStatus(id: string, status: NodeStatus) { return this.#write({ op: "status", id, status }); }
   addEdge(edge: GraphEdge) { return this.#write({ op: "edge", edge }); }
   recordEvidence(evidence: Evidence) { return this.#write({ op: "evidence", evidence }); }
-  addWaiver(waiver: RequirementWaiver) { return this.#write({ op: "waiver", waiver }); }
   recordDependencyChange(change: DependencyChange) { return this.#write({ op: "dependency", change }); }
   recordRun(run: RunRecord) { return this.#write({ op: "run", run }); }
   recordOutcomes(outcomes: OutcomesRecord) { return this.#write({ op: "outcomes", outcomes }); }
@@ -113,7 +112,6 @@ export class RecordingStore implements GraphStore {
   listNodes(query: { graph?: GraphName; kind?: string }) { return this.#base.listNodes(query); }
   listEdges(query: EdgeQuery) { return this.#base.listEdges(query); }
   listEvidence(testNode: string) { return this.#base.listEvidence(testNode); }
-  listWaivers(jobId: string) { return this.#base.listWaivers(jobId); }
   listDependencyChanges() { return this.#base.listDependencyChanges(); }
   listAnchors(nodeId: string) { return this.#base.listAnchors(nodeId); }
   listRuns() { return this.#base.listRuns(); }
