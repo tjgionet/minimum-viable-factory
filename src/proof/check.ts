@@ -2,13 +2,15 @@
 // says whether every criterion has a test and every test naming it passes. Tests: tests/J-142.
 import type { CheckType, GraphStore } from "../store/graph-store.ts";
 import { replacedCriteria } from "../planning/criteria.ts";
+import type { MandateWaiver } from "../enterprise/waivers.ts";
 import { mandateStatus, provenCriterionIds, sourceStatus } from "./tree.ts";
 
-export interface ProofVerdict { green: boolean; summary: string[] }
+/** waived: the mandates a current waiver accepts for now (J-166); absent when there is none. */
+export interface ProofVerdict { green: boolean; summary: string[]; waived?: string[] }
 
 /** Green only when every line is met or replaced, every live criterion proven, and no mandate unmet or unserved. */
 export async function proofVerdict(store: GraphStore, requiredChecks: readonly CheckType[], now: Date,
-  o: { allowRed?: ReadonlySet<string> } = {}): Promise<ProofVerdict> {
+  o: { allowRed?: ReadonlySet<string>; waived?: ReadonlyMap<string, MandateWaiver> } = {}): Promise<ProofVerdict> {
   const allow = o.allowRed ?? new Set<string>();
   const summary: string[] = [];
   const proven = new Set(await provenCriterionIds(store, requiredChecks, now));
@@ -26,6 +28,11 @@ export async function proofVerdict(store: GraphStore, requiredChecks: readonly C
     }
     summary.push(`${line} is ${status}`);
   }
-  for (const [m, status] of await mandateStatus(store, now)) if (status === "unmet" || status === "unserved") summary.push(`${m} is ${status}`);
-  return { green: summary.length === 0, summary };
+  const waived: string[] = [];
+  for (const [m, status] of await mandateStatus(store, now, o.waived)) {
+    if (status === "unmet" || status === "unserved") summary.push(`${m} is ${status}`);
+    const w = status === "waived" ? o.waived?.get(m) : undefined;
+    if (w) waived.push(`${m} is waived until ${w.expires} by ${w.approvedBy}: ${w.reason}`);
+  }
+  return { green: summary.length === 0, summary, ...(waived.length > 0 ? { waived } : {}) };
 }

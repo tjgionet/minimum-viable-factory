@@ -29,6 +29,7 @@ export function proofCheckRun(v: ProofVerdict, sha: string, findings: readonly s
   const n = v.summary.length;
   let summary = v.green ? "Every outcome line is met or replaced, every live criterion is proven, and no mandate is unmet or unserved."
     : v.summary.map((s) => `- ${s}`).join("\n");
+  if (v.waived?.length) summary += `\n\nWaived for now:\n${v.waived.map((w) => `- ${w}`).join("\n")}`; // J-166
   // J-155, J-163: one test per criterion. A finding fails the check, and never hides a red tree.
   if (findings.length > 0) summary += `\n\nOne test per criterion (${findings.length} finding${findings.length === 1 ? "" : "s"}):\n${findings.map((f) => `- ${f}`).join("\n")}`;
   if (summary.length > MAX_SUMMARY) {
