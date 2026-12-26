@@ -44,13 +44,7 @@ Every script first prints what it will change and changes nothing. Read the list
 
 **When:** after pull request 6 (the J-306 tests) is merged.
 
-**1.1 SCRIPT**
-
-```sh
-npm run setup:github -- --apply
-```
-
-**AUTOMATIC:** it sets the following.
+**1.1 YOU:** in the repository's settings, set the following. A script for this is planned, not built.
 
 - fork pull requests need your approval
 - the workflow token is read-only by default, and may open pull requests
@@ -58,9 +52,9 @@ npm run setup:github -- --apply
 - release tags (`v*`) can be created only by you
 - the `factory-agents` environment exists, limited to `main`
 
-It stops if anyone else has write access to the repository.
+Check that nobody else has write access to the repository.
 
-**Done when:** it ends with `GitHub settings match the spec.`
+**Done when:** every line above is set.
 
 ---
 
@@ -68,15 +62,9 @@ It stops if anyone else has write access to the repository.
 
 **When:** any time after step 0.
 
-**2.1 SCRIPT**
+**2.1 YOU:** in the Amazon Bedrock console, open a Claude model and submit Anthropic's one-time use form for your AWS account. A script for this is planned, not built.
 
-```sh
-npm run setup:bedrock -- --apply
-```
-
-**AUTOMATIC:** it submits Anthropic's one-time use form for your AWS account through Bedrock's API, and checks that the pinned Claude models are offered in your region.
-
-**Done when:** it ends with `Bedrock is ready.` If it reports the form was just submitted, Bedrock can take up to 15 minutes to allow the first call.
+**Done when:** `npm run infra:models` (step 3.2) lists the pinned models. After the form, Bedrock can take up to 15 minutes to allow the first call.
 
 ---
 
@@ -122,16 +110,14 @@ npm run infra:verify -- FactoryAgentAccess --region us-east-1
 
 ---
 
-## 4. The console (planned, not yet built)
+## 4. The console
 
-These steps describe the console from J-700 onward. The scripts and stack named here do not exist yet.
-
-**When:** after job J-700 is merged.
+**When:** after section 3.
 
 **4.1 SCRIPT**
 
 ```sh
-npm run infra:deploy -- FactoryConsole --apply
+npm run infra:deploy -- FactoryConsole --region us-east-1 --model-id <pinned-model-arn> --front-reserved-concurrency 2 --apply
 ```
 
 **AUTOMATIC:** it creates the two functions (`front`, the console's one public address, and `pusher`, which opens pull requests and has no address), the drafts table, and three secrets in AWS Secrets Manager. AWS generates the session signing key itself, so no person ever sees it.
@@ -152,11 +138,13 @@ Run it after 4.1, because the app's sign-in callback is the console's address. W
 
 **4.3b SCRIPT: give front the console code**
 
-Deploy again with the four values the script printed: your GitHub user ID, the app's client ID, the repository, and the inference profile the chat calls (one of your `--model-id` values). Until then, front refuses every request.
+Deploy again with the values the script printed: your GitHub user ID, the app's client ID, the repository, and the inference profile the chat calls (one of your `--model-id` values). Until then, front refuses every request.
 
 ```sh
-npm run infra:deploy -- FactoryConsole <the 4.1 flags> --owner-id <id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn> --apply
+npm run infra:deploy -- FactoryConsole <the 4.1 flags> --owner-id <id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn> --github-app-id <id> --apply
 ```
+
+Without `--github-app-id`, approving an outcome is refused. To show a product's status, add `--status-repository <owner/name> --required-checks integration --status-ref factory-state`. To redeploy later, run it again with the same values. If AWS answers `Access Denied` or `security token ... invalid`, your sign-in is old: run `aws login`, then try again.
 
 **4.4 SCRIPT**
 
@@ -222,15 +210,15 @@ Nothing secret is in GitHub. Everything secret is in AWS. Each GitHub App secret
 
 ---
 
-## Replacing or revoking access (planned, not yet built)
+## Replacing or revoking access
 
 | To | Run or do |
 |---|---|
-| Replace the GitHub App's private key and client secret | `npm run setup:github-app -- --rotate --apply`, then delete the old key on the app's page |
+| Replace the GitHub App's private key and client secret | On the app's page, create a new key and client secret, put them in the console's secrets in AWS Secrets Manager, then delete the old ones. A script for this is planned, not built. |
 | Sign everyone out of the console | `aws secretsmanager rotate-secret --secret-id factory-console/session-signing-key` |
 | Cut the console off from GitHub at once | Uninstall the GitHub App from the repository |
 | Cut the gate off from product repositories at once | Uninstall the gate GitHub App, or delete the `factory-gate` environment |
-| Cut the agents off from Bedrock at once | Delete the `factory-agents` environment, or `npm run infra:destroy -- FactoryAgentAccess --apply` |
+| Cut the agents off from Bedrock at once | Delete the `factory-agents` environment, or `aws cloudformation delete-stack --stack-name FactoryAgentAccess` |
 
 ---
 

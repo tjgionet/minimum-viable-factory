@@ -15,7 +15,7 @@ Records mandated by the kit link back here. Where a kit expectation is interchan
 | Locked tests; required verification checks (V1 to V5) | §6 | ADR-0005 |
 | Code decides; LLMs propose (V6) | §10 | ADR-0004, ADR-0014 |
 | Every run is traced; budgets and caps (E7, E12) | §8 | ADR-0008, ADR-0012, ADR-0015 |
-| Escalations reach the owner (E13) | §8 | ADR-0015 |
+| Escalations reach the owner (E13) | §8 | ADR-0002, ADR-0015, ADR-0033 |
 | Graph, and the rule for changing decisions (E8) | §2, §5 | [`graph.md`](../graph.md), [AGENTS.md](../AGENTS.md) |
 | Parallel workers are deferred (E6, H2) | §4 | PRD-001 |
 | Enterprise requirements reach every product, each proven as itself (E14) | §6, "Mandates beyond the PRD (E14)" | ADR-0016 |
