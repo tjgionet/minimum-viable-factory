@@ -31,3 +31,9 @@ The rules of this decision that code checks, each with the tests that prove it (
 - ADR-0005-C2 Tests are locked by path [test: tests/J-203/locked-paths.test.ts "deleting a locked test is refused"]
 - ADR-0005-C3 A hollow implementation fails the gate [test: tests/J-204/canary.test.ts "the canary's hollow implementation gets past the lock, and is not proven and not merged"]
 - ADR-0005-C4 Reviewer checks criteria for what they leave out [test: tests/J-103/challenges.test.ts "a recorded challenge is an open finding that challenges its job, and keeps the job off the frontier"]
+
+## On products
+
+What the gate checks on every product's main (ADR-0045 point 5, J-165).
+
+- ADR-0005-K1 The gate locks a product's tests by path and runs its required checks before it merges; what is on main cannot show how it was merged.
