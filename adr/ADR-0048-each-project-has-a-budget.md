@@ -1,6 +1,6 @@
 # ADR-0048: Each project has a monthly budget, and a run that could pass it does not start
 
-Status: Proposed. Merging this is the owner's acceptance.
+Status: Accepted by the owner, 2026-12-26.
 
 Fixes: what a project may spend in a month, and what stops it
 
