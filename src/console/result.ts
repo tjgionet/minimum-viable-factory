@@ -15,6 +15,7 @@
 // - The preview: an outcome describes a web app exactly when it has a "Preview: https://..." line; that is the link.
 import type { FactoryStatus } from "./status.ts";
 import { parseOutcome } from "../outcomes/parse.ts";
+import { jobFilePaths } from "../build-job/product-store.ts";
 
 export interface MergedPull { number: number; title: string; url: string; headSha: string; mergeCommitSha: string | null; mergedAt: string }
 export interface Release { tag: string; name: string; url: string; publishedAt: string }
@@ -48,6 +49,7 @@ export interface OutcomeResult {
 export interface Results { repository: string; outcomes: OutcomeResult[] }
 
 const PRD_PATH = /^prd\/[A-Za-z0-9._-]+\.md$/;
+const JOB_PATH = /^jobs\/J-\d{1,6}\.md$/;
 const OUTCOME_PATH = /^outcomes\/[A-Za-z0-9._-]+\.md$/;
 const isPrdPath = (p: unknown): p is string => typeof p === "string" && PRD_PATH.test(p) && !p.includes("..");
 const isOutcomePath = (p: unknown): p is string => typeof p === "string" && OUTCOME_PATH.test(p) && !p.includes("..");
@@ -79,6 +81,14 @@ function prdJobs(prd: string): { id: string; title: string }[] {
   return jobs;
 }
 
+/**
+ * J-182: a product whose PRD lists criteria keeps its jobs in jobs/<J-n>.md (J-146). A job is a PRD's when it pursues one
+ * of its criteria. In graph.md's order.
+ */
+function pursuingJobs(prdId: string, jobTexts: readonly string[]): { id: string; title: string }[] {
+  return jobTexts.filter((t) => (/^Pursues:(.*)$/m.exec(t)?.[1] ?? "").split(",").some((c) => c.trim().startsWith(`${prdId}-C`))).flatMap(prdJobs);
+}
+
 /** An https URL with no user name or password, or null. */
 function previewOf(text: string): string | null {
   const line = text.split(/\r?\n/).find((l) => /^Preview:/i.test(l));
@@ -107,14 +117,20 @@ export async function outcomeResults(source: ResultSource, status: FactoryStatus
     groups.set(row.outcome, g);
   }
 
+  const prds = new Map<string, string | undefined>();
+  for (const file of new Set([...groups.values()].flatMap((g) => g.files))) prds.set(file, await source.productFile(file));
+  const jobFiles = graph === undefined || ![...prds.values()].some((t) => t !== undefined && /^##\s+Criteria\s*$/im.test(t)) ? [] : jobFilePaths(graph, prds.values());
+  const jobTexts = (await Promise.all(jobFiles.map((f) => source.productFile(f)))).filter((t): t is string => t !== undefined);
+
   const byId = new Map(status.jobs.map((j) => [j.id, j]));
   const outcomes: OutcomeResult[] = [];
   const pending: { o: OutcomeResult; summary: string[]; preview: string | null }[] = [];
   for (const [outcome, g] of groups) {
     const jobs: OutcomeResult["jobs"] = [];
     for (const file of g.files) {
-      const prd = await source.productFile(file);
-      for (const j of prd === undefined ? [] : prdJobs(prd)) {
+      const prd = prds.get(file);
+      const id = /^#\s+(PRD-\d+)\b/m.exec(prd ?? "")?.[1];
+      for (const j of prd === undefined ? [] : [...prdJobs(prd), ...(id === undefined ? [] : pursuingJobs(id, jobTexts))]) {
         if (jobs.some((x) => x.id === j.id)) continue;
         jobs.push({ id: j.id, title: j.title, proven: byId.get(j.id)?.proven === true });
       }
@@ -231,7 +247,7 @@ export function githubResultSource(o: { fetch: (url: string, init?: any) => Prom
   };
   return {
     async productFile(path) {
-      if (path !== "graph.md" && !isPrdPath(path)) throw new Error(`not a product file: ${JSON.stringify(path)}`);
+      if (path !== "graph.md" && !isPrdPath(path) && !JOB_PATH.test(path)) throw new Error(`not a product file: ${JSON.stringify(path)}`);
       return raw(o.repository, path);
     },
     async outcomeFile(path) {
