@@ -127,7 +127,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-170 | A product's graph.md does not call a delivered job open | J-147 | ADR-0047, ADR-0022 | open |
 | J-171 | The owner decides whether GitHub requires `test` and `proof` on main | J-142, J-153 | ADR-0005, ADR-0045 | open |
 | J-172 | A mutation run shows which of a product's tests are weak | J-163 | ADR-0033 | delivered ([\#477](https://github.com/tjgionet/minimum-viable-factory/pull/477), [\#478](https://github.com/tjgionet/minimum-viable-factory/pull/478)) |
-| J-173 | The escalation issue nothing opened is culled | J-705 | ADR-0033 | open |
+| J-173 | The escalation issue nothing opened is culled | J-705 | ADR-0033 | delivered ([\#481](https://github.com/tjgionet/minimum-viable-factory/pull/481), [\#482](https://github.com/tjgionet/minimum-viable-factory/pull/482), [\#483](https://github.com/tjgionet/minimum-viable-factory/pull/483)) |
 | J-174 | The factory can hold more than one product | J-111, J-142, J-165 | ADR-0022, ADR-0032, ADR-0033 | delivered ([\#479](https://github.com/tjgionet/minimum-viable-factory/pull/479), [\#480](https://github.com/tjgionet/minimum-viable-factory/pull/480)) |
 | J-106 | A first real outcome is met end to end | J-101, J-102, J-103, J-104, J-105 | all | delivered (tictactoe v1 to v8; accepted by the owner, 2026-12-24) |
 
