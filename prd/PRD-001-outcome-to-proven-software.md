@@ -359,6 +359,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found on 2026-12-26, before a second product: the evidence sweep recorded tictactoe only; merging a new product's outcome would have failed the factory's CI until its first jobs merged, since the deferral check could not read its graph.md; and nothing said which files a new product repository starts with.
 - Test: the sweep records every product that has started, and one's failure does not stop the next; a product with no graph.md yet counts as none, and one that cannot be read still fails the check; a repository started from the template passes the checks every product must meet.
 
+### J-175 One command starts a new product repository from the template (ADR-0022)
+- Asked for by the owner, 2026-12-26: the files in `product-template/` are pushed to each new product repository by a command, not copied by hand.
+- Test: an empty repository gets exactly the template's files as one commit on `main`; a repository that holds anything is refused and unchanged; without `--apply` nothing is pushed.
+
 ### J-109 A design reviewer reads a proven UI job's screenshots (ADR-0026)
 - For a job the proof query says is proven, the reviewer reads the screenshots of the run named in its evidence, with the job's criteria and the outcome's personas, all as marked data, in one metered model call.
 - What it finds is recorded in the product's records as a design finding that waits for the owner, who dismisses it with a reason; a finding never makes a job unproven. A job is read again only when new evidence is recorded for it.
