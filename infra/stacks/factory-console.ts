@@ -31,7 +31,7 @@ export interface ConsoleConfig {
      * The public product repository whose records the page shows (J-705), the check types a job needs to be proven,
      * and the branch its records are on (its default branch if not given). Without it, the status is not set up.
      */
-    status?: { repository: string; requiredChecks: readonly CheckType[]; ref?: string };
+    status?: { repository: string; requiredChecks: readonly CheckType[]; ref?: string; /** The page shows any of the factory's projects, this one first (J-178). */ everyProject?: boolean };
   };
   /** pusher's code and the console GitHub App it opens pull requests with (J-703). Needs `front`. */
   pusher?: {
@@ -286,6 +286,7 @@ export function factoryConsole(c: ConsoleConfig): Template {
                   STATUS_REPOSITORY: c.front.status.repository,
                   REQUIRED_CHECKS: c.front.status.requiredChecks.join(","),
                   ...(c.front.status.ref === undefined ? {} : { STATUS_REF: c.front.status.ref }),
+                  ...(c.front.status.everyProject === true ? { EVERY_PROJECT: "1" } : {}),
                 }),
               }),
         },

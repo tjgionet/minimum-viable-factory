@@ -2,9 +2,10 @@
 // Replies stream to the browser as Bedrock writes them. The model's one tool writes a draft to the drafts table;
 // nothing it is offered reaches pusher or GitHub. Each draft keeps the conversation that produced it.
 // Bedrock's ConverseStream request and event shapes are used as they are. Tests: tests/J-702/chat.test.ts.
+import { outcomeRepository } from "../outcomes/repository.ts";
 
 export interface Turn { role: "user" | "assistant"; text: string }
-export interface Draft { id: string; path?: string; content?: string; conversation: Turn[]; updatedAt: string }
+export interface Draft { id: string; /** The project the conversation is about (J-178). */ project?: string; path?: string; content?: string; conversation: Turn[]; updatedAt: string }
 export interface DraftStore { get(id: string): Promise<Draft | undefined>; put(draft: Draft): Promise<void> }
 
 type ContentBlock = { text: string } | { toolUse: { toolUseId: string; name: string; input: unknown } } | {
@@ -68,6 +69,9 @@ function withCachePoints(messages: Message[]): Message[] {
   return messages.map((m, i) => (users.includes(i) ? { ...m, content: [...m.content, { cachePoint: { type: "default", ttl: "1h" } }] } : m));
 }
 
+/** J-178: the conversation is about the project the owner chose, so its repository is not a question. */
+const aboutProject = (project: string) => `\n\nThe owner has chosen the project ${project}. Every outcome here is for it: write "Repository: ${project}" and do not ask for the repository.`;
+
 const refuse = (log: Log, reason: string, extra: Record<string, unknown> = {}) =>
   log(JSON.stringify({ fn: "front", outcome: "refused", reason, ...extra }));
 
@@ -79,12 +83,12 @@ function draftInput(input: unknown): { path: string; content: string } | undefin
 
 /** One owner message: streams the reply through write, runs the draft tool, and saves the conversation. */
 export async function chat(o: {
-  draftId?: string; text: string; drafts: DraftStore; model: Model; modelId: string;
+  draftId?: string; /** The project chosen in the console (J-178). */ project?: string; text: string; drafts: DraftStore; model: Model; modelId: string;
   write: (chunk: string) => void | Promise<void>; now: Date; newId: () => string; log: Log;
 }): Promise<{ ok: true; draftId: string; reply: string } | { ok: false; reason: string }> {
   let draft: Draft;
   if (o.draftId === undefined) {
-    draft = { id: o.newId(), conversation: [], updatedAt: o.now.toISOString() };
+    draft = { id: o.newId(), ...(o.project === undefined ? {} : { project: o.project }), conversation: [], updatedAt: o.now.toISOString() };
   } else {
     const found = await o.drafts.get(o.draftId);
     if (found === undefined) return { ok: false, reason: "no_draft" };
@@ -99,7 +103,7 @@ export async function chat(o: {
     let said = "";
     const tools = new Map<number, { toolUseId: string; name: string; json: string }>();
     let stopReason = "";
-    for await (const e of o.model({ modelId: o.modelId, system: [{ text: SYSTEM }], messages: withCachePoints(messages), toolConfig: { tools: CHAT_TOOLS } })) {
+    for await (const e of o.model({ modelId: o.modelId, system: [{ text: o.project === undefined ? SYSTEM : SYSTEM + aboutProject(o.project) }], messages: withCachePoints(messages), toolConfig: { tools: CHAT_TOOLS } })) {
       const start = e.contentBlockStart?.start?.toolUse;
       if (start) tools.set(e.contentBlockStart.contentBlockIndex, { toolUseId: start.toolUseId, name: start.name, json: "" });
       const delta = e.contentBlockDelta?.delta;
@@ -135,6 +139,10 @@ export async function chat(o: {
       const d = draftInput(u.input);
       if (d === undefined) {
         results.push({ toolResult: { toolUseId: u.toolUseId, content: [{ text: "Refused: path and content must both be text." }], status: "error" } });
+        continue;
+      }
+      if (o.project !== undefined && outcomeRepository(d.content)?.toLowerCase() !== o.project.toLowerCase()) {
+        results.push({ toolResult: { toolUseId: u.toolUseId, content: [{ text: `Refused: the draft must have the line "Repository: ${o.project}", the project the owner chose.` }], status: "error" } });
         continue;
       }
       draft.path = d.path;

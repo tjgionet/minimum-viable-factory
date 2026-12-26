@@ -18,8 +18,10 @@ import { prdCriteria, prdJobs } from "../reviewer/reviewer.ts";
 import { prdFiles } from "../build-job/product-jobs.ts";
 import { createHash } from "node:crypto";
 import { parseOutcome } from "../outcomes/parse.ts";
+import { outcomeRepository } from "../outcomes/repository.ts";
 import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
 import type { MeteredCall } from "../run/run.ts";
+export { outcomeRepository };
 
 /** The reason codes (ADR-0015). */
 export const REFUSALS = {
@@ -65,7 +67,6 @@ const MAX_TITLE = 200;
 export const MAX_CRITERION = 500;
 export const MAX_LIST = 50;
 
-const REPOSITORY_LINE = /^Repository:\s*([A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100})\s*$/m;
 const JOB_ID = /^J-[0-9]{1,6}$/;
 const PRD_ID = /^PRD-[0-9]{3,6}$/;
 const ANCHOR_SEGMENT = /^[A-Za-z0-9_.][A-Za-z0-9._-]*$/;
@@ -87,11 +88,6 @@ export const PRODUCT_OWNER_INSTRUCTIONS = [
 const refuse = (reason: Refusal, detail: string): Refused => ({ ok: false, reason, detail });
 const sameRepository = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const sha256Hex = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
-
-/** The outcome's "Repository: owner/name" line, or undefined if it has none that names a repository. */
-export function outcomeRepository(text: string): string | undefined {
-  return REPOSITORY_LINE.exec(text)?.[1];
-}
 
 // ---- the product graph ----
 
