@@ -7,7 +7,7 @@
 //     each test naming more than one; from each test file's latest integration record (its per-test names), or the
 //     file itself when the record has none. Replaced criteria and superseded tests do not count.
 //   src/gate/proof-post.ts proofCheckRun(verdict, sha, findings?): with the tree green, findings make the conclusion
-//     "neutral" (it does not hold a merge) and are listed; with none, "success"; a red tree stays "failure".
+//     "failure" (J-163: tictactoe has moved) and are listed; with none, "success"; a red tree stays "failure".
 // Locked once merged (ADR-0005).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -54,11 +54,11 @@ test("the proof check lists each criterion with more than one test, and each tes
   assert.deepEqual(await oneTestFindings(s), []);
 });
 
-test("findings make a green proof check neutral, and are listed", () => {
+test("findings fail a green proof check, and are listed", () => {
   const sha = "b".repeat(40);
   assert.equal(proofCheckRun({ green: true, summary: [] }, sha).conclusion, "success");
   const n = proofCheckRun({ green: true, summary: [] }, sha, ["PRD-009-C1 has 3 tests"]);
-  assert.equal(n.conclusion, "neutral");
+  assert.equal(n.conclusion, "failure");
   assert.match(n.output.summary, /PRD-009-C1 has 3 tests/);
   assert.equal(proofCheckRun({ green: false, summary: ["PRD-009#1 is unmet"] }, sha, ["PRD-009-C1 has 3 tests"]).conclusion, "failure");
 });
