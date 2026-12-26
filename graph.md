@@ -120,7 +120,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-162 | The job-level `inherits` is culled too | J-161 | ADR-0016, ADR-0047, ADR-0041 | delivered ([\#455](https://github.com/tjgionet/minimum-viable-factory/pull/455), [\#456](https://github.com/tjgionet/minimum-viable-factory/pull/456)) |
 | J-164 | Job-level waivers and the `enforces` edge are culled | J-162 | ADR-0016, ADR-0047, ADR-0041 | delivered ([\#459](https://github.com/tjgionet/minimum-viable-factory/pull/459), [\#460](https://github.com/tjgionet/minimum-viable-factory/pull/460)) |
 | J-163 | tictactoe moves to one test per criterion, PRD by PRD, culling redundant refinements | J-155 | ADR-0045 | delivered ([\#461](https://github.com/tjgionet/minimum-viable-factory/pull/461), [\#462](https://github.com/tjgionet/minimum-viable-factory/pull/462)) |
-| J-165 | Architecture decisions that bind products are checked on every product's main | J-137 | ADR-0045, ADR-0047 | open |
+| J-165 | Architecture decisions that bind products are checked on every product's main | J-137 | ADR-0045, ADR-0047 | delivered ([\#467](https://github.com/tjgionet/minimum-viable-factory/pull/467), [\#468](https://github.com/tjgionet/minimum-viable-factory/pull/468), [\#469](https://github.com/tjgionet/minimum-viable-factory/pull/469)) |
 | J-166 | The owner can waive a mandate for one product until a date | J-164 | ADR-0016, ADR-0047 | open |
 | J-167 | The console does not draft a line that only restates earlier outcomes | J-151, J-702 | ADR-0029 | open |
 | J-168 | CI's deferral check outlasts a short GitHub failure | J-152 | ADR-0033, ADR-0046 | open |
