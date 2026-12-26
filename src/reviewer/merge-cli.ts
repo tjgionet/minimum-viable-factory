@@ -6,6 +6,7 @@
 import { endedBy, githubLedger, outcomeProduct } from "../run/run-ledger.ts";
 import { appendFileSync, readFileSync } from "node:fs";
 import { capsFromEnv } from "../run/run.ts";
+import { requireBudget } from "../run/budget-check.ts";
 import { bedrockCliModel } from "../run/bedrock-cli.ts";
 import { githubFileReader } from "./review-run.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
@@ -24,6 +25,7 @@ const outcomeFile = process.argv[2] ?? "";
 const now = () => new Date();
 // J-124: every call this run makes is counted, and the run record handed to the gate's ledger step.
 const ledgerCaps = capsFromEnv(env, now());
+await requireBudget({ env, product: outcomeProduct(outcomeFile), capUsd: ledgerCaps.costUsd, now: now() });
 const ledger = githubLedger({ env, role: "reporter", modelId: need("FACTORY_MODEL_ID"), model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 4000, tool: REPORTER_TOOL }), caps: ledgerCaps, now, ...((outcomeProduct(outcomeFile)) ? { repository: (outcomeProduct(outcomeFile))! } : {}) });
 const result = await proposeMergesForOutcome({
   outcomeFile,
