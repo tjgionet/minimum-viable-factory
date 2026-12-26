@@ -329,8 +329,8 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Test: no job whose final delivery is recorded is shown as open in its product's graph.md; its tests, aliases and records still load.
 
 ### J-171 The owner decides whether GitHub requires `test` and `proof` on main (ADR-0045 point 7)
-- ADR-0045 point 7 and the kit say `proof` is required. Neither the factory's nor tictactoe's main has a required status check: the rulesets ask only for a pull request, so the gate holds its own merges and a merge by hand can pass a red check. Requiring them as they are would also block what the rules allow: a tests-first pull request is red until its code, and a product pull request the gate did not open has no `proof`. The owner chooses: require them with those cases handled, or record that the gate alone holds this.
-- Test: the choice is recorded in ADR-0045 or its replacement, and the rulesets match it.
+- The owner decided, 2026-12-26: not required. The gate holds its own merges to both (ADR-0045 point 7). Requiring them would block a tests-first pull request, which is red until its code, and a product pull request the gate did not open, which has no `proof`. A merge by hand can still pass a red check; only the owner merges by hand.
+- Test: the choice is recorded in ADR-0045, and the rulesets match it.
 
 ### J-106 A first real outcome is met end to end
 - Accepted by the owner, 2026-12-24: tictactoe is the first real outcome, in place of `outcomes/0001-example.md` (a command-line tool that was never made). The factory built tictactoe v1 to v8 (`outcomes/tic-tac-toe*.md`) in its own product repository, every merge made by the gate; of its 60 source commits one was a person's, the owner-approved fix that loads the game as a module script. Under ADR-0047 outcomes are met and jobs are delivered, not proven.
