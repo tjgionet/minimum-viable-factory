@@ -355,6 +355,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found by the eighth deferral review. J-503 built one GitHub issue that lists every open escalation, and no live code calls its client: the factory has never opened one. The console shows a job refused three times as waiting for the owner; its own list of open escalations is empty for the same reason. The owner decides whether the issue stays.
 - Test: if the issue stays, a job refused three times appears in it, and leaves it when the owner sends the job back; if it is culled, no code or document names it.
 
+### J-174 The factory can hold more than one product (ADR-0022, ADR-0032, ADR-0033)
+- Found on 2026-12-26, before a second product: the evidence sweep recorded tictactoe only; merging a new product's outcome would have failed the factory's CI until its first jobs merged, since the deferral check could not read its graph.md; and nothing said which files a new product repository starts with.
+- Test: the sweep records every product that has started, and one's failure does not stop the next; a product with no graph.md yet counts as none, and one that cannot be read still fails the check; a repository started from the template passes the checks every product must meet.
+
 ### J-109 A design reviewer reads a proven UI job's screenshots (ADR-0026)
 - For a job the proof query says is proven, the reviewer reads the screenshots of the run named in its evidence, with the job's criteria and the outcome's personas, all as marked data, in one metered model call.
 - What it finds is recorded in the product's records as a design finding that waits for the owner, who dismisses it with a reason; a finding never makes a job unproven. A job is read again only when new evidence is recorded for it.
