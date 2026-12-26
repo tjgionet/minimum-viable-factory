@@ -7,7 +7,8 @@ Kit: V1, V2, V3, V6. Quick Assessment: questions 1, 2, 3, 4 (2, 3 and 4 are stop
 ## Jobs
 
 ### J-201 The proof query decides proven
-- A job is proven when, for every required check type, at least one proving test's latest run passes, none fails, no challenge is open, and every inherited enterprise requirement passes or is waived (kit SPEC section 7).
+- A criterion is proven when every test that proves it has a latest run of every required check type that passes, and no challenge on it is open (kit SPEC section 7). Nothing holds another: an unmet enterprise requirement is reported as itself, never through a job or another criterion.
+- A job is not proven; it is delivered, and what it pursued is proven or not (ADR-0047).
 - It is a function over the graph store interface, ported from the kit's `proven_job_ids`, and returns the same answers as the kit's known-answer samples. No code outside the store's implementation reads `state/` directly.
 - A job's status field is a cache. Nothing reads it to decide anything.
 - Test: the kit's known-answer cases for proof pass against the port, written as part of the `GraphStore` contract suite so that any later store must pass them too.
