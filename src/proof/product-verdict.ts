@@ -5,6 +5,7 @@ import { githubApiCall, readRecords } from "../store/github-records.ts";
 import { outcomeLines, parseProductJobs, jobFilePaths, prdFiles, PRODUCT_CHECKS, productStore, sourceCriteria } from "../build-job/product-jobs.ts";
 import { readArchitectureMandates } from "../enterprise/architecture.ts";
 import { readEnterpriseMandates } from "../enterprise/mandates.ts";
+import { mandateOwners, readWaivers, waiversFor } from "../enterprise/waivers.ts";
 import { proofVerdict, type ProofVerdict } from "./check.ts";
 import { pursuedCriteria } from "../gate/proof-post.ts";
 import { oneTestFindings } from "./one-test.ts";
@@ -26,6 +27,9 @@ export async function productVerdict(repository: string, token?: string, o: { al
   // J-153: a job's code pull request is judged without the criteria it pursues; its own tests prove them.
   const jobs = parseProductJobs(graph, readPrd);
   const allowRed = o.allowRedForJob ? pursuedCriteria(jobs, o.allowRedForJob) : undefined;
-  const v = await proofVerdict(store, PRODUCT_CHECKS, new Date(), allowRed ? { allowRed } : {});
+  // J-166: the owner's waivers for this product.
+  const now = new Date();
+  const waived = waiversFor(readWaivers(new URL("../../enterprise/waivers.json", import.meta.url).pathname, mandateOwners(new URL("../../enterprise/", import.meta.url).pathname, new URL("../../adr/", import.meta.url).pathname)), repository, now);
+  const v = await proofVerdict(store, PRODUCT_CHECKS, now, { waived, ...(allowRed ? { allowRed } : {}) });
   return { ...v, findings: await oneTestFindings(store) }; // J-155
 }
