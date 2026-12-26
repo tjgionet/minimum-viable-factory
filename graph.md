@@ -180,8 +180,8 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0045](adr/ADR-0045-sources-are-manifested-by-criteria-and-the-criterion-is-what-is-proven.md) | Sources are manifested by criteria, and the criterion is what is proven | Accepted |
 | [ADR-0046](adr/ADR-0046-every-change-is-checked-for-consistency-with-the-repository.md) | Every change is checked for consistency with the repository | Accepted |
 | [ADR-0047](adr/ADR-0047-mandates-and-jobs-without-proof-or-status.md) | Mandates, and jobs without proof or status | Accepted |
-| [ADR-0048](adr/ADR-0048-each-project-has-a-budget.md) | Each project has a monthly budget, and a run that could pass it does not start | Proposed |
-| [ADR-0049](adr/ADR-0049-the-owner-answers-in-the-console.md) | The owner starts projects and answers the factory's questions in the console | Proposed |
+| [ADR-0048](adr/ADR-0048-each-project-has-a-budget.md) | Each project has a monthly budget, and a run that could pass it does not start | Accepted |
+| [ADR-0049](adr/ADR-0049-the-owner-answers-in-the-console.md) | The owner starts projects and answers the factory's questions in the console | Accepted |
 
 Edges: ADR-0014 limits `pusher` to opening pull requests.
 

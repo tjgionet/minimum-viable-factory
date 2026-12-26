@@ -1,6 +1,6 @@
 # ADR-0049: The owner starts projects and answers the factory's questions in the console
 
-Status: Proposed. Merging this is the owner's acceptance.
+Status: Accepted by the owner, 2026-12-26.
 
 Fixes: how a project starts, where the factory's questions reach the owner, and how an answer takes effect
 
