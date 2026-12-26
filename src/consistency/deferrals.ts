@@ -77,7 +77,6 @@ export function factoryProvenCount(graph: string): number {
 
 type Fetch = (url: string, init?: any) => Promise<any>;
 
-/** A public product's proven jobs, by the proof query over its graph and records, read with plain GETs. */
 /** J-152: reads with a token when given, and tries a 429, 502, 503 or 504 again after 2 s, then 4 s. */
 export function politeFetch(fetch: Fetch, o: { token?: string; wait: (ms: number) => Promise<void>; attempts?: number }): Fetch {
   const attempts = o.attempts ?? 3;
@@ -92,8 +91,12 @@ export function politeFetch(fetch: Fetch, o: { token?: string; wait: (ms: number
   }) as Fetch;
 }
 
-export async function productProvenCount(o: { fetch: Fetch; repository: string; now: Date; token?: string }): Promise<number> {
-  o = { ...o, fetch: politeFetch(o.fetch, { ...(o.token ? { token: o.token } : {}), wait: (ms) => new Promise((r) => setTimeout(r, ms)) }) };
+/** J-168: seven tries wait 2, 4, 8, 16, 32 and 64 s, about two minutes in all, before a read is given up. */
+const READ_ATTEMPTS = 7;
+
+/** A public product's proven jobs, by the proof query over its graph and records, read with plain GETs. */
+export async function productProvenCount(o: { fetch: Fetch; repository: string; now: Date; token?: string; wait?: (ms: number) => Promise<void> }): Promise<number> {
+  o = { ...o, fetch: politeFetch(o.fetch, { ...(o.token ? { token: o.token } : {}), attempts: READ_ATTEMPTS, wait: o.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms))) }) };
   // githubStateReader checks the repository's form; it reads only state/ files, so the graph is read alongside it.
   const state = githubStateReader({ fetch: o.fetch, repository: o.repository, ref: RECORDS_BRANCH });
   const file = async (path: string) => {
