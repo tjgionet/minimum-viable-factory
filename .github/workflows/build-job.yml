@@ -20,6 +20,11 @@ on:
         required: true
         type: string
 
+# One paid run at a time, so no two are checked against the same money (ADR-0048).
+concurrency:
+  group: paid-run
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -157,6 +162,8 @@ jobs:
       FACTORY_CAP_MINUTES: ${{ vars.FACTORY_CAP_MINUTES }}
       PRODUCT: ${{ inputs.product }}
       JOB: ${{ needs.tests.outputs.job }}
+      # What the tests stage has just spent, which is not in the records yet (J-176).
+      EARLIER_RUNS: ${{ needs.tests.outputs.run }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

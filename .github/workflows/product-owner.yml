@@ -16,6 +16,11 @@ on:
         required: true
         type: string
 
+# One paid run at a time, so no two are checked against the same money (ADR-0048).
+concurrency:
+  group: paid-run
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
