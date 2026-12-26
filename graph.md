@@ -138,7 +138,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0012](adr/ADR-0012-bedrock-through-oidc.md) | Agents reach Claude through Amazon Bedrock, with no stored secret | Accepted |
 | [ADR-0014](adr/ADR-0014-changes-reach-main-through-the-gate.md) | Outcomes need the owner's approval; everything else reaches main through the gate | Accepted |
 | [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Every authentication and provisioning failure is logged with its reason, in CloudWatch, from the first deploy | Accepted |
-| [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements attach to every job; version 1 ships three, including source-and-identity access | Accepted |
+| [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements are checked on every product; version 1 ships three, including source-and-identity access | Accepted |
 | [ADR-0017](adr/ADR-0017-sonnet-4-6-until-5x-opens.md) | Agents use Claude Sonnet 4.6 until AWS opens the 5.x models | Accepted |
 | [ADR-0021](adr/ADR-0021-one-front-door-for-the-product-owner-interface.md) | One front door serves the product owner interface; approvals go through a separate pull-request function | Accepted |
 | [ADR-0022](adr/ADR-0022-each-product-has-its-own-repository.md) | Each product has its own repository, and its graph lives there | Accepted |
