@@ -14,10 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       product:
-        description: "The product repository, owner/name, for example tjgionet/tictactoe"
-        required: true
+        description: "The product repository, owner/name; empty for every product"
+        required: false
         type: string
-        default: tjgionet/tictactoe
   schedule:
     - cron: "23,53 * * * *"
 
@@ -43,7 +42,7 @@ jobs:
       AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
       AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
       GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
-      PRODUCT: ${{ inputs.product || 'tjgionet/tictactoe' }}
+      PRODUCT: ${{ inputs.product }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -62,15 +61,21 @@ jobs:
           echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
           umask 077
           printf '%s' "$token" > "$token_file"
-      - name: Record main's latest run
+      - name: Record main's latest run and post its proof verdict as the check named proof (J-142), for each product (J-174)
         run: |
-          # Exit 2 means main's checks have not finished; the next sweep records them.
-          status=0
-          node src/gate/main-evidence-cli.ts || status=$?
-          if [ "$status" -eq 2 ]; then echo "Main's checks have not finished; the next sweep records them."; exit 0; fi
-          exit "$status"
-      - name: Post the proof verdict on main's head as the check named proof (J-142)
-        run: node src/gate/proof-post-cli.ts
+          # Exit 2 means main's checks have not finished; the next sweep records them. One product's failure does not
+          # stop the next, and fails the run at the end.
+          failed=0
+          for product in ${PRODUCT:-$(node src/outcomes/products-cli.ts)}; do
+            export PRODUCT="$product"
+            echo "== $PRODUCT"
+            status=0
+            node src/gate/main-evidence-cli.ts || status=$?
+            if [ "$status" -eq 2 ]; then echo "Main's checks have not finished; the next sweep records them."
+            elif [ "$status" -ne 0 ]; then failed=1; continue; fi
+            node src/gate/proof-post-cli.ts || failed=1
+          done
+          exit "$failed"
       - name: Remove the token
         if: always()
         run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"

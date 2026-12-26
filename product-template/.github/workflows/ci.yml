@@ -1,0 +1,100 @@
+# The product's checks. Owner-added: the factory's gate app has no workflows permission and never changes this file.
+# The gate merges a job's implementation only when every check on it has passed, one of them named "test" (this job).
+# Unit tests (tests/**/*.test.ts) and browser tests (tests/**/*.spec.ts, Playwright in headless Chromium, ADR-0024)
+# both run here. Screenshots and the Playwright report are uploaded on every run, pass or fail.
+# The job named "typecheck" runs the TypeScript compiler with no output over src/ and tests/; the factory's gate records
+# it as type_check evidence beside "test" (factory ADR-0027).
+# Both jobs also upload a machine-readable result per test file (test-report, typecheck-report), so the gate can record
+# each job's evidence from every run on main, not only when the job is built (factory ADR-0032).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - run: npm ci
+      - name: Unit tests
+        shell: bash
+        run: |
+          # One file at a time, so the report says which file passed or failed: Node 22's JUnit report does not name
+          # the file. Every file runs even after one fails; the step fails if any did.
+          mkdir -p test-report
+          : > test-report/unit.txt
+          status=0
+          while IFS= read -r f; do
+            if node --test "$f"; then echo "pass $f" >> test-report/unit.txt; else echo "fail $f" >> test-report/unit.txt; status=1; fi
+          done < <(find tests -name '*.test.ts' | sort)
+          exit $status
+      - name: Find the browser tests
+        id: browser
+        run: |
+          if [ -n "$(find tests -name '*.spec.ts' -print -quit)" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "No browser tests yet."; fi
+      - name: Install Chromium for the browser tests
+        if: steps.browser.outputs.present == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        if: steps.browser.outputs.present == 'true'
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-report/playwright.json
+        run: npx playwright test --reporter=list,html,json
+      - name: Upload screenshots and the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-screenshots
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Upload the per-file test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report
+          path: test-report/
+          if-no-files-found: ignore
+          retention-days: 90
+
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - run: npm ci
+      - name: Type check
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p test-report
+          npm run typecheck --silent 2>&1 | tee test-report/typecheck.txt
+      - name: Upload the type check report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: typecheck-report
+          path: test-report/
+          if-no-files-found: ignore
+          retention-days: 90

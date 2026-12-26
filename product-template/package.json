@@ -1,0 +1,19 @@
+{
+  "name": "product",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/serve.ts",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "test:ui": "playwright test",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.8",
+    "typescript": "7.0.2"
+  }
+}
