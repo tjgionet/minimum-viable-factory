@@ -28,5 +28,5 @@ The kit requires that the coordinator's interface is not reachable from the publ
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
 - ADR-0002-C2 Outcomes are files in `outcomes/` on main [test: tests/J-101/outcomes.test.ts "an outcome committed to outcomes/ on main creates an outcome node; the same text elsewhere creates nothing"]
-- ADR-0002-C3 Escalations reach the owner [test: tests/J-503/escalations.test.ts "a fixture constraint conflict produces one escalation, with a summary, the evidence, and the decision asked for"]
+- ADR-0002-C3 A job that waits for the owner is shown to them, with why [test: tests/J-115/attempts.test.ts "the status page shows an escalated job with its refusals and their reasons"]
 - ADR-0002-C4 Run links to GitHub's own Run page [test: tests/J-704/run-link.test.ts "the Run link points to this repository's factory workflow page in GitHub"]
