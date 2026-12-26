@@ -49,8 +49,9 @@ console.log(`Outcomes met: ${met.length} of ${outcomesAll.length}${list(met)}.`)
 // J-137: each enterprise mandate's status on this product.
 {
   const { readEnterpriseMandates } = await import("../enterprise/mandates.ts");
+  const { readArchitectureMandates } = await import("../enterprise/architecture.ts");
   const { mandateStatus } = await import("../proof/tree.ts");
-  const withMandates = await productStore(jobs, (f) => snap.texts.get(f), { lines: outcomeLines(graph, (p) => prds.get(p)), mandates: readEnterpriseMandates(new URL("../../enterprise/", import.meta.url).pathname) });
+  const withMandates = await productStore(jobs, (f) => snap.texts.get(f), { lines: outcomeLines(graph, (p) => prds.get(p)), mandates: [...readEnterpriseMandates(new URL("../../enterprise/", import.meta.url).pathname), ...readArchitectureMandates(new URL("../../adr/", import.meta.url).pathname)] });
   console.log(`Mandates: ${[...(await mandateStatus(withMandates, new Date()))].map(([m, s]) => `${m} ${s}`).join(", ")}.`);
 }
 // J-148, J-138 (ADR-0047 point 6): per delivered job and per met outcome, over the last 30 days, from the jobs'

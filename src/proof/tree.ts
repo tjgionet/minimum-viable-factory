@@ -35,12 +35,12 @@ export async function provenCriterionIds(store: GraphStore, requiredChecks: read
 
 export type MandateStatus = "met" | "unmet" | "unserved" | "guidance" | "pending";
 
-/** J-137: each enterprise mandate's status, from its criteria's latest static checks on this product. */
+/** J-137, J-165: the status of each enterprise requirement and of each architecture decision that binds products, from its criteria's latest static checks on this product. */
 export async function mandateStatus(store: GraphStore, now: Date): Promise<Map<string, MandateStatus>> {
   void now;
   const tested = new Set(await testedCriterionIds(store, ["static"], {}));
   const out = new Map<string, MandateStatus>();
-  for (const m of await store.listNodes({ graph: "enterprise", kind: "requirement" })) {
+  for (const m of [...await store.listNodes({ graph: "enterprise", kind: "requirement" }), ...await store.listNodes({ graph: "adr", kind: "decision" })]) {
     const parts = (await store.listEdges({ kind: "serves", dst: m.id })).map((e) => e.src);
     const concepts = (await store.listEdges({ kind: "part_of", dst: m.id })).length;
     if (parts.length === 0) { out.set(m.id, concepts > 0 ? "guidance" : "unserved"); continue; }

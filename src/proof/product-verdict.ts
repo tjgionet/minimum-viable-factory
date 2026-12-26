@@ -3,6 +3,7 @@
 import { githubFileReader } from "../reviewer/review-run.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
 import { outcomeLines, parseProductJobs, jobFilePaths, prdFiles, PRODUCT_CHECKS, productStore, sourceCriteria } from "../build-job/product-jobs.ts";
+import { readArchitectureMandates } from "../enterprise/architecture.ts";
 import { readEnterpriseMandates } from "../enterprise/mandates.ts";
 import { proofVerdict, type ProofVerdict } from "./check.ts";
 import { pursuedCriteria } from "../gate/proof-post.ts";
@@ -20,7 +21,7 @@ export async function productVerdict(repository: string, token?: string, o: { al
   const readPrd = (p: string) => prds.get(p);
   const store = await productStore(parseProductJobs(graph, readPrd), (f) => snap.texts.get(f), {
     lines: outcomeLines(graph, readPrd), criteria: sourceCriteria(graph, readPrd),
-    mandates: readEnterpriseMandates(new URL("../../enterprise/", import.meta.url).pathname),
+    mandates: [...readEnterpriseMandates(new URL("../../enterprise/", import.meta.url).pathname), ...readArchitectureMandates(new URL("../../adr/", import.meta.url).pathname)],
   });
   // J-153: a job's code pull request is judged without the criteria it pursues; its own tests prove them.
   const jobs = parseProductJobs(graph, readPrd);
