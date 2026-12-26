@@ -6,8 +6,10 @@
 // so the deployed source reads a public repository with plain GETs.
 // Tests: tests/J-705.
 import type { CheckType, Evidence } from "../store/graph-store.ts";
-import { isStateFile, replayState, type StateFile } from "../store/records.ts";
+import { isStateFile, replayState, STATE_FILES, type StateFile } from "../store/records.ts";
 import { githubStateReader } from "../store/github-raw.ts";
+import type { MemoryGraphStore } from "../store/memory.ts";
+import { jobFilePaths, parseProductJobs, prdFiles, productStore } from "../build-job/product-store.ts";
 import { provenJobIds } from "../proof/proven.ts";
 import { frontierJobs } from "../coordinator/frontier.ts";
 import { builtOnUnproven } from "../proof/stale.ts";
@@ -34,6 +36,8 @@ export interface StatusSource {
   /** One state/ file's text, or undefined if there is none. Rejects a name that is not a state file. */
   stateFile(name: string): Promise<string | undefined>;
   actionsRuns(): Promise<ActionsRun[]>;
+  /** "graph.md", "prd/<name>.md" or "jobs/J-n.md" on the product's main; undefined if absent. Rejects any other path. */
+  productFile?(path: string): Promise<string | undefined>;
 }
 
 export interface EvidenceStatus {
@@ -94,10 +98,27 @@ function latestRuns(test: string, all: Evidence[]): EvidenceStatus[] {
     }));
 }
 
+/**
+ * J-182: a product's records name jobs that only its graph.md and prd/ hold (ADR-0022), so its jobs are read first, as
+ * the gate reads them. Records that hold their own jobs are replayed alone.
+ */
+async function productRecords(source: StatusSource): Promise<MemoryGraphStore> {
+  const files = new Map<StateFile, string | undefined>(await Promise.all(STATE_FILES.map(async (f) => [f, await source.stateFile(f)] as const)));
+  const read = (file: StateFile) => files.get(file);
+  const holdsJobs = (files.get("nodes.jsonl") ?? "").split("\n").some((l) => /"kind":"job"/.test(l));
+  const graph = holdsJobs ? undefined : await source.productFile?.("graph.md");
+  if (graph === undefined) return replayState(read);
+  const texts = new Map<string, string | undefined>();
+  const load = (paths: readonly string[]) => Promise.all(paths.map(async (p) => { texts.set(p, await source.productFile!(p)); }));
+  await load(prdFiles(graph));
+  await load(jobFilePaths(graph, texts.values()));
+  return productStore(parseProductJobs(graph, (p) => texts.get(p)), read);
+}
+
 export async function statusFromRecords(
   source: StatusSource, o: { repository: string; requiredChecks: readonly CheckType[]; now: Date },
 ): Promise<FactoryStatus> {
-  const [store, actions] = await Promise.all([replayState((file) => source.stateFile(file)), source.actionsRuns()]);
+  const [store, actions] = await Promise.all([productRecords(source), source.actionsRuns()]);
   const proven = new Set(await provenJobIds(store, o.requiredChecks, o.now));
   const frontier = await frontierJobs(store, o.requiredChecks, o.now);
   const resting = await builtOnUnproven(store, o.requiredChecks, o.now);
@@ -179,6 +200,8 @@ export function statusUnavailable(): string {
 
 const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 
+const PRODUCT_FILE = /^(?:graph\.md|prd\/[A-Za-z0-9][A-Za-z0-9._-]*\.md|jobs\/J-[0-9]+\.md)$/;
+
 /**
  * A public product repository's records, read without a credential: state/ files from raw.githubusercontent.com,
  * workflow runs from the Actions API.
@@ -192,6 +215,13 @@ export function githubStatusSource(o: { fetch: (url: string, init?: any) => Prom
     async stateFile(name) {
       if (!isStateFile(name)) throw new Error(`not a state file: ${JSON.stringify(name)}`);
       return state(name);
+    },
+    async productFile(path) {
+      if (!PRODUCT_FILE.test(path)) throw new Error(`not a product file: ${JSON.stringify(path)}`);
+      const res = await o.fetch(`https://raw.githubusercontent.com/${o.repository}/main/${path}`, { method: "GET" });
+      if (res.status === 404) return undefined;
+      if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
+      return String(await res.text());
     },
     async actionsRuns() {
       const res = await o.fetch(`https://api.github.com/repos/${o.repository}/actions/runs?per_page=20`, {
