@@ -50,9 +50,12 @@ console.log(`Outcomes met: ${met.length} of ${outcomesAll.length}${list(met)}.`)
 {
   const { readEnterpriseMandates } = await import("../enterprise/mandates.ts");
   const { readArchitectureMandates } = await import("../enterprise/architecture.ts");
+  const { mandateOwners, readWaivers, waiversFor } = await import("../enterprise/waivers.ts"); // J-166
   const { mandateStatus } = await import("../proof/tree.ts");
   const withMandates = await productStore(jobs, (f) => snap.texts.get(f), { lines: outcomeLines(graph, (p) => prds.get(p)), mandates: [...readEnterpriseMandates(new URL("../../enterprise/", import.meta.url).pathname), ...readArchitectureMandates(new URL("../../adr/", import.meta.url).pathname)] });
-  console.log(`Mandates: ${[...(await mandateStatus(withMandates, new Date()))].map(([m, s]) => `${m} ${s}`).join(", ")}.`);
+  const path = (p: string) => new URL(`../../${p}`, import.meta.url).pathname;
+  const waived = waiversFor(readWaivers(path("enterprise/waivers.json"), mandateOwners(path("enterprise/"), path("adr/"))), repository, new Date());
+  console.log(`Mandates: ${[...(await mandateStatus(withMandates, new Date(), waived))].map(([m, s]) => `${m} ${s}`).join(", ")}.`);
 }
 // J-148, J-138 (ADR-0047 point 6): per delivered job and per met outcome, over the last 30 days, from the jobs'
 // creation (the product owner's work records).

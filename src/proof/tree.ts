@@ -33,10 +33,10 @@ export async function provenCriterionIds(store: GraphStore, requiredChecks: read
   return testedCriterionIds(store, requiredChecks, o);
 }
 
-export type MandateStatus = "met" | "unmet" | "unserved" | "guidance" | "pending";
+export type MandateStatus = "met" | "unmet" | "unserved" | "guidance" | "pending" | "waived";
 
 /** J-137, J-165: the status of each enterprise requirement and of each architecture decision that binds products, from its criteria's latest static checks on this product. */
-export async function mandateStatus(store: GraphStore, now: Date): Promise<Map<string, MandateStatus>> {
+export async function mandateStatus(store: GraphStore, now: Date, waived: { has(mandate: string): boolean } = new Set<string>()): Promise<Map<string, MandateStatus>> {
   void now;
   const tested = new Set(await testedCriterionIds(store, ["static"], {}));
   const out = new Map<string, MandateStatus>();
@@ -48,6 +48,8 @@ export async function mandateStatus(store: GraphStore, now: Date): Promise<Map<s
     for (const c of parts) for (const e of await store.listEdges({ kind: "proves", dst: c })) if ((await store.listEvidence(e.src)).length > 0) checked = true;
     out.set(m.id, !checked ? "pending" : parts.every((c) => tested.has(c)) ? "met" : "unmet");
   }
+  // J-166: a current waiver of the mandate for this product.
+  for (const [m, s] of out) if ((s === "unmet" || s === "unserved") && waived.has(m)) out.set(m, "waived");
   return out;
 }
 
