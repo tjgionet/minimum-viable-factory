@@ -255,6 +255,7 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 ### J-153 A job's code merges only with a green `proof` on its pull request (ADR-0045 point 7)
 - Once the gate opens a job's code pull request, it posts `proof` on the pull request's head: the product's tree with the criteria the job pursues left out, since the pull request's own tests prove those. A red tree is refused as `proof_red`, which is not counted against the agent, and its pull request is left open. If posting fails, nothing merges.
 - Test: the hook runs after the pull request opens and before any merge; a refusing or failing hook merges nothing; `proof_red` is not a counted refusal; the job's pursued criteria are its Pursues IDs.
+- Still to be seen live, waiting on Bedrock budget: a real build's code pull request with `proof` posted on it by the gate.
 
 ### J-154 A criterion passes when all its tests pass (ADR-0045; kit 0.18.0)
 - The owner, 2026-12-24: "a criterion passes when all associated tests pass." Every live test that proves a criterion needs a latest run of every required check that passes; a test with no run of a check has not passed it. A new test therefore turns its criterion red until code makes it pass, as tests-first requires.
@@ -299,6 +300,37 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 ### J-163 tictactoe moves to one test per criterion, PRD by PRD, culling redundant refinements (ADR-0045; kit 0.19.0)
 - PRD-001 moved in tictactoe #170 (84 tests to 43 in its files, one per live criterion). Each later PRD follows in its own pull request for the owner, with the owner's approval of 2026-12-24 to cull the 14 criteria #170 found to restate what they refine: PRD-001-C31; PRD-002-C21, C29, C30 (and PRD-002's "still works" line with C30); PRD-003-C17, C19, C20; PRD-004-C12, C22, C23, C24, C25; PRD-005-C3, C7. A culled criterion's test cases move into the test of the criterion it refined.
 - Test: tictactoe's proof check has no one-test-per-criterion finding, and then the findings turn the check red instead of neutral.
+
+### J-165 Architecture decisions that bind products are checked on every product's main (ADR-0045; kit 0.20.0)
+- J-137 set out to hold both enterprise requirements and architecture decisions on each product's main, and ADR-0045-C3 says both are. Only the enterprise requirements are: `productStore` and `mandateStatus` read `enterprise/` and no ADR. ADR-0005, ADR-0009, ADR-0022, ADR-0024, ADR-0027 and ADR-0041 bind products and never appear in a product's `proof`. Each of their criteria that a product's files or records can show gets a check run on the product's main; each decision is met or unmet as itself, and holds no product criterion back.
+- Test: a product that breaks a binding decision's criterion has that decision listed as unmet, with its product criteria still proven; a decision that does not bind products is not listed; tictactoe's `proof` lists none unmet.
+
+### J-166 The owner can waive a mandate for one product until a date (ADR-0016; kit 0.20.0)
+- ADR-0016 and the kit (SPEC section 6) let a mandate be waived for one product by its owner, with a reason and an expiry. J-164 removed the old job-level waiver, which nothing read, and nothing replaced it: `mandateStatus` has no `waived`, so an unmet requirement keeps `proof` red with no recorded way to accept it for a time. Only the owner may record a waiver; no agent may.
+- Test: an unmet mandate with a current waiver is `waived` and leaves `proof` green; once it expires the mandate is unmet again; a waiver with no reason, no expiry or an approver who is not the mandate's owner is refused.
+
+### J-167 The console does not draft a line that only restates earlier outcomes (ADR-0029, ADR-0045)
+- The product owner agent that plans jobs is told not to write a criterion for "everything earlier still works" (J-151). The console's agent that drafts the outcome (`src/console/chat.ts`) is not, and v2, v5, v6 and v7 of tictactoe each had such a line. Once approved, no criterion may serve it, so it is unserved and turns the product's `proof` red. The four lines were culled from tictactoe's PRDs and are still in `outcomes/`.
+- Test: the console agent's instructions say so. The change is its own pull request.
+
+### J-168 CI's deferral check outlasts a short GitHub failure (ADR-0033)
+- On 2026-12-26 the check failed two of the factory's pull requests that had nothing wrong ([\#460](https://github.com/tjgionet/minimum-viable-factory/pull/460), [\#463](https://github.com/tjgionet/minimum-viable-factory/pull/463)): GitHub answered 503 to one of the many files it reads, past J-152's retries at 2 s and 4 s. Both passed when run again. It still never passes on a count it could not take.
+- Test: a read that fails for longer than J-152's six seconds and then recovers is counted; one that never recovers fails the check and names the file.
+
+### J-169 The documents agree with kit 0.20.0 and with what the factory does (ADR-0046)
+- Found by the review of 2026-12-26. PRD-002, PRD-006 and AGENTS.md were fixed in [\#463](https://github.com/tjgionet/minimum-viable-factory/pull/463). Left:
+  - README.md says "Nothing here runs yet" and that jobs are proven; PRD-000 cites kit 0.10.2; J-155's text says a finding leaves `proof` neutral, which J-163 ended; a comment in `src/coordinator/frontier.ts` speaks of inherited requirements.
+  - ADR-0016 (title, points 2 and 3, consequence), ADR-0044 (point 5, a consequence), ADR-0045 (points 3 to 5) and ADR-0047 (point 5) still state inheritance or per-job waivers, and no ADR states one test per criterion. Only the owner accepts these.
+  - The kit itself: ASSESSMENT.md's E14 probe expects an unmet requirement to hold a job; README.md, REPORT_TEMPLATE.md and MEASURING.md keep "unattached requirements" and a waiver per job; SPEC.md still allows several tests per criterion in places, and times WO1 to a job's proof. Its pull requests #2 (conflicts) and #7 (mergeable) are open.
+- Test: the consistency check passes, and no current document says a job or criterion inherits a requirement.
+
+### J-170 A product's graph.md does not call a delivered job open (ADR-0047 point 3)
+- All 34 of tictactoe's jobs say `open` in its graph.md, and all are delivered. ADR-0047 says a delivered job leaves graph.md. Nothing decides by that column, but a reader is misled.
+- Test: no job whose final delivery is recorded is shown as open in its product's graph.md; its tests, aliases and records still load.
+
+### J-171 The owner decides whether GitHub requires `test` and `proof` on main (ADR-0045 point 7)
+- ADR-0045 point 7 and the kit say `proof` is required. Neither the factory's nor tictactoe's main has a required status check: the rulesets ask only for a pull request, so the gate holds its own merges and a merge by hand can pass a red check. Requiring them as they are would also block what the rules allow: a tests-first pull request is red until its code, and a product pull request the gate did not open has no `proof`. The owner chooses: require them with those cases handled, or record that the gate alone holds this.
+- Test: the choice is recorded in ADR-0045 or its replacement, and the rulesets match it.
 
 ### J-106 A first real outcome is met end to end
 - Accepted by the owner, 2026-12-24: tictactoe is the first real outcome, in place of `outcomes/0001-example.md` (a command-line tool that was never made). The factory built tictactoe v1 to v8 (`outcomes/tic-tac-toe*.md`) in its own product repository, every merge made by the gate; of its 60 source commits one was a person's, the owner-approved fix that loads the game as a module script. Under ADR-0047 outcomes are met and jobs are delivered, not proven.
