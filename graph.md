@@ -117,8 +117,8 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-159 | Every factory ADR criterion names exactly one test | J-143, J-155 | ADR-0045, ADR-0041 | delivered ([\#445](https://github.com/tjgionet/minimum-viable-factory/pull/445), [\#446](https://github.com/tjgionet/minimum-viable-factory/pull/446)) |
 | J-160 | A repeated ADR criterion is kept in the one ADR that decides it | J-159 | ADR-0045 | delivered ([\#447](https://github.com/tjgionet/minimum-viable-factory/pull/447), [\#448](https://github.com/tjgionet/minimum-viable-factory/pull/448)) |
 | J-161 | Nothing holds another: no product criterion inherits a mandate | J-137 | ADR-0045, ADR-0047, ADR-0041 | delivered ([\#449](https://github.com/tjgionet/minimum-viable-factory/pull/449), [\#450](https://github.com/tjgionet/minimum-viable-factory/pull/450)) |
-| J-162 | The job-level `inherits` is culled too | J-161 | ADR-0016, ADR-0047, ADR-0041 | open |
-| J-164 | Job-level waivers and the `enforces` edge are culled | J-162 | ADR-0016, ADR-0047, ADR-0041 | open |
+| J-162 | The job-level `inherits` is culled too | J-161 | ADR-0016, ADR-0047, ADR-0041 | delivered ([\#455](https://github.com/tjgionet/minimum-viable-factory/pull/455), [\#456](https://github.com/tjgionet/minimum-viable-factory/pull/456)) |
+| J-164 | Job-level waivers and the `enforces` edge are culled | J-162 | ADR-0016, ADR-0047, ADR-0041 | delivered ([\#459](https://github.com/tjgionet/minimum-viable-factory/pull/459), [\#460](https://github.com/tjgionet/minimum-viable-factory/pull/460)) |
 | J-163 | tictactoe moves to one test per criterion, PRD by PRD, culling redundant refinements | J-155 | ADR-0045 | open |
 | J-106 | A first real outcome is met end to end | J-101, J-102, J-103, J-104, J-105 | all | delivered (tictactoe v1 to v8; accepted by the owner, 2026-12-24) |
 

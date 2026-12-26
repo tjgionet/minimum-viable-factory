@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { MemoryGraphStore } from "./memory.ts";
 import { applyRecord, replayState, type StateFile, type StateRecord } from "./records.ts";
 import type {
-  ClaimRecord, DependencyChange, EdgeQuery, EscalationRecord, OutcomesRecord, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus, RequirementWaiver,
+  ClaimRecord, DependencyChange, EdgeQuery, EscalationRecord, OutcomesRecord, RunRecord, Evidence, GraphEdge, GraphName, GraphNode, GraphStore, NewNode, NodeStatus,
 } from "./graph-store.ts";
 
 /** The state directory of a repository checkout. */
@@ -46,7 +46,6 @@ export class FileGraphStore implements GraphStore {
   setStatus(id: string, status: NodeStatus) { return this.#write("nodes.jsonl", { op: "status", id, status }); }
   addEdge(edge: GraphEdge) { return this.#write("edges.jsonl", { op: "edge", edge }); }
   recordEvidence(evidence: Evidence) { return this.#write("evidence.jsonl", { op: "evidence", evidence }); }
-  addWaiver(waiver: RequirementWaiver) { return this.#write("waivers.jsonl", { op: "waiver", waiver }); }
   recordDependencyChange(change: DependencyChange) { return this.#write("dependency-changes.jsonl", { op: "dependency", change }); }
   recordRun(run: RunRecord) { return this.#write("runs.jsonl", { op: "run", run }); }
   recordOutcomes(outcomes: OutcomesRecord) { return this.#write("outcomes.jsonl", { op: "outcomes", outcomes }); }
@@ -67,7 +66,6 @@ export class FileGraphStore implements GraphStore {
   listNodes(query: { graph?: GraphName; kind?: string }) { return this.#mem.listNodes(query); }
   listEdges(query: EdgeQuery) { return this.#mem.listEdges(query); }
   listEvidence(testNode: string) { return this.#mem.listEvidence(testNode); }
-  listWaivers(jobId: string) { return this.#mem.listWaivers(jobId); }
   listDependencyChanges() { return this.#mem.listDependencyChanges(); }
   listAnchors(nodeId: string) { return this.#mem.listAnchors(nodeId); }
   listRuns() { return this.#mem.listRuns(); }

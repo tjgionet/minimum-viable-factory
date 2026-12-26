@@ -1,6 +1,6 @@
 // The graph store interface (kit SPEC section 2, schema.sql). Every read and write of the factory's graph goes
 // through it; only a store's implementation, under src/store/, knows where the graph is kept (PRD-002, J-201).
-// Ids are opaque strings. Evidence and waivers are append-only: a newer record replaces an older one only in what
+// Ids are opaque strings. Evidence is append-only: a newer record replaces an older one only in what
 // the queries read, never by editing it.
 
 export type GraphName = "prd" | "adr" | "exploration" | "enterprise";
@@ -9,7 +9,7 @@ export type NodeStatus = "open" | "proven" | "failed" | "superseded";
 export type EdgeKind =
   | "spawns" | "proves" | "requires" | "constrains" | "challenges" | "supersedes" | "derived_from"
   // "inherits" is retired (J-161, J-162; kit 0.20.0): nothing writes or reads it; the kind stays so old records load.
-  | "yields" | "uses" | "triggers" | "variant_of" | "inherits" | "enforces"
+  | "yields" | "uses" | "triggers" | "variant_of" | "inherits"
   // J-135 (ADR-0045, kit 0.12.0): a job pursues criteria; a criterion serves its source; a line is part of an outcome.
   | "pursues" | "serves" | "part_of";
 
@@ -51,15 +51,6 @@ export interface Evidence {
   criteria?: string[];
   /** J-134: each test that names a criterion, with its own result at the run; integration records only. */
   tests?: { name: string; criteria: string[]; passed: boolean }[];
-}
-
-/** One job, one enterprise requirement, approved by the requirement's owner, until it expires. */
-export interface RequirementWaiver {
-  jobId: string;
-  requirementId: string;
-  approvedBy: string;
-  reason: string;
-  expiresAt: Date;
 }
 
 /** One result of a dependency check (ADR-0009). */
@@ -177,7 +168,6 @@ export interface GraphStore {
   setStatus(id: string, status: NodeStatus): Promise<void>;
   addEdge(edge: GraphEdge): Promise<void>;
   recordEvidence(evidence: Evidence): Promise<void>;
-  addWaiver(waiver: RequirementWaiver): Promise<void>;
   recordDependencyChange(change: DependencyChange): Promise<void>;
   recordRun(run: RunRecord): Promise<void>;
   recordOutcomes(outcomes: OutcomesRecord): Promise<void>;
@@ -192,7 +182,6 @@ export interface GraphStore {
   listNodes(query: { graph?: GraphName; kind?: string }): Promise<GraphNode[]>;
   listEdges(query: EdgeQuery): Promise<GraphEdge[]>;
   listEvidence(testNode: string): Promise<Evidence[]>;
-  listWaivers(jobId: string): Promise<RequirementWaiver[]>;
   listDependencyChanges(): Promise<DependencyChange[]>;
   listAnchors(nodeId: string): Promise<string[]>;
   listRuns(): Promise<RunRecord[]>;

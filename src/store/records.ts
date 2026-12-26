@@ -4,7 +4,7 @@
 // guesses. No file access here: the caller reads each file (from disk in file.ts, from GitHub for the console, J-705).
 import { MemoryGraphStore } from "./memory.ts";
 import type {
-  ClaimRecord, DependencyChange, EscalationRecord, OutcomesRecord, RunRecord, Evidence, GraphEdge, GraphStore, NewNode, NodeStatus, RequirementWaiver,
+  ClaimRecord, DependencyChange, EscalationRecord, OutcomesRecord, RunRecord, Evidence, GraphEdge, GraphStore, NewNode, NodeStatus,
 } from "./graph-store.ts";
 
 export type StateRecord =
@@ -12,7 +12,6 @@ export type StateRecord =
   | { op: "status"; id: string; status: NodeStatus }
   | { op: "edge"; edge: GraphEdge }
   | { op: "evidence"; evidence: Evidence }
-  | { op: "waiver"; waiver: RequirementWaiver }
   | { op: "dependency"; change: DependencyChange }
   | { op: "anchor"; nodeId: string; assetRef: string }
   | { op: "run"; run: RunRecord }
@@ -23,10 +22,10 @@ export type StateRecord =
   | { op: "resolve-escalation"; id: string; resolvedAt: Date; changedOutcome: boolean };
 
 /** The state files, in replay order: nodes (and their status changes) first, so every other record can refer to them. */
-export const STATE_FILES = ["nodes.jsonl", "edges.jsonl", "anchors.jsonl", "evidence.jsonl", "waivers.jsonl", "dependency-changes.jsonl", "runs.jsonl", "escalations.jsonl", "claims.jsonl", "outcomes.jsonl"] as const;
+export const STATE_FILES = ["nodes.jsonl", "edges.jsonl", "anchors.jsonl", "evidence.jsonl", "dependency-changes.jsonl", "runs.jsonl", "escalations.jsonl", "claims.jsonl", "outcomes.jsonl"] as const;
 export type StateFile = (typeof STATE_FILES)[number];
 
-const DATE_FIELDS = new Set(["runAt", "expiresAt", "recordedAt", "startedAt", "endedAt", "deadline", "openedAt", "resolvedAt", "claimedAt", "leaseUntil", "releasedAt", "computedAt", "periodStart", "periodEnd"]);
+const DATE_FIELDS = new Set(["runAt", "recordedAt", "startedAt", "endedAt", "deadline", "openedAt", "resolvedAt", "claimedAt", "leaseUntil", "releasedAt", "computedAt", "periodStart", "periodEnd"]);
 
 export function isStateFile(name: unknown): name is StateFile {
   return typeof name === "string" && (STATE_FILES as readonly string[]).includes(name);
@@ -44,7 +43,6 @@ export async function applyRecord(store: GraphStore, op: StateRecord): Promise<v
     case "status": return store.setStatus(op.id, op.status);
     case "edge": return store.addEdge(op.edge);
     case "evidence": return store.recordEvidence(op.evidence);
-    case "waiver": return store.addWaiver(op.waiver);
     case "dependency": return store.recordDependencyChange(op.change);
     case "anchor": return store.addAnchor(op.nodeId, op.assetRef);
     case "run": return store.recordRun(op.run);
@@ -63,7 +61,6 @@ export function fileOf(op: StateRecord): StateFile {
     case "node": case "status": return "nodes.jsonl";
     case "edge": return "edges.jsonl";
     case "evidence": return "evidence.jsonl";
-    case "waiver": return "waivers.jsonl";
     case "dependency": return "dependency-changes.jsonl";
     case "anchor": return "anchors.jsonl";
     case "run": return "runs.jsonl";
