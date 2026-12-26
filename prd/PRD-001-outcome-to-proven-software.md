@@ -363,6 +363,28 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Asked for by the owner, 2026-12-26: the files in `product-template/` are pushed to each new product repository by a command, not copied by hand.
 - Test: an empty repository gets exactly the template's files as one commit on `main`; a repository that holds anything is refused and unchanged; without `--apply` nothing is pushed.
 
+### J-176 A project's paid run starts only within its monthly budget (ADR-0048)
+- Asked for by the owner, 2026-12-26: project based accounting, with a monthly budget per project. The amounts are in `enterprise/budgets.json`, which only a person may change.
+- Test: with no budget for the month, or when the run's cap does not fit what is left of it, the run ends before any model call and says what it needs; a new month starts from zero; an amount added for one month counts in that month only; a call of unknown cost counts as the run's cap; every agent that calls a model for a project is checked.
+
+### J-177 The AWS alert counts real model usage (ADR-0012)
+- Found 2026-12-26: the alert filters on the service "Amazon Bedrock", but AWS bills each model as a service of its own ("Claude Sonnet 4.6 (Amazon Bedrock Edition)"), and it counts cost after credits. It read $0 at $43.15 of usage.
+- Test: the budget covers the pinned models' own services and leaves credits out.
+
+### J-178 The console has a view for the outcome owner and one for the factory manager, for any project (ADR-0021, ADR-0022, ADR-0049)
+- Asked for by the owner, 2026-12-26. A toggle at the top switches between the two. Both have a drop-down of the current projects and a way to start a new one.
+- **Outcome owner:** the conversation, approving an outcome, the project's status and its results, as the console has today.
+- **Factory manager:** what waits for the owner (J-179), each project's spending against its month's budget, and the setup steps still to do.
+- Test: each view shows its own sections and both show the drop-down; with two projects' records, a page shows only the chosen one's; the choice of view and project is kept from page to page; a draft made with a project chosen names its repository; a project that cannot be read does not hide the others.
+
+### J-179 What waits for the owner is listed and answered in the console (ADR-0049)
+- The factory manager's view lists it for every project, and shows on the toggle how many entries wait.
+- Test: an unmet mandate, a reached budget and a job waiting for the owner are each listed with their evidence; an answer opens a pull request with exactly the change shown; an answer to an entry that has changed, or without the owner's session, is refused; the chat's model has no tool that answers; one email is sent per new entry.
+
+### J-180 The owner starts a new project from the console (ADR-0049, ADR-0048, ADR-0022)
+- The owner names the repository and sets the monthly budget. The console then shows the steps left (the repository from the product template, its branch protection, the gate app), each with a link to GitHub's own page for it, and marks each done from what it can read.
+- Test: a repository name and an amount open a pull request with that project's budget and nothing else; the factory's own repository, a project that exists already, and an amount that is not a positive number are refused; a project with a step left is shown as not ready and no paid run starts for it; no function of the console holds a permission to create a repository or change its settings.
+
 ### J-109 A design reviewer reads a proven UI job's screenshots (ADR-0026)
 - For a job the proof query says is proven, the reviewer reads the screenshots of the run named in its evidence, with the job's criteria and the outcome's personas, all as marked data, in one metered model call.
 - What it finds is recorded in the product's records as a design finding that waits for the owner, who dismisses it with a reason; a finding never makes a job unproven. A job is read again only when new evidence is recorded for it.
