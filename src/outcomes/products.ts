@@ -1,5 +1,5 @@
 // J-174 (ADR-0022): the products the factory holds, one per repository its outcomes name. Tests: tests/J-174.
-import { outcomeRepository } from "../product-owner/product-owner.ts";
+import { outcomeRepository } from "./repository.ts";
 
 /** Once each (GitHub's names are case-insensitive), in order, first spelling kept. */
 export function productRepositories(outcomeTexts: readonly string[]): string[] {

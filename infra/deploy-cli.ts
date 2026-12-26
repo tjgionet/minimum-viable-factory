@@ -1,7 +1,7 @@
 // npm run infra:deploy -- FactoryAgentAccess --email you@example.com --monthly-budget-usd 50 --model-id <arn> [--region us-east-1] [--apply]
 // npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency]
 //   [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn> [--github-app-id <id>]] [--region us-east-1] [--apply]
-//   [--status-repository <owner/name> --required-checks <type,type> [--status-ref <branch>]]
+//   [--status-repository <owner/name> --required-checks <type,type> [--status-ref <branch>] [--every-project]]
 // Without the four front flags, front refuses every request (as J-700 deployed it); with them, it runs the console.
 // With --status-repository and --required-checks (and the front flags), the page shows that product's status (J-705).
 // npm run infra:deploy -- FactoryArtifacts [--region us-east-1] [--apply]   (the bucket for templates over the inline limit)
@@ -27,7 +27,7 @@ const USAGE = [
   "       npm run infra:deploy -- FactoryAgentAccess --email <address> --monthly-budget-usd <n> --model-id <arn> [--region <r>] [--apply]",
   "       npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency]",
   "         [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn>] [--region <r>] [--apply]",
-  "         [--status-repository <owner/name> --required-checks <type,type> [--status-ref <branch>]]",
+  "         [--status-repository <owner/name> --required-checks <type,type> [--status-ref <branch>] [--every-project]]",
 ].join("\n");
 const STACKS = ["FactoryAgentAccess", "FactoryConsole", "FactoryArtifacts", "FactoryGate"];
 if (stackName === undefined || !STACKS.includes(stackName)) throw new Error(USAGE);
@@ -88,11 +88,13 @@ if (stackName === "FactoryArtifacts") {
   const statusRef = flags.one("status-ref");
   if ((statusRepository === undefined) !== (requiredChecks === undefined)) throw new Error("give both --status-repository and --required-checks, or neither");
   if (statusRef !== undefined && statusRepository === undefined) throw new Error("--status-ref needs --status-repository");
+  if (flags.has("every-project") && statusRepository === undefined) throw new Error("--every-project needs --status-repository");
   if (statusRepository !== undefined && given.length === 0) throw new Error("--status-repository needs the four front flags");
   const status = statusRepository === undefined ? undefined : {
     repository: statusRepository,
     requiredChecks: requiredChecks!.split(",").map((c) => c.trim()).filter((c) => c !== "") as CheckType[],
     ...(statusRef === undefined ? {} : { ref: statusRef }),
+    ...(flags.has("every-project") ? { everyProject: true } : {}),
   };
   template = factoryConsole({
     region, accountId, modelIds, frontReservedConcurrency: concurrency,

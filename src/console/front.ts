@@ -3,7 +3,8 @@
 // link to GitHub's Run page (J-704); the page and GET /status show the factory's status from its records (J-705);
 // the page and GET /results present each outcome's result once all its jobs are proven (J-706).
 // Every outside service is passed in, so this file makes no call of its own.
-// Tests: tests/J-702/front.test.ts, tests/J-705/front-status.test.ts, tests/J-706/front-result.test.ts.
+// With projects, the page has a view for the outcome owner and one for the factory manager, for any project (J-178).
+// Tests: tests/J-178, tests/J-702/front.test.ts, tests/J-705/front-status.test.ts, tests/J-706/front-result.test.ts.
 import { randomBytes } from "node:crypto";
 import { COOKIE_NAME, STATE_COOKIE_NAME, completeSignIn, guard, startSignIn, type GitHubApi } from "./session.ts";
 import { newFileDiff, sha256Hex } from "./diff.ts";
@@ -12,6 +13,8 @@ import { runButton } from "./run-link.ts";
 import { SPEND_CAP_REACHED, capReached, dayOf, meteredModel, type Meter } from "./spend.ts";
 import { renderStatus, statusFromRecords, statusUnavailable, type FactoryStatus, type StatusSource } from "./status.ts";
 import { outcomeResults, renderResults, resultsUnavailable, type ResultSource, type Results } from "./result.ts";
+import { projectsNav, renderSpending, spendingOf, type View } from "./views.ts";
+import type { BudgetApproval } from "../run/month-budget.ts";
 import type { CheckType } from "../store/graph-store.ts";
 
 /** The largest chat request body front accepts. */
@@ -40,7 +43,12 @@ export interface FrontDeps {
   status?: { source: StatusSource; repository: string; requiredChecks: readonly CheckType[] };
   /** Where an outcome's result is read from (J-706). Used only with status: proof is the status's. */
   results?: { source: ResultSource };
+  /** Every project of the factory (J-178). Used only with status, whose repository is the one shown first. */
+  projects?: { list(): Promise<string[]>; open(repository: string): { status: StatusSource; results: ResultSource }; budgets(): Promise<BudgetApproval[]> };
 }
+
+/** The project a request is about, and the ones there are to choose from (J-178). */
+interface Chosen { repository: string; status: StatusSource; results: ResultSource | undefined; all: string[]; listed: boolean }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -67,10 +75,21 @@ function signedInPage(): string {
     `<title>Signed in</title></head><body><p>Signed in. <a href="/">Open the console</a>.</p></body></html>`;
 }
 
-// The page: the Run button and the chat. Its one script streams the reply from POST /chat into the page.
-function consolePage(repository: string, nonce: string, status: string, results: string): string {
+const htmlPage = (nonce: string, main: string, script: string) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Factory console</title>` +
+  `<meta name="viewport" content="width=device-width, initial-scale=1"></head><body>` +
+  `<h1>Factory console</h1>${main}<script nonce="${escape(nonce)}">${script}</script></body></html>`;
+
+// Choosing a project opens its page. The page's policy allows no form to be sent, so the script does it (J-178).
+const PROJECT_SCRIPT = `
+document.getElementById("project").addEventListener("change", (e) => {
+  const to = new URL(location.href); to.searchParams.set("project", e.target.value); location.href = to.href;
+});`;
+
+// The outcome owner's page: the Run button and the chat. Its one script streams the reply from POST /chat into the page.
+function consolePage(repository: string, nonce: string, status: string, results: string, chosen?: { nav: string; repository: string }): string {
   const script = `
-const form = document.getElementById("chat"), log = document.getElementById("log"), box = document.getElementById("text");
+const form = document.getElementById("chat"), project = form.dataset.repository, log = document.getElementById("log"), box = document.getElementById("text");
 let draftId = null;
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -80,7 +99,7 @@ form.addEventListener("submit", async (e) => {
   const them = document.createElement("p"); them.className = "agent"; log.append(them);
   try {
     const res = await fetch("/chat", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify(draftId ? { draftId, text } : { text }) });
+      body: JSON.stringify({ text, ...(draftId ? { draftId } : {}), ...(project ? { project } : {}) }) });
     if (res.headers.get("x-draft-id")) draftId = res.headers.get("x-draft-id");
     const reader = res.body.getReader(), dec = new TextDecoder();
     for (;;) { const { done, value } = await reader.read(); if (done) break; them.textContent += dec.decode(value, { stream: true }); }
@@ -107,16 +126,22 @@ approve.addEventListener("click", async () => {
   if (r.ok && r.pr) { result.textContent = ""; const a = document.createElement("a"); a.href = r.pr; a.textContent = "Pull request opened"; a.target = "_blank"; a.rel = "noopener noreferrer"; result.append(a); }
   else { result.textContent = "Not opened: " + (r.reason || res.status); approve.disabled = false; }
 });`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Factory console</title>` +
-    `<meta name="viewport" content="width=device-width, initial-scale=1"></head><body>` +
-    `<h1>Factory console</h1><p>${runButton(repository)}</p>` +
+  return htmlPage(nonce, (chosen?.nav ?? "") + `<p>${runButton(repository)}</p>` +
     `<section id="log" aria-live="polite"></section>` +
-    `<form id="chat"><textarea id="text" rows="4" cols="60" aria-label="Message to the product owner"></textarea>` +
+    `<form id="chat"${chosen === undefined ? "" : ` data-repository="${escape(chosen.repository)}"`}><textarea id="text" rows="4" cols="60" aria-label="Message to the product owner"></textarea>` +
     `<button type="submit">Send</button></form>` +
     `<section id="draft" hidden><h2>Draft</h2><pre id="diff"></pre><button id="approve" type="button">Approve</button> <span id="result"></span></section>` +
-    status + results +
-    `<script nonce="${escape(nonce)}">${script}</script></body></html>`;
+    status + results, script + (chosen === undefined ? "" : PROJECT_SCRIPT));
 }
+
+const pageHeaders = (nonce: string) => ({
+  "content-type": "text/html; charset=utf-8",
+  "content-security-policy":
+    `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; style-src 'self'; ` +
+    `form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+});
 
 function body(event: any): string {
   const raw = typeof event?.body === "string" ? event.body : "";
@@ -173,10 +198,10 @@ export function frontApp(d: FrontDeps) {
 
     // The factory's status, computed from the product's records (J-705). The error's text is not logged: it may
     // name a URL or carry text from the records.
-    const readStatus = async () => {
+    const readStatus = async (project?: Chosen) => {
       if (d.status === undefined) return undefined;
       try {
-        return await statusFromRecords(d.status.source, { repository: d.status.repository, requiredChecks: d.status.requiredChecks, now });
+        return await statusFromRecords(project?.status ?? d.status.source, { repository: project?.repository ?? d.status.repository, requiredChecks: d.status.requiredChecks, now });
       } catch (e) {
         d.log(JSON.stringify({ fn: "front", outcome: "error", reason: "status_failed", error: e instanceof Error ? e.name : "unknown" }));
         return null;
@@ -184,20 +209,37 @@ export function frontApp(d: FrontDeps) {
     };
 
     // Each outcome's result, from the same status (J-706). As above, the error's text is not logged.
-    const readResults = async (s: FactoryStatus): Promise<Results | null> => {
+    const readResults = async (s: FactoryStatus, project?: Chosen): Promise<Results | null> => {
       try {
-        return await outcomeResults(d.results!.source, s);
+        return await outcomeResults(project?.results ?? d.results!.source, s);
       } catch (e) {
         d.log(JSON.stringify({ fn: "front", outcome: "error", reason: "results_failed", error: e instanceof Error ? e.name : "unknown" }));
         return null;
       }
     };
 
+    // J-178: undefined without projects; null for a project that is not listed. As above, the error's text is not logged.
+    const query = event?.queryStringParameters ?? Object.fromEntries(new URLSearchParams(String(event?.rawQueryString ?? "")));
+    const failed = (reason: string, e: unknown) => d.log(JSON.stringify({ fn: "front", outcome: "error", reason, error: e instanceof Error ? e.name : "unknown" }));
+    const choose = async (name: unknown): Promise<Chosen | null | undefined> => {
+      if (d.projects === undefined || d.status === undefined) return undefined;
+      const own = d.status.repository;
+      const listed = await d.projects.list().catch((e) => { failed("projects_failed", e); return undefined; });
+      const all = listed === undefined || listed.length === 0 ? [own] : listed;
+      const find = (r: string) => all.find((p) => p.toLowerCase() === r.toLowerCase());
+      const repository = name === undefined ? find(own) ?? all[0]! : typeof name === "string" ? find(name) : undefined;
+      if (repository === undefined) return null;
+      const source = listed === undefined ? { status: d.status.source, results: d.results?.source } : d.projects.open(repository);
+      return { repository, ...source, all, listed: listed !== undefined };
+    };
+
     if (path === "/results") {
       if (method !== "GET") return send(open, 405, "Method not allowed.", { allow: "GET" });
       if (d.status === undefined || d.results === undefined) return send(open, 503, JSON.stringify({ ok: false, reason: "results_not_set_up" }), JSON_TYPE);
-      const s = await readStatus();
-      const r = s ? await readResults(s) : null;
+      const project = await choose(query.project);
+      if (project === null) return send(open, 404, "No such project.");
+      const s = await readStatus(project);
+      const r = s ? await readResults(s, project) : null;
       if (!r) return send(open, 502, JSON.stringify({ ok: false, reason: "results_unavailable" }), JSON_TYPE);
       return send(open, 200, JSON.stringify(r), JSON_TYPE);
     }
@@ -205,7 +247,9 @@ export function frontApp(d: FrontDeps) {
     if (path === "/status") {
       if (method !== "GET") return send(open, 405, "Method not allowed.", { allow: "GET" });
       if (d.status === undefined) return send(open, 503, JSON.stringify({ ok: false, reason: "status_not_set_up" }), JSON_TYPE);
-      const s = await readStatus();
+      const project = await choose(query.project);
+      if (project === null) return send(open, 404, "No such project.");
+      const s = await readStatus(project);
       if (!s) return send(open, 502, JSON.stringify({ ok: false, reason: "status_unavailable" }), JSON_TYPE);
       return send(open, 200, JSON.stringify(s), JSON_TYPE);
     }
@@ -213,21 +257,25 @@ export function frontApp(d: FrontDeps) {
     if (path === "/") {
       if (method !== "GET") return send(open, 405, "Method not allowed.", { allow: "GET" });
       const nonce = randomBytes(18).toString("base64");
-      const s = await readStatus();
+      const project = await choose(query.project);
+      if (project === null) return send(open, 404, "No such project.");
+      const view: View = project !== undefined && query.view === "manager" ? "manager" : "owner";
+      const nav = project === undefined ? undefined : { nav: projectsNav(view, project), repository: project.repository };
+      if (view === "manager") {
+        const budgets = await d.projects!.budgets().catch((e) => { failed("budgets_failed", e); return undefined; });
+        const rows = await Promise.all(project!.all.map((r) => spendingOf({
+          repository: r, source: project!.listed ? d.projects!.open(r).status : project!.status, budgets, now, failed: (e) => failed("spending_failed", e),
+        })));
+        return send(open, 200, htmlPage(nonce, nav!.nav + renderSpending(rows, now), PROJECT_SCRIPT), pageHeaders(nonce));
+      }
+      const s = await readStatus(project);
       const status = s === undefined ? "" : s === null ? statusUnavailable() : renderStatus(s);
       let results = "";
       if (d.results !== undefined && s !== undefined) {
-        const r = s === null ? null : await readResults(s);
+        const r = s === null ? null : await readResults(s, project);
         results = r === null ? resultsUnavailable() : renderResults(r);
       }
-      return send(open, 200, consolePage(d.config.repository, nonce, status, results), {
-        "content-type": "text/html; charset=utf-8",
-        "content-security-policy":
-          `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; style-src 'self'; ` +
-          `form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
-        "x-content-type-options": "nosniff",
-        "referrer-policy": "no-referrer",
-      });
+      return send(open, 200, consolePage(d.config.repository, nonce, status, results, nav), pageHeaders(nonce));
     }
 
     if (path === "/draft") {
@@ -265,7 +313,15 @@ export function frontApp(d: FrontDeps) {
       const { text, draftId } = req as Record<string, unknown>;
       if (typeof text !== "string" || text.trim() === "") return send(open, 400, "Bad request.");
       if (draftId !== undefined && (typeof draftId !== "string" || !UUID.test(draftId))) return send(open, 400, "Bad request.");
-      if (draftId !== undefined && (await d.drafts.get(draftId)) === undefined) return send(open, 404, "No such draft.");
+      const saved = draftId === undefined ? undefined : await d.drafts.get(draftId);
+      if (draftId !== undefined && saved === undefined) return send(open, 404, "No such draft.");
+      const named = (req as Record<string, unknown>)["project"];
+      if (d.projects !== undefined && typeof named !== "string") return send(open, 400, "Choose a project first.");
+      const project = await choose(named);
+      if (project === null) return send(open, 404, "No such project.");
+      if (project !== undefined && saved !== undefined && saved.project?.toLowerCase() !== project.repository.toLowerCase()) {
+        return send(open, 409, "This conversation is about another project. Start a new one for this project.");
+      }
 
       // Over the day's cap, nothing is called: the owner is told when it resets (J-707).
       if (d.meter !== undefined && !(await d.meter.canSpend(dayOf(now)))) {
@@ -281,6 +337,7 @@ export function frontApp(d: FrontDeps) {
           text, drafts: d.drafts, model, modelId: d.config.modelId, write: (c) => w.write(c), now, newId: () => id, log: d.log,
         };
         if (draftId !== undefined) args.draftId = draftId;
+        if (project !== undefined) args.project = project.repository;
         await chat(args);
       } catch (e) {
         if (e instanceof Error && e.name === SPEND_CAP_REACHED) {

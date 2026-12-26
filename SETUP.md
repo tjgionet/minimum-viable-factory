@@ -144,7 +144,7 @@ Deploy again with the values the script printed: your GitHub user ID, the app's 
 npm run infra:deploy -- FactoryConsole <the 4.1 flags> --owner-id <id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn> --github-app-id <id> --apply
 ```
 
-Without `--github-app-id`, approving an outcome is refused. To show a product's status, add `--status-repository <owner/name> --required-checks integration --status-ref factory-state`. To redeploy later, run it again with the same values. If AWS answers `Access Denied` or `security token ... invalid`, your sign-in is old: run `aws login`, then try again.
+Without `--github-app-id`, approving an outcome is refused. To show a product's status, add `--status-repository <owner/name> --required-checks integration --status-ref factory-state`; with `--every-project` too, the page has its two views and shows any project, that one first. To redeploy later, run it again with the same values. If AWS answers `Access Denied` or `security token ... invalid`, your sign-in is old: run `aws login`, then try again.
 
 **4.4 SCRIPT**
 
