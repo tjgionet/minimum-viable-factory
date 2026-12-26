@@ -4,7 +4,7 @@ Status: Accepted by the owner, 2026-12-24.
 
 Fixes: whether a job is proven, and what a job record holds
 
-Kit lineage: [SPEC sections 2, 3, 4, 6, 7, 11 and 14, version 0.15.0](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md) (machines-that-learn #13, released as [v0.15.0](https://github.com/tjgionet/machines-that-learn/releases/tag/v0.15.0)), [ADR-0045](ADR-0045-sources-are-manifested-by-criteria-and-the-criterion-is-what-is-proven.md), [ADR-0046](ADR-0046-every-change-is-checked-for-consistency-with-the-repository.md), [ADR-0022](ADR-0022-each-product-has-its-own-repository.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md).
+Kit lineage: [SPEC sections 2, 3, 4, 6, 7, 11 and 14, version 0.20.0](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md) (points 1 to 4 and 6 from [v0.15.0](https://github.com/tjgionet/machines-that-learn/releases/tag/v0.15.0), point 5 from [v0.20.0](https://github.com/tjgionet/machines-that-learn/releases/tag/v0.20.0)), [ADR-0045](ADR-0045-sources-are-manifested-by-criteria-and-the-criterion-is-what-is-proven.md), [ADR-0046](ADR-0046-every-change-is-checked-for-consistency-with-the-repository.md), [ADR-0022](ADR-0022-each-product-has-its-own-repository.md), [ADR-0033](ADR-0033-deferrals-are-revisited-by-a-check-not-by-memory.md).
 
 ## Context
 
@@ -20,7 +20,7 @@ The owner (2026-12-24): job records "are friendly for planning future work, but 
 2. **A job is not proven.** Nothing in the repository or the records says a job is proven or open. Criteria, mandates and outcomes are proven (ADR-0045, J-136). The factory's own graph.md stops being a ledger of proof links: its history is its pull requests.
 3. **A job is a plan item until its final pull request merges.** Before its pass, a job holds only what it pursues, its anchors and its `requires`, written and merged through the owner's path, so the gate still reads scope from main (ADR-0022). The gate records each pull request of a job it merges, a delivery; the code pull request is final. When the final one merges, the plan item leaves graph.md; its pull requests are its record.
 4. **The job's ID stays a name.** `tests/J-n/`, the branches and the records keep it, so the test lock, the test-change rules, the early-pass check and the retry limits work as now. The records accept the IDs of delivered jobs. A `requires` naming a job that has left graph.md is met only if the records show its final delivery; otherwise the consistency check (ADR-0046) fails.
-5. **Mandates attach to criteria.** Enterprise mandates, and architecture mandates with criteria, attach to each criterion of a product mandate in their scope, by the anchors of the jobs that pursued it; a waiver is for one criterion and one mandate. A criterion is proven when it is tested and every mandate it inherits is met or waived (kit `proven_criterion_ids`).
+5. **Nothing holds another** (the owner, 2026-12-24). An enterprise mandate, or an architecture mandate with criteria, is proven through its own criteria and reported as itself. It attaches to no job and no criterion of another mandate. A waiver is for one mandate and one product. A criterion is proven when it is tested (kit `proven_criterion_ids`).
 6. **Measures** are per delivered job (WO1 from the plan item's merge to its final delivery; WO2 to WO6 per delivered job) and per met outcome (ADR-0045 point 8). Claim accuracy confirms a report when every criterion the job pursued is proven. ADR-0033's count moves to proven criteria. Rework counts criteria proven and later red.
 7. **A job of concepts only** is accepted by review on its pull request, and held for the owner only in ADR-0046's four cases.
 
@@ -32,7 +32,7 @@ The owner (2026-12-24): job records "are friendly for planning future work, but 
 
 ## Consequences
 
-- ADR-0045 point 3 (a job is proven) and point 5 (waivers per job) are superseded; its "source" becomes "mandate". J-137 to J-146 read in mandates.
+- ADR-0045's "source" becomes "mandate". J-137 to J-146 read in mandates.
 - New jobs under PRD-001, tests first: J-147 deliveries in the records, the plan item's life, `requires` met by delivery, records accepting delivered IDs; J-148 no job status or proof anywhere (graph.md, the console, ADR-0033's count, the measures); the locked tests that pin job proof change under ADR-0041, with the owner's yes to this ADR.
 
 ## Criteria
