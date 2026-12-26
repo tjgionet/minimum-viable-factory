@@ -1,11 +1,10 @@
 // Each role runs with an explicit tool allowlist and no MCP servers (PRD-003 J-302; ADR-0007 point 2; kit H2).
 // A call is checked against its role's list before it runs. A refused call changes nothing, and it is recorded
-// as a finding and escalated (ADR-0007 point 4; J-503 trigger untrusted-request).
+// as a finding (ADR-0007 point 4).
 // Running a project's test or build command is allowed only through run_project_command, which the runner limits to
 // the project's own scripts; this module does not run commands. The allowlist itself is a protected file.
 import { randomUUID } from "node:crypto";
 import type { GraphStore } from "../store/graph-store.ts";
-import { escalate, type IssueClient } from "../escalation/escalation.ts";
 
 export const ALLOWLIST = {
   worker: ["read_file", "edit_file", "run_project_command"],
@@ -33,32 +32,22 @@ export function checkToolCall(call: { role: string; tool: string }): Verdict {
 }
 
 /**
- * Enforces the allowlist for one call. A refused call is recorded as a finding in the exploration graph and
- * escalated to the owner. Returns the verdict; the caller must not run the tool when it is refused.
+ * Enforces the allowlist for one call. A refused call is recorded as a finding in the exploration graph.
+ * Returns the verdict; the caller must not run the tool when it is refused.
  */
 export async function enforceToolCall(
   call: ToolCall,
   store: GraphStore,
-  issues: IssueClient,
-  ctx: { now: Date },
 ): Promise<Verdict> {
   const verdict = checkToolCall(call);
   if (verdict.allowed) return verdict;
 
-  const findingId = randomUUID();
   await store.addNode({
-    id: findingId,
+    id: randomUUID(),
     graph: "exploration",
     kind: "finding",
     title: `Refused tool call for ${call.jobId}: ${verdict.reason}`,
     payload: { jobId: call.jobId, role: call.role, tool: call.tool, reason: verdict.reason },
   });
-  await escalate(store, issues, {
-    trigger: "untrusted-request",
-    jobId: call.jobId,
-    summary: `A ${call.role} call to ${call.tool} was refused by its allowlist.`,
-    evidence: [`finding ${findingId}`, verdict.reason],
-    decision: "Decide whether this role should have this tool. No change has been made.",
-  }, ctx);
   return verdict;
 }

@@ -1,6 +1,6 @@
 // The factory's status from its records (PRD-007 J-705; ADR-0021, ADR-0022). A product repository's state/ records
 // are replayed into a store, and every answer is computed from them by the factory's own code: job states by the
-// proof query (J-201), the frontier by the coordinator's rule (J-104), open escalations (J-503), and cost so far from
+// proof query (J-201), the frontier by the coordinator's rule (J-104), open escalations, and cost so far from
 // the runs' recorded usage (J-501). A job's status field and a worker's reported success are never read: they are
 // an agent's account, not evidence. Workflow runs come from GitHub's Actions API. front holds no GitHub credential,
 // so the deployed source reads a public repository with plain GETs.
