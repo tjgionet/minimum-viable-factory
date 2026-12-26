@@ -29,3 +29,9 @@ Models sometimes name packages that do not exist, and attackers register those n
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
 - ADR-0009-C1 Dependencies verified before merge [test: tests/J-305/dependencies.test.ts "a valid request is pinned exactly by the gate and recorded with every check"]
+
+## On products
+
+What the gate checks on every product's main (ADR-0045 point 5, J-165).
+
+- ADR-0009-C2 Every dependency has an exact version, and the lockfile holds it from the npm registry with its integrity [check: dependencies-pinned]

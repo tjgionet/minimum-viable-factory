@@ -57,3 +57,9 @@ It does not. Section 6's "testing intent" is the tests pull request. The scope a
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
 - ADR-0041-C1 A test changes only under a rule the gate checks [test: tests/J-125/test-change-rules.test.ts "whatever the rule: only tests, no test lost or skipped, no file removed; a new file needs no rule"]
+
+## On products
+
+What the gate checks on every product's main (ADR-0045 point 5, J-165).
+
+- ADR-0041-K1 The gate checks each test change before it merges, and records its rule; what is on main cannot show it.

@@ -52,3 +52,10 @@ The rules of this decision that code checks, each with the tests that prove it (
 
 - ADR-0022-C1 Product owner breaks an outcome into jobs, in the product's own graph [test: tests/J-102/product-owner.test.ts "a product repository with no graph.md yet gets a new one holding the outcome and its jobs"]
 - ADR-0022-C2 The gate closes the pull request of an implementation it refused [test: tests/J-119/close-refused.test.ts "an open pull request the gate opened is commented on, then closed"]
+
+## On products
+
+What the gate checks on every product's main (ADR-0045 point 5, J-165).
+
+- ADR-0022-C3 The product's repository holds its own graph and PRDs [check: product-graph]
+- ADR-0022-C4 No workflow of the product runs a model [check: no-agentic-workflow]

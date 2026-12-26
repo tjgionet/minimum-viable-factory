@@ -35,3 +35,8 @@ The first product, Tic Tac Toe for young children, is a web page. Its criteria a
 
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
+## On products
+
+What the gate checks on every product's main (ADR-0045 point 5, J-165).
+
+- ADR-0024-C4 A product with a page has browser tests, run with pinned Playwright through its own start command [check: browser-tests]
