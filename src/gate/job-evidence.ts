@@ -28,7 +28,7 @@ import { allowedPath, MAX_FILES, TEST_FILE } from "../build-job/job-patch.ts";
 import { PRODUCT_CHECKS, PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.ts";
 import { provenJobIds } from "../proof/proven.ts";
 import type { Evidence } from "../store/graph-store.ts";
-import { browserResults, browserTestResults, mainEvidence, typeErrorFiles, unitResults } from "./main-reports.ts";
+import { browserResults, browserTestResults, mainEvidence, typeErrorFiles, unitResults, maySkip, notRun } from "./main-reports.ts";
 import { openRegressions, REGRESSION_FINDING } from "../store/regressions.ts";
 import { randomUUID } from "node:crypto";
 
@@ -132,10 +132,12 @@ export function jobEvidence(o: GateAppOptions) {
         const passing = latestSuccess(runs, name);
         if (!passing) return refused(EVIDENCE_REFUSALS.checkMissing, `no successful check named ${name} on ${head}`);
         for (const path of tests) {
+          // J-188: no report is read here, so a file that can skip a test waits for main's own run.
+          const passed = checkType !== "integration" || !maySkip(named.texts.get(path) ?? "");
           evidence.push({
-            testNode: testNodeId(path), checkType, passed: true, runAt: new Date(passing.completed_at!), commit: head, runLink: passing.html_url!,
-            ...(checkType === "integration" && named.criteria.has(path) ? { criteria: named.criteria.get(path)!, tests: named.tests.get(path)!.filter((t) => t.criteria.length > 0).map((t) => ({ ...t, passed: true })) } : {}),
-            summary: `${name} passed on ${head}; ${req.repository}#${req.pr} merged to main as ${mergeCommit}`,
+            testNode: testNodeId(path), checkType, passed, runAt: new Date(passing.completed_at!), commit: head, runLink: passing.html_url!,
+            ...(checkType === "integration" && named.criteria.has(path) ? { criteria: named.criteria.get(path)!, tests: named.tests.get(path)!.filter((t) => t.criteria.length > 0).map((t) => ({ ...t, passed })) } : {}),
+            summary: `${name} passed on ${head}${passed ? "" : ", but this file can skip a test"}; ${req.repository}#${req.pr} merged to main as ${mergeCommit}`,
           });
         }
       }
@@ -236,7 +238,7 @@ export function jobEvidence(o: GateAppOptions) {
   /**
    * J-111 (ADR-0032): records one CI run on the product's main as evidence for every job's test files, per file, and
    * opens a regression finding for each job it leaves unproven that was proven before; closes the open ones of jobs it
-   * proves again. Reports are read only for a check that failed, and never turn it into a pass: a failed check whose
+   * proves again. The test report is read for skipped tests (J-188), and a report never turns a failed check into a pass: a failed check whose
    * reports name no failing file fails every file. Nothing is written while either check is missing or unfinished.
    */
   async function recordMain(req: { repository: string; readReports: ReadReports; mandates?: readonly EnterpriseMandate[] }): Promise<MainResult> {
@@ -268,14 +270,16 @@ export function jobEvidence(o: GateAppOptions) {
       const [testName, typeName] = [Object.entries(PRODUCT_CHECK_TYPES).find(([, t]) => t === "integration")![0], Object.entries(PRODUCT_CHECK_TYPES).find(([, t]) => t === "type_check")![0]];
       const t = latest[testName]!;
       const k = latest[typeName]!;
-      const tPassed = PASSED.has(t.conclusion ?? "");
-      const kPassed = PASSED.has(k.conclusion ?? "");
+      // J-188: a check that was skipped did not run, and is not a pass.
+      const tPassed = t.conclusion === "success";
+      const kPassed = k.conclusion === "success";
 
       let unit: Map<string, boolean> | undefined;
       let browser: Map<string, boolean> | undefined;
       let browserTests: Map<string, Map<string, boolean>> | undefined;
+      const report = await req.readReports(t.html_url!, "test-report");
       if (!tPassed) {
-        const r = await req.readReports(t.html_url!, "test-report");
+        const r = report;
         if (r.ok) {
           unit = r.files["unit.txt"] !== undefined ? unitResults(r.files["unit.txt"]) : undefined;
           browser = r.files["playwright.json"] !== undefined ? browserResults(r.files["playwright.json"]) : undefined;
@@ -296,7 +300,8 @@ export function jobEvidence(o: GateAppOptions) {
       const named = await namedTests(c, testFiles, head);
       const evidence = mainEvidence({
         jobs: ctx.jobs, testFiles, commit: head, criteria: named.criteria, tests: named.tests,
-        test: { passed: tPassed, link: t.html_url!, at: new Date(t.completed_at!), ...(unit ? { unit } : {}), ...(browser ? { browser } : {}), ...(browserTests ? { browserTests } : {}) },
+        test: { passed: tPassed, link: t.html_url!, at: new Date(t.completed_at!), ...(unit ? { unit } : {}), ...(browser ? { browser } : {}), ...(browserTests ? { browserTests } : {}),
+          notRun: notRun(testFiles.map((path) => ({ path, text: named.texts.get(path) ?? "" })), report.ok ? report.files["playwright.json"] : undefined) },
         typecheck: { passed: kPassed, link: k.html_url!, at: new Date(k.completed_at!), ...(errors ? { errors } : {}) },
       });
       const jobOf = (path: string) => /^tests\/(J-[0-9]{1,6})\//.exec(path)![1]!;
@@ -390,16 +395,19 @@ export function jobEvidence(o: GateAppOptions) {
  * before J-133, and the gap list shows it.
  */
 async function namedTests(c: { read(path: string, ref: string): Promise<{ text: string } | undefined> }, paths: readonly string[], sha: string):
-  Promise<{ criteria: Map<string, string[]>; tests: Map<string, { name: string; criteria: string[] }[]> }> {
+  Promise<{ criteria: Map<string, string[]>; tests: Map<string, { name: string; criteria: string[] }[]>; texts: Map<string, string> }> {
   const criteria = new Map<string, string[]>();
   const tests = new Map<string, { name: string; criteria: string[] }[]>();
+  const texts = new Map<string, string>();
   for (const path of paths) {
-    const named = testCriteria((await c.read(path, sha))?.text ?? "");
+    const text = (await c.read(path, sha))?.text ?? "";
+    texts.set(path, text);
+    const named = testCriteria(text);
     tests.set(path, named);
     const ids = [...new Set(named.flatMap((t) => t.criteria))];
     if (ids.length > 0) criteria.set(path, ids);
   }
-  return { criteria, tests };
+  return { criteria, tests, texts };
 }
 
 /** Reads a run's per-file report artifact (the gate app cannot: the workflow's own token does, for a public product). */
