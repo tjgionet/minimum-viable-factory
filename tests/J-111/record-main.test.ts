@@ -8,7 +8,8 @@
 //       -> { ok: true, files: { "unit.txt"?, "playwright.json"?, "typecheck.txt"? } } | { ok: false, detail }
 //     -> { ok: true, head, recorded: Evidence[], regressions: string[], resolved: string[], commit? } | { ok: false, reason, detail }
 //     Reads main's head, its test files, and its latest `test` and `typecheck` check runs; refuses check_missing
-//     (writing nothing) while either is missing or unfinished. Reports are read only for a check that failed.
+//     (writing nothing) while either is missing or unfinished. Reports are read for a check that failed, and the test
+//     report always: a skipped test is not a pass (J-188).
 //     Recording the same run again writes nothing.
 //   src/store/regressions.ts  REGRESSION_FINDING = "regression-finding"; openRegressions(store) -> open finding nodes
 //     A regression finding: an exploration node of that kind, open, payload { job, commit, runLink, failing: paths },
@@ -79,7 +80,7 @@ test("a passing run on main re-proves every job's test files, and recording it a
     [J1, "integration", true, BASE, RUN], [J1, "type_check", true, BASE, TC], [J2, "integration", true, BASE, RUN], [J2, "type_check", true, BASE, TC],
   ].sort());
   assert.deepEqual(r.regressions, []);
-  assert.deepEqual(r0.reads, [], "reports are read only for a failed check");
+  assert.deepEqual(r0.reads, [[RUN, "test-report"]], "a passing run's report is read for skipped tests (J-188)");
   assert.deepEqual(await proven(g), ["J-1", "J-2"]);
   const before = writes(g).length;
   const again = await jobEvidence(appOptions(g)).recordMain({ repository: PRODUCT, readReports: r0.readReports });
