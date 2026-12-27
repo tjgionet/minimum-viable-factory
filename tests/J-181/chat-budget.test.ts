@@ -45,6 +45,7 @@ function table() {
     const now = items.get(id);
     if (c.name === "get") { assert.equal(c.input.ConsistentRead, true); return now === undefined ? {} : { Item: { id: { S: id }, micros: { N: String(now) } } }; }
     const v = c.input.ExpressionAttributeValues;
+    if (c.input.ConditionExpression !== undefined) assert.equal(c.input.ConditionExpression, "attribute_not_exists(#micros) OR #micros <= :room", "the table itself refuses what does not fit");
     if (c.input.ConditionExpression !== undefined && now !== undefined && now > Number(v[":room"].N)) throw Object.assign(new Error("no"), { name: "ConditionalCheckFailedException" });
     state.writes++;
     items.set(id, (now ?? 0) + Number(v[":usd"].N));
