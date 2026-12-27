@@ -6,5 +6,13 @@
     "approvedBy": "owner",
     "reason": "Set in the console when the project was started.",
     "on": "2026-12-27"
+  },
+  {
+    "product": "tjgionet/tictactoe",
+    "monthlyUsd": 10,
+    "from": "2026-12",
+    "approvedBy": "owner",
+    "reason": "Set in the console when the month's budget was reached.",
+    "on": "2026-12-27"
   }
 ]
