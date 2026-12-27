@@ -3,6 +3,7 @@
 // nothing it is offered reaches pusher or GitHub. Each draft keeps the conversation that produced it.
 // Bedrock's ConverseStream request and event shapes are used as they are. Tests: tests/J-702/chat.test.ts.
 import { outcomeRepository } from "../outcomes/repository.ts";
+import { constraintLines, type Constraint } from "../planning/constraint-text.ts";
 
 export interface Turn { role: "user" | "assistant"; text: string }
 export interface Draft { id: string; /** The project the conversation is about (J-178). */ project?: string; path?: string; content?: string; conversation: Turn[]; updatedAt: string }
@@ -87,9 +88,21 @@ function withCachePoints(messages: Message[]): Message[] {
 /** J-178: the conversation is about the project the owner chose, so its repository is not a question. */
 const aboutProject = (project: string) => `\n\nThe owner has chosen the project ${project}. Every outcome here is for it: write "Repository: ${project}" and do not ask for the repository.`;
 
+/** J-191 (ADR-0044 point 4): what every product must keep, or that it could not be read. */
+export type KnownConstraints = readonly Constraint[] | "unreadable";
+const mustKeep = (constraints: KnownConstraints): string => constraints === "unreadable"
+  ? "\n\nThe requirements every product must keep could not be read just now. Tell the owner so, once, and that the factory checks the outcome against them before anything is built."
+  : "\n\nEvery product must keep the requirements below, whatever its outcome says. The factory's code checks them. Do not write a Done when line for them. " +
+    "If the outcome would break one, that is a finding of your review: name the requirement by its ID, say how the outcome breaks it, and suggest an outcome that keeps it.\n" +
+    constraintLines(constraints).join("\n");
+
+/** All of a conversation's instructions. */
+const instructions = (project: string | undefined, constraints: KnownConstraints | undefined): string =>
+  SYSTEM + (project === undefined ? "" : aboutProject(project)) + (constraints === undefined ? "" : mustKeep(constraints));
+
 /** J-181: the size of a message's first call, in bytes, instructions and earlier turns included. */
-export const firstCallBytes = (o: { conversation: readonly Turn[]; text: string; project: string }): number =>
-  Buffer.byteLength(JSON.stringify([SYSTEM + aboutProject(o.project), o.conversation, o.text, CHAT_TOOLS]));
+export const firstCallBytes = (o: { conversation: readonly Turn[]; text: string; project: string; constraints?: KnownConstraints }): number =>
+  Buffer.byteLength(JSON.stringify([instructions(o.project, o.constraints), o.conversation, o.text, CHAT_TOOLS]));
 
 const refuse = (log: Log, reason: string, extra: Record<string, unknown> = {}) =>
   log(JSON.stringify({ fn: "front", outcome: "refused", reason, ...extra }));
@@ -102,7 +115,7 @@ function draftInput(input: unknown): { path: string; content: string } | undefin
 
 /** One owner message: streams the reply through write, runs the draft tool, and saves the conversation. */
 export async function chat(o: {
-  draftId?: string; /** The project chosen in the console (J-178). */ project?: string; text: string; drafts: DraftStore; model: Model; modelId: string;
+  draftId?: string; /** The project chosen in the console (J-178). */ project?: string; /** What every product must keep (J-191). */ constraints?: KnownConstraints; text: string; drafts: DraftStore; model: Model; modelId: string;
   write: (chunk: string) => void | Promise<void>; now: Date; newId: () => string; log: Log;
 }): Promise<{ ok: true; draftId: string; reply: string } | { ok: false; reason: string }> {
   let draft: Draft;
@@ -122,7 +135,7 @@ export async function chat(o: {
     let said = "";
     const tools = new Map<number, { toolUseId: string; name: string; json: string }>();
     let stopReason = "";
-    for await (const e of o.model({ modelId: o.modelId, system: [{ text: o.project === undefined ? SYSTEM : SYSTEM + aboutProject(o.project) }], messages: withCachePoints(messages), toolConfig: { tools: CHAT_TOOLS }, inferenceConfig: { maxTokens: MAX_OUTPUT_TOKENS } })) {
+    for await (const e of o.model({ modelId: o.modelId, system: [{ text: instructions(o.project, o.constraints) }], messages: withCachePoints(messages), toolConfig: { tools: CHAT_TOOLS }, inferenceConfig: { maxTokens: MAX_OUTPUT_TOKENS } })) {
       const start = e.contentBlockStart?.start?.toolUse;
       if (start) tools.set(e.contentBlockStart.contentBlockIndex, { toolUseId: start.toolUseId, name: start.name, json: "" });
       const delta = e.contentBlockDelta?.delta;
