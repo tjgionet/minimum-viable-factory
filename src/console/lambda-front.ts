@@ -17,6 +17,7 @@ import { chatLedger } from "./chat-ledger.ts";
 import type { ChatBudget } from "./chat-budget.ts";
 import { unrecordedRunsUsd } from "../run/chat-spend.ts";
 import { replayState } from "../store/records.ts";
+import { githubRules, readMailbox, tellOwner, type Mailbox, type Told } from "./mailbox.ts";
 
 export interface Runtime {
   awslambda: any;
@@ -196,7 +197,50 @@ export function makeHandler(rt: Runtime) {
     };
   }
 
+  // J-179 (ADR-0049): what waits for the owner, in every project.
+  let mailbox: ((now: Date) => Promise<Mailbox>) | undefined;
+  if (env["MAILBOX_TOPIC_ARN"] !== undefined && projects !== undefined) {
+    const source = {
+      ...projects, rules: githubRules({ fetch: rt.fetch, factoryRepository: config.repository }), runCapUsd: Number(need(env, "RUN_CAP_USD")),
+      ...(budget === undefined ? {} : { chat: budget.ledger }),
+      failed: (e: unknown) => rt.log(JSON.stringify({ fn: "front", outcome: "error", reason: "mailbox_project_failed", error: e instanceof Error ? e.name : "unknown" })),
+    };
+    mailbox = (now) => readMailbox(source, now);
+  }
+
+  // What the owner has been told of: one item, replaced only by whoever read its latest version.
+  const TOLD = "mailbox#told";
+  const told: Told = {
+    async read() {
+      const item = (await db.send(new ddb.GetItemCommand({ TableName: table, Key: { id: { S: TOLD } }, ConsistentRead: true }))).Item;
+      return { keys: item?.keys?.S === undefined ? [] : JSON.parse(item.keys.S), version: Number(item?.version?.N ?? 0) };
+    },
+    async write(keys, version) {
+      try {
+        await db.send(new ddb.PutItemCommand({
+          TableName: table, Item: { id: { S: TOLD }, keys: { S: JSON.stringify(keys) }, version: { N: String(version + 1) } },
+          ConditionExpression: "attribute_not_exists(id) OR #version = :version", ExpressionAttributeNames: { "#version": "version" }, ExpressionAttributeValues: { ":version": { N: String(version) } },
+        }));
+        return true;
+      } catch (e) {
+        if ((e as { name?: unknown } | null)?.name === "ConditionalCheckFailedException") return false;
+        throw e;
+      }
+    },
+  };
+  const tell = async (url: string) => {
+    if (mailbox === undefined) return;
+    const sns = rt.require("@aws-sdk/client-sns");
+    const client = new sns.SNSClient({});
+    await tellOwner({
+      mailbox: await mailbox(new Date()), told, url, log: rt.log,
+      send: async (Subject, Message) => { await client.send(new sns.PublishCommand({ TopicArn: env["MAILBOX_TOPIC_ARN"], Subject, Message })); },
+    });
+  };
+
   const handle = frontApp({
+    ...(mailbox === undefined ? {} : { mailbox }),
+    ...(invokePusher === undefined ? {} : { answer: invokePusher }),
     ...(budget === undefined ? {} : { budget }),
     ...(approve === undefined ? {} : { approve }),
     ...(startProject === undefined ? {} : { startProject }),
@@ -215,7 +259,14 @@ export function makeHandler(rt: Runtime) {
     log: rt.log,
   });
 
-  return rt.awslambda.streamifyResponse(async (event: unknown, responseStream: any) => {
+  return rt.awslambda.streamifyResponse(async (event: any, responseStream: any) => {
+    // J-179: the stack's own schedule asks front to tell the owner. A request from the internet always has a
+    // requestContext, which the function URL sets, and only the schedule may invoke front any other way.
+    if (event?.requestContext === undefined && typeof event?.tellOwner === "string") {
+      await tell(event.tellOwner);
+      responseStream.write("\n");
+      return responseStream.end();
+    }
     await handle(event, (head) => {
       const prelude: Record<string, unknown> = { statusCode: head.statusCode, headers: head.headers };
       if (head.cookies !== undefined) prelude.cookies = head.cookies;

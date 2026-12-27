@@ -17,6 +17,7 @@
 // Tests: tests/J-106/challenge-records.test.ts.
 import { productRecords, RecordsRefusal, testedJobs } from "./product-records.ts";
 import { reviewHolds, sendBack as sendJobBack } from "../reviewer/rounds.ts";
+import { waitingJobs } from "../reviewer/waiting.ts";
 import type { GateAppOptions } from "./product-writer.ts";
 import { checkReview, type ReviewedJob } from "../reviewer/reviewer.ts";
 import { dismissChallenge, recordReview } from "../reviewer/challenges.ts";
@@ -28,6 +29,7 @@ export const CHALLENGE_RECORD_REFUSALS = {
   criteriaMoved: "criteria_moved",
   badReview: "bad_review",
   badRequest: "bad_request",
+  notWaitingSo: "not_waiting_so",
 } as const;
 
 const JOB_ID = /^J-[0-9]{1,6}$/;
@@ -93,7 +95,7 @@ export function challengeRecords(o: GateAppOptions) {
   }
 
   /** Sends one job waiting for the owner back for one more round. `by` is the GitHub user who started the workflow. */
-  async function sendBack(d: { repository: string; job: string; by: string; reason: string }): Promise<{ ok: true; commit?: string } | Refused> {
+  async function sendBack(d: { repository: string; job: string; by: string; reason: string; /** Only if the job still waits as it did when the owner decided (J-179). */ waiting?: string }): Promise<{ ok: true; commit?: string } | Refused> {
     if (!JOB_ID.test(d.job)) return refused(CHALLENGE_RECORD_REFUSALS.badRequest, `${JSON.stringify(d.job)} is not a job ID`);
     if (d.reason.length > MAX_REASON || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(d.reason)) {
       return refused(CHALLENGE_RECORD_REFUSALS.badRequest, `a reason is plain text of at most ${MAX_REASON} characters`);
@@ -103,7 +105,12 @@ export function challengeRecords(o: GateAppOptions) {
       const ctx = await records.open(d.repository);
       const tested = await testedJobs(ctx.c, ctx.mainSha, [d.job]);
       const appended = await records.append(ctx, `send-back of ${d.job} by ${d.by}`,
-        (store) => sendJobBack(store, d.job, { by: d.by, reason: d.reason, at: o.now() }, { owner, tested }));
+        async (store): Promise<Awaited<ReturnType<typeof sendJobBack>> | Refused> => {
+          if (d.waiting !== undefined && !(await waitingJobs(store, [d.job], async (j) => tested.has(j))).some((w) => w.id === d.waiting)) {
+            return refused(CHALLENGE_RECORD_REFUSALS.notWaitingSo, `${d.job} does not wait as it did when the owner decided`);
+          }
+          return sendJobBack(store, d.job, { by: d.by, reason: d.reason, at: o.now() }, { owner, tested });
+        });
       if (!appended.result.ok) return appended.result;
       return { ok: true, ...(appended.commit ? { commit: appended.commit } : {}) };
     } catch (e) {

@@ -5,6 +5,7 @@
 import { guard } from "./session.ts";
 import { parseOutcome } from "../outcomes/parse.ts";
 import { BUDGETS_PATH, projectChange, PROJECT_REFUSALS, withProject, type ProjectRequest } from "./project.ts";
+import { ANSWER_REFUSALS, answerChange, withAnswer, type Answer, type AnswerChange, type Question } from "./answer.ts";
 import type { BudgetApproval } from "../run/month-budget.ts";
 import { newFileDiff as diffOf, sha256Hex as hashOf } from "./diff.ts";
 
@@ -69,6 +70,14 @@ export interface GitHubWrite {
 export interface GitHubProjectWrite extends GitHubWrite {
   readMain(path: string): Promise<{ text: string; sha: string } | undefined>;
   putFile(branch: string, path: string, content: string, message: string, replaces?: string): Promise<void>;
+  /** The answer/ and project/ branches that main does not have yet (J-179). */
+  openBranches?(): Promise<string[]>;
+}
+
+/** J-179: two open changes to one of the owner's files cannot both merge, so the second waits for the first. */
+async function anotherWaits(github: GitHubProjectWrite, file: string): Promise<boolean> {
+  const open = (await github.openBranches?.()) ?? [];
+  return open.some((b) => b.startsWith(`answer/${file}-`) || (file === "budgets" && b.startsWith("project/")));
 }
 
 /** Opens one pull request adding exactly the approved file, on the draft's own branch. */
@@ -93,12 +102,39 @@ export async function openOutcomePr(o: { draftId: string; sha256: string; path: 
   return { ok: true, pr: await o.github.openPr(branch, `Outcome: ${o.title}`, body) };
 }
 
+const openOn = async (github: GitHubProjectWrite, branch: string) => ((await github.openBranches?.()) ?? []).includes(branch);
+
+/** J-179: opens one pull request that makes exactly the change the owner was shown. */
+export async function openAnswerPr(o: { change: AnswerChange; question: Question; github: GitHubProjectWrite; now: Date }): Promise<{ ok: true; pr: string } | { ok: false; reason: string }> {
+  const { change: c } = o;
+  const branch = `answer/${c.file}-${c.sha256.slice(0, 32)}`;
+  if (await openOn(o.github, branch)) return { ok: false, reason: ANSWER_REFUSALS.alreadyAnswered };
+  if (await anotherWaits(o.github, c.file)) return { ok: false, reason: ANSWER_REFUSALS.anotherWaits };
+  const before = await o.github.readMain(c.path);
+  const after = withAnswer(before?.text, c, o.now);
+  if (after === undefined) return { ok: false, reason: ANSWER_REFUSALS.alreadyAnswered };
+  const base = await o.github.mainSha();
+  try {
+    await o.github.createBranch(branch, base);
+  } catch (e) {
+    if ((e as { name?: unknown } | null)?.name === "BranchExists") return { ok: false, reason: ANSWER_REFUSALS.alreadyAnswered };
+    throw e;
+  }
+  const title = `Answer: ${o.question.project}, ${o.question.subject}`;
+  await o.github.putFile(branch, c.path, after, title, before?.sha);
+  return { ok: true, pr: await o.github.openPr(branch, title, [
+    "The owner gave this answer in the console (ADR-0049). pusher opened this pull request; the gate merges it.", "",
+    `- Entry: \`${o.question.id}\``, `- SHA-256 of the approved change: \`${c.sha256}\``,
+  ].join("\n")) };
+}
+
 /** J-180: opens one pull request that adds exactly one new project's entry to the budgets. */
 export async function openProjectPr(o: { entry: BudgetApproval; sha256: string; github: GitHubProjectWrite }): Promise<{ ok: true; pr: string } | { ok: false; reason: string }> {
   const before = await o.github.readMain(BUDGETS_PATH);
   const after = withProject(before?.text, o.entry);
   if (after === undefined) return { ok: false, reason: PROJECT_REFUSALS.alreadyExists };
   const branch = `project/${o.sha256.slice(0, 32)}`;
+  if (!(await openOn(o.github, branch)) && await anotherWaits(o.github, "budgets")) return { ok: false, reason: ANSWER_REFUSALS.anotherWaits };
   const base = await o.github.mainSha();
   try {
     await o.github.createBranch(branch, base);
@@ -120,7 +156,7 @@ type Log = (line: string) => void;
 export function pusherApp(d: {
   signingKey(): Promise<string>; ownerId: number; repository: string;
   drafts: { get(id: string): Promise<DraftLike | undefined> };
-  github(): Promise<GitHubWrite>; /** For starting a project (J-180). */ projects?(): Promise<GitHubProjectWrite>; now(): Date; log: Log;
+  github(): Promise<GitHubWrite>; /** For starting a project (J-180) and for answers (J-179). */ projects?(): Promise<GitHubProjectWrite>; now(): Date; log: Log;
 }) {
   return async function handle(event: any): Promise<{ ok: true; pr: string } | { ok: false; reason: string }> {
     const g = guard("pusher", event, { signingKey: await d.signingKey(), ownerId: d.ownerId, now: d.now(), log: d.log });
@@ -131,6 +167,15 @@ export function pusherApp(d: {
         : change.sha256 !== event.sha256 ? { ok: false as const, reason: PROJECT_REFUSALS.changedAfterApproval }
         : await openProjectPr({ entry: change.entry, sha256: change.sha256, github: await d.projects() });
       d.log(JSON.stringify({ fn: "pusher", event: "project", ...(r.ok ? { outcome: "opened", pr: r.pr } : { outcome: "refused", reason: r.reason }) }));
+      return r;
+    }
+    if (event?.answer !== undefined && d.projects !== undefined) {
+      const { question, answer } = (event.answer ?? {}) as { question: Question; answer: Answer };
+      const change = answerChange(question, answer, d.now());
+      const r = !change.ok ? change
+        : change.sha256 !== event.sha256 ? { ok: false as const, reason: ANSWER_REFUSALS.changedAfterApproval }
+        : await openAnswerPr({ change, question, github: await d.projects(), now: d.now() });
+      d.log(JSON.stringify({ fn: "pusher", event: "answer", ...(change.ok ? { entry: question.id } : {}), ...(r.ok ? { outcome: "opened", pr: r.pr } : { outcome: "refused", reason: r.reason }) }));
       return r;
     }
     const { draftId, sha256 } = event ?? {};

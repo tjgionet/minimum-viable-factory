@@ -1,6 +1,7 @@
 // Run by .github/workflows/gate-outcomes.yml: merges approved outcome pull requests (J-703 part B, ADR-0014).
 // Uses the workflow's own token, which this workflow limits to contents and pull requests write and checks read.
 import { REPOSITORY } from "../config.ts";
+import { mandateOwners } from "../enterprise/waivers.ts";
 import { gateOutcomes, githubGate } from "./outcome-merge.ts";
 
 const token = process.env["GITHUB_TOKEN"];
@@ -11,6 +12,7 @@ if (!app || !/^[a-z0-9-]+$/.test(app)) throw new Error("CONSOLE_APP_SLUG must be
 const r = await gateOutcomes(githubGate({ fetch: globalThis.fetch as any, token, repository: REPOSITORY }), {
   appLogin: `${app}[bot]`,
   repository: REPOSITORY,
+  owners: mandateOwners(new URL("../../enterprise/", import.meta.url).pathname, new URL("../../adr/", import.meta.url).pathname),
   log: (line) => console.log(line),
 });
 console.log(`Merged ${r.merged.length}; left ${r.left.length}.`);

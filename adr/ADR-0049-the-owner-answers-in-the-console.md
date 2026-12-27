@@ -32,9 +32,17 @@ The owner (2026-12-26) wants the console as "my mailbox for when human questions
 - The console's two views, for the outcome owner and the factory manager, are one person's two jobs: a view hides things and grants nothing. A second person would need a new decision, since only the owner can sign in (ADR-0021).
 - Starting a run stays on GitHub's own page (ADR-0014 point 4).
 
+## Criteria
+
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
+
+- ADR-0049-C1 What waits for the owner is in one list, each entry with its evidence [test: tests/J-179/mailbox.test.ts "an unmet mandate, a reached budget and a job waiting for the owner are each listed with their evidence"]
+- ADR-0049-C2 Only the owner's own answer, to the entry as it stands, takes effect [test: tests/J-179/mailbox.test.ts "an answer to an entry that has changed, or without the owner's session, is refused"]
+- ADR-0049-C3 An answer changes one thing [test: tests/J-179/mailbox.test.ts "the gate merges a pull request that holds exactly one answer, and leaves any other"]
+- ADR-0049-C4 The owner is told once of each new entry [test: tests/J-179/mailbox.test.ts "one email is sent per new entry, with a link to the console and nothing of the evidence"]
+
 ## Concepts
 
 Guidance until its rules are written as criteria with tests (ADR-0045 point 6, J-143).
 
-- ADR-0049-K1 What waits for the owner is in one list, and only the owner's own answer takes effect
 - ADR-0049-K2 The console can start a project without holding a credential over the owner's repositories
