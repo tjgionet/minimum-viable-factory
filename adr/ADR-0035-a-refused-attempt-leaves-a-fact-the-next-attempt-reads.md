@@ -25,7 +25,7 @@ The kit's answer is a fact: what the attempt learned, anchored and stamped, give
 2. **The implementer's brief includes the latest such fact for its job, since the owner's last send-back.** It goes after the job's criteria, as marked data (ADR-0007), under the heading "Your previous attempt at this job was refused", with the instruction to change the approach, not repeat it. It counts toward `BRIEF_CHARS`. Only the latest attempt's fact is given, so the brief does not grow with each refusal.
 3. **The test writer does not get it.** Its tests are locked once merged, and a failed implementation is not evidence that the tests are wrong. A test the owner judges wrong goes through ADR-0041 as now.
 4. **This is an agent change under ADR-0029.** The implementer's instructions gain one general rule: "when a previous attempt is shown, find the cause of each failure in it before writing; do not propose the same change again". Its version changes. The rule names no product, so it stays general.
-5. **J-115 is unchanged.** Three refusals still escalate to the owner. The difference is that the second and third attempts are informed ones.
+5. **How many attempts a job has** is [ADR-0050](ADR-0050-unproven-work-comes-back-each-time-another-way.md)'s to say. Every one after the first is an informed one.
 
 ## Alternatives
 

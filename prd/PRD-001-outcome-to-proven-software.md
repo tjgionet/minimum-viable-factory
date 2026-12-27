@@ -401,6 +401,20 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
 
+### J-184 A job is tried up to six times, each time another way (ADR-0050; kit 0.21.0)
+- Asked for by the owner, 2026-12-26: "Let's pull in the kits changes first", with the kit's number of attempts.
+- Test: a job is on the frontier after five refusals and not after six; after a delivery or a send-back the count starts again, with five after a delivery; of two delivered jobs that pursued a criterion now red, only the one delivered last returns, and neither while a job not yet delivered pursues it; an attempt's approach is recorded with what it learned and shown to the next; an approach that repeats an earlier one is refused, and the implementer's instructions say to state it.
+
+### J-185 A challenge is to a criterion (ADR-0050; kit 0.21.0)
+- Test: the reviewer's challenge is recorded on the criterion it names, or on each of the job's criteria if it names none; a job that pursues a challenged criterion is neither dispatched nor proven; a challenge recorded on a job before this still holds that job, and one whose criterion a revision removed does not make the records unreadable; the reviewer's instructions say to name the criterion.
+
+### J-186 Unproven criteria that no job covers are listed (ADR-0050; kit 0.21.0)
+- Test: a criterion that is not proven and that no job in the product's graph pursues is listed, on the status page too; one that is proven, replaced, or pursued is not; a criterion of an unmet mandate is listed with its mandate, and not once the mandate is waived.
+
+### J-187 The documents agree with kit 0.21.1 (ADR-0046, ADR-0050)
+- The factory's cited kit version, the deferral of the kinds of criterion, and ADR-0050's criteria.
+- Test: the consistency check passes with the kit version at 0.21.1.
+
 ### J-109 A design reviewer reads a proven UI job's screenshots (ADR-0026)
 - For a job the proof query says is proven, the reviewer reads the screenshots of the run named in its evidence, with the job's criteria and the outcome's personas, all as marked data, in one metered model call.
 - What it finds is recorded in the product's records as a design finding that waits for the owner, who dismisses it with a reason; a finding never makes a job unproven. A job is read again only when new evidence is recorded for it.
