@@ -22,7 +22,8 @@ export const REVIEW_REFUSALS = {
 export type ReviewRefusal = (typeof REVIEW_REFUSALS)[keyof typeof REVIEW_REFUSALS];
 export type ReviewRefused = { ok: false; reason: ReviewRefusal; detail: string };
 
-export interface Challenge { job: string; missing: string; why: string }
+/** criterion: its place in the job's list, from 1 (J-185); absent, the challenge is to each of the job's criteria. */
+export interface Challenge { job: string; missing: string; why: string; criterion?: number }
 
 export const MAX_OUTPUT_BYTES = 64 * 1024;
 const MAX_CHALLENGES = 100;
@@ -73,13 +74,16 @@ export function checkReview(output: string, jobIds: readonly string[]): { ok: tr
   if (!Array.isArray(list) || list.length > MAX_CHALLENGES) return bad(`challenges must be a list of at most ${MAX_CHALLENGES}`);
   const out: Challenge[] = [];
   for (const [n, c] of list.entries()) {
-    if (!exactKeys(c, ["job", "missing", "why"])) return bad(`challenge ${n + 1} must have exactly job, missing and why`);
+    const place = typeof c === "object" && c !== null && "criterion" in c;
+    if (!exactKeys(c, place ? ["job", "criterion", "missing", "why"] : ["job", "missing", "why"])) return bad(`challenge ${n + 1} must have exactly job, criterion, missing and why`);
+    const criterion = c["criterion"];
+    if (place && !(Number.isInteger(criterion) && (criterion as number) >= 1)) return bad(`challenge ${n + 1}'s criterion must be its place in the job's list, from 1`);
     const { job, missing, why } = c;
     if (!singleLine(job) || !singleLine(missing) || !singleLine(why)) {
       return bad(`challenge ${n + 1}'s job, missing and why must each be one non-empty line of at most ${MAX_FIELD} characters`);
     }
     if (!jobIds.includes(job)) return refuse(REVIEW_REFUSALS.unknownJob, `challenge ${n + 1} names ${JSON.stringify(job)}, which was not reviewed`);
-    out.push({ job, missing, why });
+    out.push({ job, missing, why, ...(place ? { criterion: criterion as number } : {}) });
   }
   return { ok: true, challenges: out };
 }

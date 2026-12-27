@@ -94,8 +94,8 @@ const line = result.status === "merged" ? `Merged ${what}: ${result.pr} as ${res
 console.log(line);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### Gate: ${patch.repository}\n\n${line}\n`);
 if (result.status !== "merged") {
-  // A refusal of the agent's own work counts toward the job's escalation (J-115, kit E9 interim): after three, the
-  // frontier stops picking it until the owner sends it back.
+  // A refusal of the agent's own work counts toward the job's escalation (J-115, J-184): once its re-queues are
+  // used, the frontier stops picking it until the owner sends it back.
   if (result.status === "refused" && patch.stage === "implementation" && result.reason !== undefined && COUNTED_REFUSALS.includes(result.reason)) {
     // What the attempt learned, from its pull request's own checks (J-117, ADR-0035): the next attempt is shown it.
     // The reports are read with the workflow's own token, as for evidence; a fact that cannot be gathered is left out.

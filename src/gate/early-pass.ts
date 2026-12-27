@@ -1,11 +1,12 @@
 // J-122 (ADR-0039): a job's new tests must fail before its code. Before the gate merges a job's implementation, it
 // reads the product's `test` check at the commit that first added the job's tests to main (no code of the job there
 // yet). If none of the job's test files failed there, the gate merges no code: it refuses the pull request and opens a
-// challenge on the job, "tests pass before code", which keeps the job unproven and off the frontier until the owner
+// challenge on the job's criteria, "tests pass before code", which keeps the job unproven and off the frontier until the owner
 // dismisses it with a reason (earlier jobs already met the criteria) or replaces the tests (ADR-0041).
 // Unreadable reports never block a build: the check only refuses on evidence that the tests passed.
 import { randomUUID } from "node:crypto";
 import type { GraphStore } from "../store/graph-store.ts";
+import { addChallenge, challengesRaisedOn } from "../store/challenges.ts";
 import { browserResults, unitResults } from "./main-reports.ts";
 import { readCheckRuns } from "./product-writer.ts";
 
@@ -52,10 +53,8 @@ export async function earlyPassCheck(o: { call: Call; job: string; readReports: 
 
 /** Opens the "tests pass before code" challenge on a job (an open challenge keeps it unproven and off the frontier). */
 export async function recordEarlyPass(store: GraphStore, e: { job: string; commit: string; runLink: string; files: readonly string[]; pr?: string; at: Date }): Promise<string> {
-  for (const edge of await store.listEdges({ kind: "challenges", dst: e.job })) {
-    const n = await store.getNode(edge.src);
-    if (n?.status === "open" && n.payload?.["challenge"] === EARLY_PASS_CHALLENGE) return n.id;
-  }
+  const already = (await challengesRaisedOn(store, e.job)).find((n) => n.payload?.["challenge"] === EARLY_PASS_CHALLENGE);
+  if (already) return already.id;
   const id = randomUUID();
   await store.addNode({
     id, graph: "exploration", kind: "finding", title: `${e.job}: its tests passed before its code`,
@@ -66,6 +65,6 @@ export async function recordEarlyPass(store: GraphStore, e: { job: string; commi
       commit: e.commit, runLink: e.runLink, files: [...e.files], ...(e.pr ? { pr: e.pr } : {}), at: e.at.toISOString(),
     },
   });
-  await store.addEdge({ src: id, dst: e.job, kind: "challenges" });
+  await addChallenge(store, id, e.job);
   return id;
 }

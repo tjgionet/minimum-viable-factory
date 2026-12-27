@@ -2,6 +2,7 @@
 // proven; a job's status field is a cache of this answer and is never read here (PRD-002, J-201).
 import type { CheckType, Evidence, GraphStore } from "../store/graph-store.ts";
 import { replacedCriteria } from "../planning/criteria.ts";
+import { isChallenged } from "../store/challenges.ts";
 import { provenCriterionIds } from "./tree.ts";
 
 /** J-133: a test file's latest integration record (a failing one, if two share the newest time). */
@@ -17,7 +18,7 @@ export function latestIntegrationRun(evidence: readonly Evidence[], stale: (ev: 
 /**
  * The ids of the jobs proven under the given required check types, at the given time. A job is proven when:
  * - for every required check type, at least one proving test's latest run of that type passes and none fails;
- * - no open finding challenges it.
+ * - no open finding challenges it, or a criterion it pursues (J-185).
  * J-162 (kit 0.20.0): nothing holds another, so no enterprise requirement holds a job back; each is checked as
  * itself on the product's main (J-137).
  * A proving test whose node is superseded is left out.
@@ -60,9 +61,7 @@ export async function provenJobIds(store: GraphStore, requiredChecks: readonly C
   return proven;
 
   async function isProven(jobId: string): Promise<boolean> {
-    for (const challenge of await store.listEdges({ kind: "challenges", dst: jobId })) {
-      if ((await store.getNode(challenge.src))?.status === "open") return false;
-    }
+    if (await isChallenged(store, jobId)) return false;
 
     // A superseded test, such as a file gone from the product's main, proves nothing (J-111; the kit leaves
     // superseded items out, SPEC section 5).

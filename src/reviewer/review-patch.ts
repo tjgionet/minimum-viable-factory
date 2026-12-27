@@ -49,7 +49,7 @@ export function decodeReviewPatch(text: string): ReviewPatch {
   const challenges = v["challenges"];
   if (!Array.isArray(challenges)) throw new Error("the review's challenges are not a list");
   for (const c of challenges) {
-    if (!exactKeys(c, ["job", "missing", "why"]) || !str(c["job"]) || !str(c["missing"]) || !str(c["why"])) throw new Error("a challenge in the review is malformed");
+    if (!(exactKeys(c, ["job", "missing", "why"]) || (exactKeys(c, ["job", "criterion", "missing", "why"]) && Number.isInteger(c["criterion"]))) || !str(c["job"]) || !str(c["missing"]) || !str(c["why"])) throw new Error("a challenge in the review is malformed");
   }
   return v as unknown as ReviewPatch;
 }

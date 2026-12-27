@@ -27,3 +27,20 @@ export async function deliveredJobIds(store: GraphStore, requiredChecks: readonl
   }
   return [...out].sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)));
 }
+
+/**
+ * J-184 (ADR-0050 point 1): when the job was last delivered, as an ISO time: its latest final delivery, or, for a job
+ * built before deliveries were recorded, when its tests had first passed. undefined: never.
+ */
+export async function lastDelivered(store: GraphStore, job: string): Promise<string | undefined> {
+  const at = (await store.listNodes({ graph: "exploration", kind: DELIVERY }))
+    .filter((d) => d.payload?.["job"] === job && d.payload?.["final"] === true).map((d) => String(d.payload?.["mergedAt"] ?? "")).sort().at(-1);
+  if (at !== undefined) return at;
+  let first: number | undefined;
+  for (const e of await store.listEdges({ kind: "proves", dst: job })) {
+    for (const ev of await store.listEvidence(e.src)) {
+      if (ev.passed && ev.checkType === "integration") first = Math.min(first ?? Infinity, ev.runAt.getTime());
+    }
+  }
+  return first === undefined ? undefined : new Date(first).toISOString();
+}

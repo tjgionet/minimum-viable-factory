@@ -1,7 +1,7 @@
 // J-115 (ADR-0033; kit E9 interim): the gate records each implementation it refuses for the agent's own work in the
 // product's records, through src/gate/product-records.ts like every records write: only with a token limited to the
-// product, as one compare-and-swap commit. Three of them, since the owner last sent the job back, escalate it
-// (src/store/attempts.ts). Tests: tests/J-115/attempt-records-gate.test.ts.
+// product, as one compare-and-swap commit. Enough of them in a row escalate it (ADR-0050,
+// src/store/attempts.ts). Tests: tests/J-115/attempt-records-gate.test.ts.
 import type { GateAppOptions } from "./product-writer.ts";
 import { productRecords, RecordsRefusal } from "./product-records.ts";
 import { COUNTED_REFUSALS, recordRefusedAttempt } from "../store/attempts.ts";

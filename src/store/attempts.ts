@@ -1,18 +1,21 @@
 // J-115 (ADR-0033; kit E9, interim control): refused implementation attempts in a product's records. The gate records
-// each implementation it refuses for the agent's own work (src/gate/attempt-records.ts). A job with ATTEMPT_LIMIT
-// refusals since the owner last sent it back is escalated: the frontier no longer picks it, and the owner's list (the
-// status page) shows it with its refusals. The owner's send-back (src/reviewer/rounds.ts sendBack) resets the count;
-// a test fix or a dismissal of the escalation is recorded as a send-back whose reason says so.
-// Tests: tests/J-115.
+// each implementation it refuses for the agent's own work (src/gate/attempt-records.ts). A job that has used its
+// re-queues (J-184, ADR-0050) is escalated: the frontier no longer picks it, and the owner's list (the status page)
+// shows it with its refusals. A delivery starts the count again, and so does the owner's send-back
+// (src/reviewer/rounds.ts sendBack); a test fix or a dismissal of the escalation is recorded as a send-back whose
+// reason says so. Tests: tests/J-115, tests/J-184.
 import { randomUUID } from "node:crypto";
 import type { GraphStore } from "./graph-store.ts";
 import { checkFact, type AttemptFact } from "../gate/attempt-fact.ts";
+import { lastDelivered } from "./deliveries.ts";
 
 export const REFUSED_ATTEMPT = "refused-attempt";
 /** The gate's refusals of the agent's own work. A main that moved, or a check still running, is not an attempt. */
 export const COUNTED_REFUSALS: readonly string[] = ["check_failed", "bad_patch"];
-/** After this many refused attempts, a job is escalated (the kit's interim control: three). */
-export const ATTEMPT_LIMIT = 3;
+/** How many times in a row a job comes back before it waits for the owner (ADR-0050; kit SPEC section 4). */
+export const REQUEUE_LIMIT = 5;
+/** The attempts of a job never delivered: its first pass, which is not a re-queue, and its re-queues. */
+export const ATTEMPT_LIMIT = REQUEUE_LIMIT + 1;
 // The owner's send-back record (src/reviewer/rounds.ts SEND_BACK_RECORD), named here so the store does not import the reviewer.
 const SEND_BACK_RECORD = "send-back";
 
@@ -35,10 +38,10 @@ export async function recordRefusedAttempt(store: GraphStore, r: { job: string; 
   return id;
 }
 
-/** A job's refused attempts since the owner's latest send-back of it, oldest first. */
+/** A job's refused attempts since its last delivery and the owner's latest send-back of it, oldest first. */
 export async function refusedAttempts(store: GraphStore, job: string): Promise<RefusedAttempt[]> {
   const nodes = await store.listNodes({ graph: "exploration" });
-  let reset = "";
+  let reset = (await lastDelivered(store, job)) ?? "";
   for (const n of nodes) {
     const p = n.payload ?? {};
     if (n.kind === SEND_BACK_RECORD && p["jobId"] === job && str(p["at"]) && p["at"] > reset) reset = p["at"];
@@ -58,17 +61,17 @@ export async function refusedAttempts(store: GraphStore, job: string): Promise<R
   return out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
 
-/** Whether a job has ATTEMPT_LIMIT or more refused attempts since its last send-back. */
+/** Whether a job has used its re-queues. Once delivered, every attempt is one: its first pass is behind it. */
 export async function isEscalated(store: GraphStore, job: string): Promise<boolean> {
-  return (await refusedAttempts(store, job)).length >= ATTEMPT_LIMIT;
+  const limit = (await lastDelivered(store, job)) === undefined ? ATTEMPT_LIMIT : REQUEUE_LIMIT;
+  return (await refusedAttempts(store, job)).length >= limit;
 }
 
-/** Each job with ATTEMPT_LIMIT or more refused attempts since its last send-back, in job order. */
+/** Each job that has used its re-queues, with its refused attempts, in job order. */
 export async function escalatedJobs(store: GraphStore): Promise<{ job: string; refusals: RefusedAttempt[] }[]> {
   const out: { job: string; refusals: RefusedAttempt[] }[] = [];
   for (const j of await store.listNodes({ graph: "prd", kind: "job" })) {
-    const refusals = await refusedAttempts(store, j.id);
-    if (refusals.length >= ATTEMPT_LIMIT) out.push({ job: j.id, refusals });
+    if (await isEscalated(store, j.id)) out.push({ job: j.id, refusals: await refusedAttempts(store, j.id) });
   }
   return out.sort((a, b) => a.job.localeCompare(b.job, "en", { numeric: true }));
 }

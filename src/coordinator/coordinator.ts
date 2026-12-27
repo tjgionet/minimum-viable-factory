@@ -11,7 +11,8 @@ import { randomUUID } from "node:crypto";
 import type { CheckType, GraphNode, GraphStore } from "../store/graph-store.ts";
 import { frontierJobs, intentsFor } from "./frontier.ts";
 
-export { ATTEMPT_LIMIT, frontierJobs } from "./frontier.ts";
+export { ATTEMPT_LIMIT } from "../store/attempts.ts";
+export { frontierJobs } from "./frontier.ts";
 
 /** Dispatches the top job on the frontier as one intent. Reuses the job's open intent if it has one. */
 export async function dispatchNext(store: GraphStore, requiredChecks: readonly CheckType[], now: Date): Promise<{ jobId: string; intentId: string } | undefined> {

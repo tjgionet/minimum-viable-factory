@@ -11,12 +11,13 @@
 //     challenges wait for the owner ("waiting_for_owner"): the product owner does not revise it either. The owner
 //     dismisses each one, or sends the job back, which grants it one more round from then on (sendBack below). Only
 //     the owner can send a job back, with a reason, and only a job that is waiting;
-//   - a job the gate refused ATTEMPT_LIMIT times is waiting for the owner too (J-115): a send-back resets its count
+//   - a job that has used its re-queues is waiting for the owner too (J-115): a send-back resets its count
 //     of refused attempts (src/store/attempts.ts).
 // Tests: tests/J-103/rounds.test.ts.
 import { randomUUID } from "node:crypto";
 import type { GraphStore } from "../store/graph-store.ts";
-import { ATTEMPT_LIMIT, isEscalated } from "../store/attempts.ts";
+import { isEscalated } from "../store/attempts.ts";
+import { challengesRaisedOn } from "../store/challenges.ts";
 
 export const ROUND_LIMIT = 2;
 
@@ -96,9 +97,8 @@ export async function countRounds(store: GraphStore, jobIds: readonly string[]):
 /** The open criteria challenges on a job. */
 async function openCriteria(store: GraphStore, jobId: string): Promise<WaitingChallenge[]> {
   const out: WaitingChallenge[] = [];
-  for (const e of await store.listEdges({ kind: "challenges", dst: jobId })) {
-    const n = await store.getNode(e.src);
-    if (n?.status !== "open" || n.payload?.["challenge"] !== "criteria") continue;
+  for (const n of await challengesRaisedOn(store, jobId)) {
+    if (n.payload?.["challenge"] !== "criteria") continue;
     const missing = n.payload["missing"];
     out.push({ id: n.id, job: jobId, missing: typeof missing === "string" ? missing : (n.title ?? "") });
   }
@@ -145,7 +145,7 @@ export async function sendBack(store: GraphStore, jobId: string, d: { by: string
   const { held } = await reviewHolds(store, [jobId], ctx.tested ?? new Set());
   const escalated = await isEscalated(store, jobId);
   if (held.get(jobId) !== HOLDS.waitingForOwner && !escalated) {
-    return { ok: false, reason: SEND_BACK_REFUSALS.notWaiting, detail: `${jobId} has no challenge waiting for the owner, and was not refused ${ATTEMPT_LIMIT} times` };
+    return { ok: false, reason: SEND_BACK_REFUSALS.notWaiting, detail: `${jobId} has no challenge waiting for the owner, and has attempts left` };
   }
   const id = randomUUID();
   await store.addNode({

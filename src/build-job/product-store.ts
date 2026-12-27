@@ -330,6 +330,11 @@ export async function productStore(jobs: readonly ProductJob[], records?: ReadSt
       return t;
     }
     : records;
+  // J-185: a challenge may name a criterion a revision has since removed; it is history, and the records still load.
+  for (const line of through ? ((await through("edges.jsonl")) ?? "").split("\n") : []) {
+    const gone = /"kind":"challenges"/.test(line) ? /"dst":"(J-[0-9]{1,6}#[0-9]{1,3}|PRD-[0-9]{3,6}-C[0-9]{1,3})"/.exec(line)?.[1] : undefined;
+    if (gone !== undefined && !(await store.getNode(gone))) await store.addNode({ id: gone, graph: "prd", kind: CRITERION_NODE, title: gone, status: "superseded", payload: { history: true } });
+  }
   if (through) await replayInto(store, through, admitProductRecord(jobs));
   // J-135, J-137: each test proves the criteria its latest record of any check type names, where they are nodes.
   for (const t of await store.listNodes({ graph: "exploration", kind: "test" })) {
