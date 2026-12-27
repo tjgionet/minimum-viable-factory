@@ -20,7 +20,7 @@ on:
         required: true
         type: string
 
-# One paid run at a time, so no two are checked against the same money (ADR-0048).
+# One paid run at a time (ADR-0051 point 4).
 concurrency:
   group: paid-run
   cancel-in-progress: false
@@ -51,7 +51,6 @@ jobs:
       FACTORY_MODEL_ID: ${{ vars.FACTORY_MODEL_ID }}
       FACTORY_CAP_CALLS: ${{ vars.FACTORY_CAP_CALLS }}
       FACTORY_CAP_TOKENS: ${{ vars.FACTORY_CAP_TOKENS }}
-      FACTORY_CAP_COST_USD: ${{ vars.FACTORY_CAP_COST_USD }}
       FACTORY_CAP_MINUTES: ${{ vars.FACTORY_CAP_MINUTES }}
       OUTCOME: ${{ inputs.outcome }}
     steps:

@@ -47,7 +47,11 @@ export interface ModelResponse {
   cacheReadTokens?: number;
 }
 
-export type Model = (request: ModelRequest) => Promise<ModelResponse>;
+export interface Model {
+  (request: ModelRequest): Promise<ModelResponse>;
+  /** The most the call may cost, known before it is made (J-194, ADR-0051). */
+  mostUsd?(request: ModelRequest): number;
+}
 
 /** A model call that failed; usage is what it cost when the provider reported it (kit E12: every call has a cost). */
 export class ModelCallError extends Error {
@@ -73,20 +77,25 @@ export interface RunOptions {
 
 export class CapReached extends Error {
   readonly cap: NonNullable<RunRecord["cap"]>;
-  constructor(cap: NonNullable<RunRecord["cap"]>) {
+  /** What stopped the run, for its log and summary. */
+  readonly why: string;
+  /** The most the call that did not fit the month could have cost. */
+  readonly needsUsd?: number;
+  constructor(cap: NonNullable<RunRecord["cap"]>, budget?: { why: string; needsUsd: number }) {
     super(`run cap reached: ${cap}`);
     this.cap = cap;
+    this.why = budget?.why ?? `the run's ${cap} cap was reached`;
+    if (budget !== undefined) this.needsUsd = budget.needsUsd;
   }
 }
 
 const VARIABLES = {
   calls: "FACTORY_CAP_CALLS",
   tokens: "FACTORY_CAP_TOKENS",
-  costUsd: "FACTORY_CAP_COST_USD",
   minutes: "FACTORY_CAP_MINUTES",
 } as const;
 
-/** The run's caps from repository variables. All four must be set to positive numbers: no cap means no run. */
+/** The run's caps from repository variables. All three must be set to positive numbers: no cap means no run. Dollars are the project's budget's (ADR-0051). */
 export function capsFromEnv(env: Record<string, string | undefined>, now: Date): RunCaps {
   const read = (name: string): number => {
     const raw = env[name];
@@ -97,7 +106,6 @@ export function capsFromEnv(env: Record<string, string | undefined>, now: Date):
   return {
     calls: read(VARIABLES.calls),
     tokens: read(VARIABLES.tokens),
-    costUsd: read(VARIABLES.costUsd),
     deadline: new Date(now.getTime() + read(VARIABLES.minutes) * 60_000),
   };
 }
@@ -124,7 +132,6 @@ export async function runLoop(o: RunOptions): Promise<RunRecord> {
   const capReached = (): NonNullable<RunRecord["cap"]> | undefined => {
     if (usage.calls >= o.caps.calls) return "calls";
     if (usage.tokens >= o.caps.tokens) return "tokens";
-    if (usage.costUsd >= o.caps.costUsd) return "cost";
     if (now().getTime() >= o.caps.deadline.getTime()) return "deadline";
     return undefined;
   };

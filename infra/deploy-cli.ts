@@ -1,7 +1,7 @@
 // npm run infra:deploy -- FactoryAgentAccess --email you@example.com --monthly-budget-usd 50 --model-id <arn> [--region us-east-1] [--apply]
 // npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency]
 //   [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn> [--github-app-id <id>]] [--region us-east-1] [--apply]
-//   [--status-repository <owner/name> --required-checks <type,type> [--status-ref <branch>] [--every-project --run-cap-usd <n> [--email <address>]]]
+//   [--status-repository <owner/name> --required-checks <type,type> [--status-ref <branch>] [--every-project [--email <address>]]]
 // Without the four front flags, front refuses every request (as J-700 deployed it); with them, it runs the console.
 // With --status-repository and --required-checks (and the front flags), the page shows that product's status (J-705).
 // npm run infra:deploy -- FactoryArtifacts [--region us-east-1] [--apply]   (the bucket for templates over the inline limit)
@@ -27,7 +27,7 @@ const USAGE = [
   "       npm run infra:deploy -- FactoryAgentAccess --email <address> --monthly-budget-usd <n> --model-id <arn> [--region <r>] [--apply]",
   "       npm run infra:deploy -- FactoryConsole --model-id <arn> --front-reserved-concurrency <n> [--skip-reserved-concurrency]",
   "         [--owner-id <github user id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn>] [--region <r>] [--apply]",
-  "         [--status-repository <owner/name> --required-checks <type,type> [--status-ref <branch>] [--every-project --run-cap-usd <n> [--email <address>]]]",
+  "         [--status-repository <owner/name> --required-checks <type,type> [--status-ref <branch>] [--every-project [--email <address>]]]",
 ].join("\n");
 const STACKS = ["FactoryAgentAccess", "FactoryConsole", "FactoryArtifacts", "FactoryGate"];
 if (stackName === undefined || !STACKS.includes(stackName)) throw new Error(USAGE);
@@ -109,7 +109,7 @@ if (stackName === "FactoryArtifacts") {
     }),
     ...(appId === undefined ? {} : { pusher: { appId: Number(appId) } }),
     // J-181: the chat spends from its project's budget, whatever project the page shows.
-    ...(status?.everyProject === true ? { chatSpend: { runCapUsd: Number(flags.one("run-cap-usd")), agentSubject: readSubject() } } : {}),
+    ...(status?.everyProject === true ? { chatSpend: { agentSubject: readSubject() } } : {}),
     ...(flags.one("email") === undefined ? {} : { mailbox: { email: flags.one("email")! } }), // J-179
   });
   if (given.length === 0) console.log("front will refuse every request: the four front flags were not given.");

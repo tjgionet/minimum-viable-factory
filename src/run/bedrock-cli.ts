@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { costUsd } from "../console/spend.ts";
-import { ModelCallError, type Model, type ModelTool, type ToolCall } from "./run.ts";
+import { ModelCallError, type Model, type ModelRequest, type ModelResponse, type ModelTool, type ToolCall } from "./run.ts";
 
 export type Exec = (args: string[], request: string) => { status: number | null; stdout: string; stderr: string };
 
@@ -68,10 +68,13 @@ const toolSpec = (t: ModelTool) => ({ toolSpec: { name: t.name, description: t.d
 const imageBlocks = (images: readonly { format: "png"; bytes: Uint8Array }[] | undefined) =>
   (images ?? []).map((i) => ({ image: { format: i.format, source: { bytes: Buffer.from(i.bytes).toString("base64") } } }));
 
+/** More than Claude counts for one image, whatever its size, and for what Bedrock adds around a request, such as its tool instructions. */
+const IMAGE_TOKENS = 5_000, AROUND_TOKENS = 2_000;
+
 export function bedrockCliModel(o: { modelId: string; region: string; maxTokens: number; tool?: ForcedTool; exec?: Exec }): Model {
   costUsd(o.modelId, 0, 0); // throws now, before any call, if the model has no price
   const exec = o.exec ?? awsExec();
-  return async (request) => {
+  const converse = (request: ModelRequest) => {
     // J-113 (ADR-0031): a request with tools is one turn of a tool-use conversation; the turns so far follow the prompt.
     const tools = request.tools;
     const turns = request.turns ?? [];
@@ -99,6 +102,16 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
       inferenceConfig: { maxTokens: o.maxTokens },
       ...(toolConfig === undefined ? {} : { toolConfig }),
     });
+    return { tools, toolConfig, input };
+  };
+  // J-194 (ADR-0051): no text has more tokens than bytes, and all of it may be written to the cache, the dearest way to send it.
+  const mostUsd = (request: ModelRequest): number => {
+    const images = [...(request.images ?? []), ...(request.turns ?? []).flatMap((t) => t.results.flatMap((r) => r.images ?? []))];
+    const bytes = Buffer.byteLength(converse(request).input, "utf8") - images.reduce((n, i) => n + 4 * Math.ceil(i.bytes.length / 3), 0);
+    return costUsd(o.modelId, 0, o.maxTokens, { readTokens: 0, writeTokens: bytes + images.length * IMAGE_TOKENS + AROUND_TOKENS });
+  };
+  const model = async (request: ModelRequest): Promise<ModelResponse> => {
+    const { tools, toolConfig, input } = converse(request);
     const r = exec(converseArgs(o.region), input);
     if (r.status !== 0) {
       throw new ModelCallError(`Bedrock refused the call: ${(r.stderr || "no message").trim().split("\n")[0]!.slice(0, 300)}`);
@@ -165,4 +178,5 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
       ...(cache.readTokens > 0 ? { cacheReadTokens: cache.readTokens } : {}),
     };
   };
+  return Object.assign(model, { mostUsd });
 }

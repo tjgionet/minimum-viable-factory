@@ -1,6 +1,7 @@
-// J-181 (ADR-0048 point 5): what the console's chat has spent of a project's month, kept outside the project's public
-// records: one item per project and month, in a table only the console writes. Amounts are whole millionths of a dollar,
-// so adding never rounds. It reads no file, so the console can carry it. Tests: tests/J-181.
+// J-181, J-194 (ADR-0051): what a project's month has spent, or set aside for a call under way, by the console's chat and
+// by the paid runs: one item per project and month, in a table they share. micros is all of it; runs is the runs' part.
+// Amounts are whole millionths of a dollar, so adding never rounds. It reads no file, so the console can carry it.
+// Tests: tests/J-181, tests/J-194.
 
 export const CHAT_SPEND_TABLE = "factory-chat-spend";
 export const monthKey = (product: string, month: string) => `${product.toLowerCase()}#${month}`;
@@ -8,30 +9,36 @@ export const monthKey = (product: string, month: string) => `${product.toLowerCa
 export const toMicros = (usd: number) => Math.ceil(Math.round(usd * 1e9) / 1e3);
 
 /** The dollars in the table's item, as the AWS SDK and the AWS CLI both give it; none is $0. Anything else is unreadable. */
-export function chatUsdOf(item: unknown): number {
+export function spentUsdOf(item: unknown, part: "micros" | "runs" = "micros"): number {
   if (item === undefined || item === null) return 0;
-  const n = Number((item as { micros?: { N?: unknown } }).micros?.N);
-  if (!Number.isSafeInteger(n) || n < 0) throw new Error("the chat's spending is not an amount");
+  const field = (item as Record<string, { N?: unknown } | undefined>)[part];
+  if (part === "runs" && field === undefined) return 0; // only the chat has spent
+  const n = Number(field?.N);
+  if (!Number.isSafeInteger(n) || n < 0) throw new Error("the month's spending is not an amount");
   return n / 1e6;
 }
 
-/** The workflows that spend a project's money, and how many of their jobs may each cost a run's whole cap (ADR-0012). */
-export const PAID_WORKFLOWS: Readonly<Record<string, number>> = Object.freeze({
-  ".github/workflows/build-job.yml": 2, ".github/workflows/design-review.yml": 2, ".github/workflows/product-owner.yml": 1,
-  ".github/workflows/product-owner-revise.yml": 1, ".github/workflows/reviewer.yml": 1,
-});
-/** A finished run's record can take this long to show where the console reads it. */
-const RECORD_SHOWS_AFTER_MS = 10 * 60_000;
+/** One conditional write: adds usd to the month if its total then stays within limitUsd. Undefined if it never could. */
+export function reserveWrite(o: { table: string; project: string; month: string; usd: number; limitUsd: number; by: "chat" | "run" }) {
+  const micros = toMicros(o.usd);
+  const room = Math.floor(Math.round(o.limitUsd * 1e9) / 1e3) - micros;
+  if (room < 0) return undefined;
+  return {
+    TableName: o.table, Key: { id: { S: monthKey(o.project, o.month) } },
+    UpdateExpression: o.by === "run" ? "ADD #micros :usd, #runs :usd" : "ADD #micros :usd", ConditionExpression: "attribute_not_exists(#micros) OR #micros <= :room",
+    ExpressionAttributeNames: { "#micros": "micros", ...(o.by === "run" ? { "#runs": "runs" } : {}) },
+    ExpressionAttributeValues: { ":usd": { N: String(micros) }, ":room": { N: String(room) } },
+  };
+}
 
-/** The most the paid runs may cost whose records do not show yet: those not finished, or finished moments ago. */
-export function unrecordedRunsUsd(workflowRuns: unknown, capUsd: number, now: Date): number {
-  if (!Array.isArray(workflowRuns)) throw new Error("GitHub's list of runs is not a list");
-  let jobs = 0;
-  for (const r of workflowRuns as { path?: unknown; status?: unknown; updated_at?: unknown }[]) {
-    const paid = PAID_WORKFLOWS[String(r?.path ?? "").split("@")[0]!];
-    if (paid === undefined) continue;
-    const ended = r.status === "completed" ? Date.parse(String(r.updated_at)) : NaN;
-    if (!(now.getTime() - ended > RECORD_SHOWS_AFTER_MS)) jobs += paid;
-  }
-  return jobs * capUsd;
+/** Once a call's cost is known: the difference from what was set aside. Undefined if there is none. Never less than was spent. */
+export function settleWrite(o: { table: string; project: string; month: string; heldUsd: number; spentUsd: number; by: "chat" | "run" }) {
+  const micros = toMicros(o.spentUsd) - toMicros(o.heldUsd);
+  if (micros === 0) return undefined;
+  return {
+    TableName: o.table, Key: { id: { S: monthKey(o.project, o.month) } },
+    UpdateExpression: o.by === "run" ? "ADD #micros :usd, #runs :usd" : "ADD #micros :usd",
+    ExpressionAttributeNames: { "#micros": "micros", ...(o.by === "run" ? { "#runs": "runs" } : {}) },
+    ExpressionAttributeValues: { ":usd": { N: String(micros) } },
+  };
 }

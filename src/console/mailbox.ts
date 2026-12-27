@@ -29,8 +29,6 @@ export interface MailboxSource {
   open(repository: string): { status: StatusSource };
   budgets(): Promise<BudgetApproval[]>;
   rules(): Promise<Rules>;
-  /** The most one paid run may cost: with less than that left, none starts. */
-  runCapUsd: number;
   chat?: ChatLedger;
   failed(e: unknown): void;
 }
@@ -70,12 +68,17 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
       }
 
       const month = now.toISOString().slice(0, 7);
-      const chat = await s.chat?.spent(project, month);
-      const m = monthBudget({ product: project, budgets, runs: await store.listRuns(), ...(chat === undefined ? {} : { chatUsd: chat }), now });
-      if (m.budget === undefined || m.left < s.runCapUsd) {
+      const [table, byRuns] = s.chat === undefined ? [] : await Promise.all([s.chat.spent(project, month), s.chat.byRuns(project, month)]);
+      const chat = table === undefined ? 0 : Math.max(0, table - byRuns!);
+      const runs = await store.listRuns();
+      const m = monthBudget({ product: project, budgets, runs, ...(table === undefined ? {} : { tableUsd: table }), now });
+      // J-194: the last run this month, if the budget stopped it, needs this much for its next call.
+      const last = runs.filter((r) => r.startedAt.toISOString().startsWith(month)).sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0];
+      const needs = last?.cap === "budget" ? last.needsUsd ?? 0 : 0;
+      if (m.budget === undefined || m.left <= 0 || m.left < needs) {
         out.push(entry({ kind: "budget", project, subject: month }, [m.budget ?? null, m.spent], {
           title: m.budget === undefined ? `No budget for ${month}` : `The budget for ${month} is reached`,
-          blocked: m.budget === undefined ? "No paid run starts, and the chat cannot spend." : `No paid run starts: one may cost up to ${dollars(s.runCapUsd)}. The chat stops when a message no longer fits.`,
+          blocked: m.budget === undefined ? "No paid run starts, and the chat cannot spend." : m.left <= 0 ? "No paid run starts, and the chat cannot spend." : `The last run stopped: its next call may cost up to ${dollars(needs)}, and ${dollars(m.left)} is left.`,
           evidence: [{ text: `${dollars(m.spent)} spent of ${m.budget === undefined ? "no budget" : dollars(m.budget)}${chat ? `, ${dollars(chat)} of it by the chat` : ""}.` }],
         }));
       }

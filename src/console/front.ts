@@ -418,7 +418,7 @@ export function frontApp(d: FrontDeps) {
       // J-191: without them the chat goes on and says so: the paid run checks the outcome against them again.
       const constraints: KnownConstraints | undefined = await d.constraints?.().catch((e) => { failed("constraints_failed", e); return "unreadable" as const; });
 
-      // J-181 (ADR-0048 point 5): the most this message may cost is set aside in its project's month first.
+      // J-181 (ADR-0051 point 5): the most this message may cost is set aside in its project's month first.
       let held: Held | undefined;
       if (d.budget !== undefined) {
         if (project === undefined || d.meter === undefined) return send(open, 503, "The chat's budget is not set up.");

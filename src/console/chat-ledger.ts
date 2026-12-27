@@ -1,36 +1,30 @@
 // J-181: the chat's ledger over DynamoDB, with the AWS SDK the Lambda runtime provides. Tests: tests/J-181.
-import { chatUsdOf, monthKey, toMicros } from "../run/chat-spend.ts";
+import { monthKey, reserveWrite, settleWrite, spentUsdOf } from "../run/chat-spend.ts";
 import type { ChatLedger } from "./chat-budget.ts";
 
 export function chatLedger(o: { ddb: any; db: { send(command: unknown): Promise<any> }; table: string }): ChatLedger {
   const key = (project: string, month: string) => ({ TableName: o.table, Key: { id: { S: monthKey(project, month) } } });
   return {
     async spent(project, month) {
-      return chatUsdOf((await o.db.send(new o.ddb.GetItemCommand({ ...key(project, month), ConsistentRead: true }))).Item);
+      return spentUsdOf((await o.db.send(new o.ddb.GetItemCommand({ ...key(project, month), ConsistentRead: true }))).Item);
+    },
+    async byRuns(project, month) {
+      return spentUsdOf((await o.db.send(new o.ddb.GetItemCommand({ ...key(project, month), ConsistentRead: true }))).Item, "runs");
     },
     async reserve(project, month, usd, limitUsd) {
-      const micros = toMicros(usd);
-      const room = Math.floor(Math.round(limitUsd * 1e9) / 1e3) - micros;
-      if (room < 0) return false;
+      const write = reserveWrite({ table: o.table, project, month, usd, limitUsd, by: "chat" });
+      if (write === undefined) return false;
       try {
-        await o.db.send(new o.ddb.UpdateItemCommand({
-          ...key(project, month), UpdateExpression: "ADD #micros :usd", ConditionExpression: "attribute_not_exists(#micros) OR #micros <= :room",
-          ExpressionAttributeNames: { "#micros": "micros" }, ExpressionAttributeValues: { ":usd": { N: String(micros) }, ":room": { N: String(room) } },
-        }));
+        await o.db.send(new o.ddb.UpdateItemCommand(write));
         return true;
       } catch (e) {
         if ((e as { name?: unknown } | null)?.name === "ConditionalCheckFailedException") return false;
         throw e;
       }
     },
-    async giveBack(project, month, usd) {
-      // Rounded down, as what is counted is rounded up.
-      const micros = Math.floor(Math.round(usd * 1e9) / 1e3);
-      if (micros <= 0) return;
-      await o.db.send(new o.ddb.UpdateItemCommand({
-        ...key(project, month), UpdateExpression: "ADD #micros :usd",
-        ExpressionAttributeNames: { "#micros": "micros" }, ExpressionAttributeValues: { ":usd": { N: String(-micros) } },
-      }));
+    async settle(project, month, heldUsd, spentUsd) {
+      const write = settleWrite({ table: o.table, project, month, heldUsd, spentUsd, by: "chat" });
+      if (write !== undefined) await o.db.send(new o.ddb.UpdateItemCommand(write));
     },
   };
 }

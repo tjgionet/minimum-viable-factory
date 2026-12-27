@@ -143,7 +143,7 @@ export async function designReviewForOutcome(o: {
       reviews.push({ job: w.job.id, runLink: w.runLink, findings: r.findings.map((f) => ({ what: f.what, why: f.why })), viewed: r.viewed, used: r.used });
     }
   } catch (e) {
-    if (e instanceof CapReached) return refused(DESIGN_RUN_REFUSALS.capReached, `the run's ${e.cap} cap was reached`);
+    if (e instanceof CapReached) return refused(DESIGN_RUN_REFUSALS.capReached, e.why);
     throw e;
   }
   return { ok: true, patch: { repository, outcome: o.outcomeFile, reviews }, skipped, usage: { ...meter.usage } };

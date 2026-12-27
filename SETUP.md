@@ -144,10 +144,10 @@ Deploy again with the values the script printed: your GitHub user ID, the app's 
 npm run infra:deploy -- FactoryConsole <the 4.1 flags> --owner-id <id> --github-client-id <id> --repository <owner/name> --chat-model-id <arn> --github-app-id <id> --apply
 ```
 
-Without `--github-app-id`, approving an outcome is refused. To show a product's status, add `--status-repository <owner/name> --required-checks integration --status-ref factory-state`; with `--every-project --run-cap-usd <the variable FACTORY_CAP_COST_USD>` too, the page has its two views and shows any project, that one first, and the chat spends from the chosen project's budget (J-181). Then, once, let the paid runs read what the chat has spent; until this is set, none starts:
+Without `--github-app-id`, approving an outcome is refused. To show a product's status, add `--status-repository <owner/name> --required-checks integration --status-ref factory-state`; with `--every-project` too, the page has its two views and shows any project, that one first, and the chat spends from the chosen project's budget (J-181). Then, once, let the paid runs count what they spend in the same place (J-194); until this is set, none starts:
 
 ```sh
-gh variable set FACTORY_CHAT_SPEND_ROLE_ARN --body "$(aws iam get-role --role-name factory-chat-spend-reader --query Role.Arn --output text)"
+gh variable set FACTORY_CHAT_SPEND_ROLE_ARN --body "$(aws iam get-role --role-name factory-month-spend --query Role.Arn --output text)"
 ```
 
 With `--email <address>` as well, AWS emails you once for each new decision that waits for you (J-179). **YOU:** click **Confirm subscription** in the email AWS sends first; until you do, the console lists what waits, and no email comes.
