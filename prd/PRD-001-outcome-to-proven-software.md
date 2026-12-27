@@ -435,6 +435,14 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Asked for by the owner, 2026-12-27: "this should work from the console". After Pong's second review nine jobs waited, with 12 findings. The console offers only to send a job back, takes one answer at a time, and the next one waits until the gate has merged it, on a schedule that is often hours late. The answers were given in chat, and an agent sent the jobs back by hand.
 - Test: a project's waiting jobs are shown together, each finding in plain words with a suggested answer; the owner can answer or dismiss each finding, with a reason, and confirm them all once; one change holds them all, and is applied without waiting for a schedule; an answer to a finding that has changed since is refused, and the others stand.
 
+### J-197 A job's file that does not parse is refused (ADR-0005, ADR-0041)
+- Found 2026-12-27: Pong's first tests held a syntax error. Tests merge while the product's checks are red, so the gate merged and locked them, and no code could pass ([pull request](https://github.com/tjgionet/pong/pull/3)).
+- Test: a test or source file that is not valid TypeScript is refused with its path and what is wrong, by the agent's job and by the gate; one that only imports code not written yet is not.
+
+### J-198 The product owner plans no job for what is already there (ADR-0029, ADR-0044)
+- Found 2026-12-27: the first of Pong's 13 jobs only restated enterprise requirements, decisions and the starter files, and all the others waited for it.
+- Test: the product owner's instructions say that the factory checks each constraint itself and what a new repository starts with, and to write no criterion or job that only restates either.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
