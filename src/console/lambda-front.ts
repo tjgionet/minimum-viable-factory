@@ -17,6 +17,7 @@ import { chatLedger } from "./chat-ledger.ts";
 import type { ChatBudget } from "./chat-budget.ts";
 import { unrecordedRunsUsd } from "../run/chat-spend.ts";
 import { replayState } from "../store/records.ts";
+import { githubConstraints } from "./constraints.ts";
 import { githubRules, readMailbox, tellOwner, type Mailbox, type Told } from "./mailbox.ts";
 
 export interface Runtime {
@@ -239,6 +240,7 @@ export function makeHandler(rt: Runtime) {
   };
 
   const handle = frontApp({
+    constraints: githubConstraints({ fetch: rt.fetch, factoryRepository: config.repository }),
     ...(mailbox === undefined ? {} : { mailbox }),
     ...(invokePusher === undefined ? {} : { answer: invokePusher }),
     ...(budget === undefined ? {} : { budget }),

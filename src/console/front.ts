@@ -8,7 +8,8 @@
 import { randomBytes } from "node:crypto";
 import { COOKIE_NAME, STATE_COOKIE_NAME, completeSignIn, guard, startSignIn, type GitHubApi } from "./session.ts";
 import { newFileDiff, sha256Hex } from "./diff.ts";
-import { chat, firstCallBytes, type DraftStore, type Model } from "./chat.ts";
+import { chat, firstCallBytes, type DraftStore, type KnownConstraints, type Model } from "./chat.ts";
+import type { Constraint } from "../planning/constraint-text.ts";
 import { startMessage, type ChatBudget, type Held } from "./chat-budget.ts";
 import { runButton } from "./run-link.ts";
 import { SPEND_CAP_REACHED, capReached, dayOf, meteredModel, type Meter } from "./spend.ts";
@@ -45,6 +46,8 @@ export interface FrontDeps {
   meter?: Meter;
   /** The project's month, which the chat spends from (J-181). The deployed front always has one. */
   budget?: ChatBudget;
+  /** What every product must keep, for the chat (J-191). The deployed front always has it. */
+  constraints?(): Promise<Constraint[]>;
   /** Passes an approval to pusher (J-703). Without it, approval is not set up. */
   approve?(request: { session: string; draftId: string; sha256: string }): Promise<{ ok: boolean; pr?: string; reason?: string }>;
   /** The product repository whose records the page shows (J-705). Without it, the status is not set up. */
@@ -144,6 +147,7 @@ approve.addEventListener("click", async () => {
     `<section id="log" aria-live="polite"></section>` +
     `<form id="chat"${chosen === undefined ? "" : ` data-repository="${escape(chosen.repository)}"`}><textarea id="text" rows="4" cols="60" aria-label="Message to the product owner"></textarea>` +
     `<button type="submit">Send</button></form>` +
+    `<p>Every project must also keep the <a href="https://github.com/${escape(repository)}/tree/main/enterprise" target="_blank" rel="noopener noreferrer">enterprise requirements</a>.</p>` +
     `<section id="draft" hidden><h2>Draft</h2><pre id="diff"></pre><button id="approve" type="button">Approve</button> <span id="result"></span></section>` +
     status + results, script + (chosen === undefined ? "" : PROJECT_SCRIPT));
 }
@@ -411,11 +415,14 @@ export function frontApp(d: FrontDeps) {
         return send(open, 429, capReached().message);
       }
 
+      // J-191: without them the chat goes on and says so: the paid run checks the outcome against them again.
+      const constraints: KnownConstraints | undefined = await d.constraints?.().catch((e) => { failed("constraints_failed", e); return "unreadable" as const; });
+
       // J-181 (ADR-0048 point 5): the most this message may cost is set aside in its project's month first.
       let held: Held | undefined;
       if (d.budget !== undefined) {
         if (project === undefined || d.meter === undefined) return send(open, 503, "The chat's budget is not set up.");
-        const start = await startMessage(d.budget, { project: project.repository, modelId: d.config.modelId, now, inputBytes: firstCallBytes({ conversation: saved?.conversation ?? [], text, project: project.repository }) });
+        const start = await startMessage(d.budget, { project: project.repository, modelId: d.config.modelId, now, inputBytes: firstCallBytes({ conversation: saved?.conversation ?? [], text, project: project.repository, ...(constraints === undefined ? {} : { constraints }) }) });
         if (!start.ok) {
           d.log(JSON.stringify({ fn: "front", outcome: "refused", reason: start.reason, ...(start.error === undefined ? {} : { error: start.error instanceof Error ? start.error.name : "unknown" }) }));
           return send(open, start.reason === "budget_unreadable" ? 503 : 402, start.message);
@@ -432,6 +439,7 @@ export function frontApp(d: FrontDeps) {
         };
         if (draftId !== undefined) args.draftId = draftId;
         if (project !== undefined) args.project = project.repository;
+        if (constraints !== undefined) args.constraints = constraints;
         await chat(args);
       } catch (e) {
         if (e instanceof Error && e.name === SPEND_CAP_REACHED) {

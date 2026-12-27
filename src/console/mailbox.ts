@@ -6,6 +6,7 @@ import { ALLOWED, type AnswerKind, type Question } from "./answer.ts";
 import type { ChatLedger } from "./chat-budget.ts";
 import { bindsProducts, parseOnProducts, parseRequirement, requirementOwner, type EnterpriseMandate } from "../enterprise/mandate-text.ts";
 import { parseWaivers, waiversFor, type MandateWaiver } from "../enterprise/waiver-text.ts";
+import { factoryFiles } from "./factory-files.ts";
 import { mandateStatus } from "../proof/tree.ts";
 import { monthBudget, type BudgetApproval } from "../run/month-budget.ts";
 import { waitingJobs } from "../reviewer/waiting.ts";
@@ -99,27 +100,9 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
 
 /** Reads the factory's mandates and waivers from its public main, with no credential. A file is read again only when it changes. */
 export function githubRules(o: { fetch: (url: string, init?: any) => Promise<any>; factoryRepository: string }): () => Promise<Rules> {
-  const texts = new Map<string, Promise<string>>();
-  const raw = (path: string, sha: string) => {
-    const key = `${path}@${sha}`;
-    let t = texts.get(key);
-    if (t === undefined) {
-      t = o.fetch(`https://raw.githubusercontent.com/${o.factoryRepository}/main/${path}`, { method: "GET" }).then(async (res: any) => {
-        if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
-        return String(await res.text());
-      });
-      t.catch(() => texts.delete(key));
-      texts.set(key, t);
-    }
-    return t;
-  };
+  const files = factoryFiles(o);
   return async () => {
-    const res = await o.fetch(`https://api.github.com/repos/${o.factoryRepository}/git/trees/main?recursive=1`, { method: "GET", headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" } });
-    if (!res.ok) throw new Error(`GitHub answered ${res.status} for the factory's files`);
-    const tree = (await res.json()) as { tree?: { path?: unknown; sha?: unknown }[]; truncated?: unknown };
-    if (!Array.isArray(tree.tree) || tree.truncated === true) throw new Error("GitHub did not list all of the factory's files");
-    const files = tree.tree.map((f) => ({ path: String(f.path), sha: String(f.sha) })).sort((a, b) => (a.path < b.path ? -1 : 1));
-    const read = (shape: RegExp) => Promise.all(files.flatMap((f) => { const m = shape.exec(f.path); return m === null ? [] : [raw(f.path, f.sha).then((text) => ({ id: m[1]!, text }))]; }));
+    const read = await files();
     const [requirements, adrs, waivers] = await Promise.all([
       read(/^enterprise\/([^/]+)\/requirement\.json$/), read(/^adr\/(ADR-[0-9]{4})-[^/]*\.md$/), read(/^(enterprise\/waivers\.json)$/),
     ]);
