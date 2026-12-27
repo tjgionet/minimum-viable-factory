@@ -21,13 +21,25 @@ export type EarlyPass =
 type Call = (path: string) => Promise<Response>;
 type ReadReports = (runLink: string, artifact: "test-report") => Promise<{ ok: true; files: { "unit.txt"?: string; "playwright.json"?: string } } | { ok: false; detail: string }>;
 
-/** Whether the job's tests passed at the commit that first added them to main. */
+/** Whether the job's tests passed at the commit that first added them to main, or the first after it that CI ran. */
 export async function earlyPassCheck(o: { call: Call; job: string; readReports: ReadReports }): Promise<EarlyPass> {
   const commitsRes = await o.call(`/commits?path=${encodeURIComponent(`tests/${o.job}`)}&sha=main&per_page=100`);
   if (!commitsRes.ok) return { status: "pending", detail: `GitHub refused listing the commits of tests/${o.job} (${commitsRes.status})` };
   const commits = (await commitsRes.json()) as { sha: string }[];
   if (!Array.isArray(commits) || commits.length === 0) return { status: "clear", detail: `no commit on main added tests/${o.job}` };
-  const commit = commits[commits.length - 1]!.sha;
+  // J-200: a job's files are committed one at a time and CI runs at the last, so the oldest commit that has a test check.
+  let commit = commits[commits.length - 1]!.sha;
+  let run: { name: string; status: string; conclusion: string | null } | undefined;
+  for (const { sha } of [...commits].reverse()) {
+    // A later commit GitHub does not answer for counts as having no check yet: the merge waits, and is asked again.
+    const checks = await readCheckRuns(o.call, sha).catch((e: Error) => {
+      if (sha === commit) throw e;
+      return { ok: false as const, detail: e.message };
+    });
+    if (!checks.ok) return { status: "pending", detail: checks.detail };
+    run = checks.runs.find((r) => r.name === "test");
+    if (run !== undefined) { commit = sha; break; }
+  }
 
   const treeRes = await o.call(`/git/trees/${commit}?recursive=1`);
   if (!treeRes.ok) return { status: "pending", detail: `GitHub refused reading the files at ${commit} (${treeRes.status})` };
@@ -35,9 +47,6 @@ export async function earlyPassCheck(o: { call: Call; job: string; readReports: 
   const files = tree.tree.filter((e) => e.type === "blob" && e.path.startsWith(`tests/${o.job}/`) && TEST_FILE.test(e.path)).map((e) => e.path).sort();
   if (files.length === 0) return { status: "clear", detail: `no test file of ${o.job} at ${commit}` };
 
-  const checks = await readCheckRuns(o.call, commit);
-  if (!checks.ok) return { status: "pending", detail: checks.detail };
-  const run = checks.runs.find((r) => r.name === "test");
   if (run === undefined || run.status !== "completed") return { status: "pending", detail: `waiting for test at ${commit.slice(0, 7)}, where ${o.job}'s tests were added` };
   const runLink = (run as { html_url?: string }).html_url ?? "";
   if (run.conclusion === "success") return { status: "detected", commit, runLink, files };
