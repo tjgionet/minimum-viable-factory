@@ -149,6 +149,8 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-192 | A change to an approved outcome is made in the console, from the same conversation | J-703, J-190 | ADR-0014 | open |
 | J-193 | An approved outcome is planned, reviewed and built without the owner starting each run | J-176, J-179, J-181 | ADR-0002, ADR-0012, ADR-0014, ADR-0022, ADR-0048 | open |
 | J-194 | A project's budget is its only limit in dollars | J-176, J-181 | ADR-0012, ADR-0048 | open |
+| J-195 | A new project's first outcome can be planned and built | J-133, J-153, J-180 | ADR-0045 | open |
+| J-196 | Everything that waits for the owner can be answered in the console, together | J-179, J-195 | ADR-0049, ADR-0025 | open |
 | J-106 | A first real outcome is met end to end | J-101, J-102, J-103, J-104, J-105 | all | delivered (tictactoe v1 to v8; accepted by the owner, 2026-12-24) |
 
 The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (PRD-001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.
