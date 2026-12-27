@@ -31,6 +31,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: npm run check:deferrals
+      - name: The template repository holds the starter files on main (J-183)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run check:template
 
   # J-142, J-143: the factory's proof. Every ADR criterion names tests the tests job runs, and the consistency step
   # holds every ADR to criteria or concepts, so the factory's tree is green exactly when that job succeeded.

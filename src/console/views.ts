@@ -1,5 +1,6 @@
 // J-178 (ADR-0049): the console's two views of one person's two jobs, and the choice of project. The views grant nothing:
 // they only choose what the page shows. A third page starts a project (J-180). Tests: tests/J-178, tests/J-180.
+import { TEMPLATE_REPOSITORY } from "../config.ts";
 import { monthBudget, type BudgetApproval } from "../run/month-budget.ts";
 import { replayState } from "../store/records.ts";
 import type { Step, StepId } from "../run/project-steps.ts";
@@ -88,8 +89,8 @@ create.addEventListener("click", async () => {
 });`;
 
 const STEP: Record<StepId, { what: string; how: (r: string) => { url?: string; text: string } }> = {
-  "repository": { what: "The repository exists and is public", how: (r) => ({ url: `https://github.com/new?${new URLSearchParams({ owner: r.split("/")[0]!, name: r.split("/")[1]!, visibility: "public" })}`, text: "Create it empty: no README, license or .gitignore." }) },
-  "starter-files": { what: "It has the factory's starter files", how: (r) => ({ text: `In the factory's folder on your computer, run: npm run setup:product -- --repository ${r} --apply` }) },
+  "repository": { what: "The repository exists and is public", how: (r) => ({ url: `https://github.com/new?${new URLSearchParams({ owner: r.split("/")[0]!, name: r.split("/")[1]!, visibility: "public", template_owner: TEMPLATE_REPOSITORY.split("/")[0]!, template_name: TEMPLATE_REPOSITORY.split("/")[1]! })}`, text: "Create it from the template GitHub shows as chosen: that adds the starter files." }) },
+  "starter-files": { what: "It has the factory's starter files", how: (r) => ({ text: `They come with the template. If you created the repository empty, run this in the factory's folder on your computer: npm run setup:product -- --repository ${r} --apply` }) },
   "main-protected": { what: "Its main is protected", how: (r) => ({ url: `https://github.com/${r}/settings/rules/new?target=branch&enforcement=active`, text: "Target main. Turn on: restrict deletions, require a pull request before merging, block force pushes." }) },
   "gate-app": { what: "The gate app is installed on it", how: () => ({ url: "https://github.com/settings/installations", text: "Configure the gate app and add this repository to the selected ones. Never the factory's." }) },
   "records-protected": { what: "Its records branch is protected", how: (r) => ({ url: `https://github.com/${r}/settings/rules/new?target=branch&enforcement=active`, text: "Target factory-state. Turn on: restrict creations, updates and deletions, block force pushes. Add the gate app and yourself to the bypass list." }) },
