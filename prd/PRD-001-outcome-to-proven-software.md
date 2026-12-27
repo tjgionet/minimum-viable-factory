@@ -403,6 +403,18 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - To find out before that decision: whether a GitHub App can create a repository in a personal account without a token that acts as the owner, and whether the gate app can be added to one repository without one. A step that cannot be automated safely stays the owner's, and the console goes on showing it.
 - Test: the gate's merge of a new project's budget starts it, and no other change does; the repository is public, comes from the template, and has its `main` and records branch protected before any run may start; a repository that exists already is never changed or replaced; a step that fails is shown as left to do, and a second try does only what is left; neither the console nor the gate app holds a permission to create a repository or change its settings.
 
+### J-190 The chat reviews an outcome with the owner before it is approved (ADR-0029)
+- Asked for by the owner, 2026-12-27, after a review by hand of Pong's first outcome found its keys named two ways, a bounce angle at which the ball never comes back, and a computer that never misses and yet gets more accurate ([#517](https://github.com/tjgionet/minimum-viable-factory/pull/517)): "I want this part of the product owner workflow during outcome refinement and done from the console".
+- Test: the chat's instructions say to review each draft and each change to it, what to look for, to tell the owner each finding with a suggested fix and let them decide, to say when there is none, and that a change to an approved outcome is a new file.
+
+### J-191 A project's requirements are in view from its start (ADR-0044, ADR-0016)
+- Asked for by the owner, 2026-12-27. Code has checked the enterprise's requirements on every project from the start, and the product owner's paid run sees them (J-130). The chat that writes the outcome did not, and a new repository did not say where they are.
+- Test: the chat gets the same constraints as the paid run, from the factory's `main`, and is told to name one that the outcome would break; if they cannot be read the chat says so and goes on; the console's page and a new project's README link to them, and do not repeat them.
+
+### J-192 A change to an approved outcome is made in the console, from the same conversation (ADR-0014)
+- Found 2026-12-27: Pong's outcome was revised in the conversation that wrote it, and approving it was refused with the code `already_exists`. An approved file is not replaced, and a draft's branch is used once, so the owner had to start again under a new name.
+- Test: after a draft's pull request has merged, approving a changed draft opens a pull request with the outcome's next version, and the earlier file is unchanged; while the first is still open, it is refused with a reason in words; no code is shown to the owner without its meaning.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
