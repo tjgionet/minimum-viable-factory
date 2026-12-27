@@ -397,6 +397,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Asked for by the owner, 2026-12-26: "Can you have the starter files be automatically added from the factory itself during new repo provisioning?" The files include a workflow, which the gate app may not write, and the console may not create a repository. So the console's link opens GitHub's own page with a template repository chosen, which holds `product-template/`.
 - Test: the link names the template repository; publishing makes that repository hold exactly `product-template/`, on top of its history, and does nothing when it does already; on `main`, CI fails while the two differ or the template cannot be read.
 
+### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
+- On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
+- Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
+
 ### J-109 A design reviewer reads a proven UI job's screenshots (ADR-0026)
 - For a job the proof query says is proven, the reviewer reads the screenshots of the run named in its evidence, with the job's criteria and the outcome's personas, all as marked data, in one metered model call.
 - What it finds is recorded in the product's records as a design finding that waits for the owner, who dismisses it with a reason; a finding never makes a job unproven. A job is read again only when new evidence is recorded for it.

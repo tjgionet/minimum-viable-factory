@@ -66,3 +66,4 @@ The rules of this decision that code checks, each with the tests that prove it (
 
 - ADR-0032-C1 Every change to a product's main re-proves every job [test: tests/J-111/record-main.test.ts "a passing run on main re-proves every job's test files, and recording it again writes nothing"]
 - ADR-0032-C2 Stale evidence and work built on unproven jobs are flagged [test: tests/J-112/stale-findings.test.ts "after a change to src/, a finding on a job anchored at src/ is stale and one on a job anchored elsewhere is not"]
+- ADR-0032-C3 A required check or a test that did not run is not a pass [test: tests/J-188/not-run-is-not-a-pass.test.ts "a required check that was skipped or neutral on main is not a pass, and proves no job"]

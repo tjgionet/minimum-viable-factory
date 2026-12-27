@@ -70,6 +70,44 @@ export function browserTestResults(json: string): Map<string, Map<string, boolea
   return out;
 }
 
+/** J-188: whether a test file's text can skip a test: skip, fixme or todo, called or given as an option. */
+export const maySkip = (text: string): boolean => /\b(?:skip|fixme|todo)\s*(?:\(|:(?!:))/.test(text);
+
+/**
+ * J-188: the tests of a passing or failing run that did not run, by file: their names, or "all" for a file with a
+ * skipped test its text does not name, one the browser report does not hold, or one that can skip where no report tells.
+ */
+export function notRun(files: readonly { path: string; text: string }[], playwright: string | undefined): Map<string, ReadonlySet<string> | "all"> {
+  const statuses = new Map<string, Map<string, string[]>>();
+  type Suite = { file?: unknown; specs?: { title?: unknown; file?: unknown; tests?: { status?: unknown }[] }[]; suites?: Suite[] };
+  const walk = (suite: Suite, file: string) => {
+    const here = typeof suite.file === "string" ? suite.file : file;
+    for (const spec of Array.isArray(suite.specs) ? suite.specs : []) {
+      const f = typeof spec.file === "string" ? spec.file : here;
+      const byTitle = statuses.get(f.startsWith("tests/") ? f : `tests/${f}`) ?? new Map<string, string[]>();
+      const title = String(spec.title);
+      byTitle.set(title, [...(byTitle.get(title) ?? []), ...(Array.isArray(spec.tests) ? spec.tests : []).map((t) => String(t.status))]);
+      statuses.set(f.startsWith("tests/") ? f : `tests/${f}`, byTitle);
+    }
+    for (const child of Array.isArray(suite.suites) ? suite.suites : []) walk(child, here);
+  };
+  let read = false;
+  try {
+    const report = JSON.parse(playwright ?? "") as { suites?: unknown };
+    if (Array.isArray(report.suites)) { read = true; for (const s of report.suites as Suite[]) walk(s, ""); }
+  } catch { /* no report: the files' text decides */ }
+  const out = new Map<string, ReadonlySet<string> | "all">();
+  for (const f of files) {
+    if (!f.path.endsWith(".spec.ts") || !read) { if (maySkip(f.text)) out.set(f.path, "all"); continue; }
+    const tests = statuses.get(f.path);
+    if (!tests) { out.set(f.path, "all"); continue; }
+    // One run that was not skipped is enough: a test may be for one browser project only.
+    const skipped = [...tests].filter(([, s]) => s.every((x) => x === "skipped")).map(([title]) => title);
+    if (skipped.length > 0) out.set(f.path, skipped.every((t) => f.text.includes(t)) ? new Set(skipped) : "all");
+  }
+  return out;
+}
+
 /** The compiler's output: the files with an error, from lines "<path>(line,col): error TS…". */
 export function typeErrorFiles(text: string): Set<string> {
   const out = new Set<string>();
@@ -84,7 +122,9 @@ export interface MainRun {
   jobs: readonly { id: string; anchors: readonly string[] }[];
   testFiles: readonly string[];
   commit: string;
-  test?: { passed: boolean; link: string; at: Date; unit?: Map<string, boolean>; browser?: Map<string, boolean>; browserTests?: Map<string, Map<string, boolean>> };
+  test?: { passed: boolean; link: string; at: Date; unit?: Map<string, boolean>; browser?: Map<string, boolean>; browserTests?: Map<string, Map<string, boolean>>;
+    /** J-188: the tests that did not run, by file (notRun above). */
+    notRun?: ReadonlyMap<string, ReadonlySet<string> | "all"> };
   typecheck?: { passed: boolean; link: string; at: Date; errors?: Set<string> };
   /** J-133: each test file's named criteria at the commit (src/planning/criteria.ts testCriteria). */
   criteria?: ReadonlyMap<string, readonly string[]>;
@@ -104,14 +144,16 @@ export function mainEvidence(o: MainRun): Evidence[] {
     const t = o.test;
     for (const f of files) {
       const report = f.endsWith(".spec.ts") ? t.browser : t.unit;
-      const passed = t.passed || report?.get(f) === true;
+      const clear = t.passed || report?.get(f) === true;
+      const idle = t.notRun?.get(f);
+      const passed = clear && idle === undefined;
       const named = o.criteria?.get(f);
       // J-134: each named test's own result: all passed when the check passed; else its own, or the file's.
       const own = t.browserTests?.get(f);
       const tests = o.tests?.get(f)?.filter((x) => x.criteria.length > 0)
-        .map((x) => ({ name: x.name, criteria: [...x.criteria], passed: t.passed || (own?.get(x.name) ?? passed) }));
+        .map((x) => ({ name: x.name, criteria: [...x.criteria], passed: (t.passed || (own?.get(x.name) ?? clear)) && idle !== "all" && idle?.has(x.name) !== true }));
       out.push({ testNode: f, checkType: "integration", passed, runAt: t.at, commit: o.commit, runLink: t.link, ...(named ? { criteria: [...named] } : {}), ...(tests && tests.length > 0 ? { tests } : {}),
-        summary: `test ${t.passed ? "passed" : passed ? "failed, but not this file" : "failed for this file"} on main at ${o.commit}` });
+        summary: `test ${clear && idle !== undefined ? "passed, but a test in this file did not run" : t.passed ? "passed" : passed ? "failed, but not this file" : "failed for this file"} on main at ${o.commit}` });
     }
   }
 
