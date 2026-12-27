@@ -483,6 +483,9 @@ export const PRODUCT_OWNER_CONSTRAINT_RULES = [
   "The constraints every product must keep are listed below, each with its ID: enterprise requirements (ER-nnn) and",
   "decisions that bind products (ADR-nnnn). Write criteria that keep every one. Where the outcome cannot be met without",
   "breaking one, say so in the criterion that needs it, naming the constraint's ID, so the owner decides.",
+  "The factory checks each constraint itself, on every change.",
+  "A new product's repository starts with its package files, type check, browser test settings and CI.",
+  "Write no criterion and no job that only restates either. The first job builds something the outcome asks for.",
 ].join("\n");
 
 /** Checks the outcome's repository, asks the model once, checks its proposal, and returns the patch as data. */
