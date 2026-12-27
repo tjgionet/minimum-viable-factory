@@ -393,6 +393,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found 2026-12-26: a product's records name jobs that only its `graph.md`, `prd/` and `jobs/` hold. The console replayed the records alone, so tictactoe's status could not be read, and its results found no jobs. The tests' own records held their jobs, so they passed.
 - Test: over a product with its jobs in its own files, the status and the results show each job as its evidence decides, in the deployed console too; only the product's own files are read, without a credential.
 
+### J-183 A new project's repository starts with the factory's files (ADR-0022, ADR-0049)
+- Asked for by the owner, 2026-12-26: "Can you have the starter files be automatically added from the factory itself during new repo provisioning?" The files include a workflow, which the gate app may not write, and the console may not create a repository. So the console's link opens GitHub's own page with a template repository chosen, which holds `product-template/`.
+- Test: the link names the template repository; publishing makes that repository hold exactly `product-template/`, on top of its history, and does nothing when it does already; on `main`, CI fails while the two differ or the template cannot be read.
+
 ### J-109 A design reviewer reads a proven UI job's screenshots (ADR-0026)
 - For a job the proof query says is proven, the reviewer reads the screenshots of the run named in its evidence, with the job's criteria and the outcome's personas, all as marked data, in one metered model call.
 - What it finds is recorded in the product's records as a design finding that waits for the owner, who dismisses it with a reason; a finding never makes a job unproven. A job is read again only when new evidence is recorded for it.
