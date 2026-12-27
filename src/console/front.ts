@@ -13,7 +13,9 @@ import { runButton } from "./run-link.ts";
 import { SPEND_CAP_REACHED, capReached, dayOf, meteredModel, type Meter } from "./spend.ts";
 import { renderStatus, statusFromRecords, statusUnavailable, type FactoryStatus, type StatusSource } from "./status.ts";
 import { outcomeResults, renderResults, resultsUnavailable, type ResultSource, type Results } from "./result.ts";
-import { projectsNav, renderSpending, spendingOf, type View } from "./views.ts";
+import { NEW_PROJECT_SCRIPT, newProjectPage, projectsNav, renderSetup, renderSpending, spendingOf, type Setup, type View } from "./views.ts";
+import { projectChange, PROJECT_REFUSALS, type ProjectRequest } from "./project.ts";
+import type { Step } from "../run/project-steps.ts";
 import type { BudgetApproval } from "../run/month-budget.ts";
 import type { CheckType } from "../store/graph-store.ts";
 
@@ -44,7 +46,9 @@ export interface FrontDeps {
   /** Where an outcome's result is read from (J-706). Used only with status: proof is the status's. */
   results?: { source: ResultSource };
   /** Every project of the factory (J-178). Used only with status, whose repository is the one shown first. */
-  projects?: { list(): Promise<string[]>; open(repository: string): { status: StatusSource; results: ResultSource }; budgets(): Promise<BudgetApproval[]> };
+  projects?: { list(): Promise<string[]>; open(repository: string): { status: StatusSource; results: ResultSource }; budgets(): Promise<BudgetApproval[]>; /** The setup steps of one (J-180). */ steps?(repository: string): Promise<Step[]> };
+  /** Passes a new project the owner approved to pusher (J-180). */
+  startProject?(request: { session: string; project: { repository: string; usd: number; every: string }; sha256: string }): Promise<{ ok: boolean; pr?: string; reason?: string }>;
 }
 
 /** The project a request is about, and the ones there are to choose from (J-178). */
@@ -233,6 +237,44 @@ export function frontApp(d: FrontDeps) {
       return { repository, ...source, all, listed: listed !== undefined };
     };
 
+    // J-180: the projects still being set up: those with no graph.md, which their first run brings, and a step not known done.
+    const setupLeft = async (chosen: Chosen): Promise<Setup[]> => {
+      const p = d.projects!;
+      if (p.steps === undefined || !chosen.listed) return [];
+      const all = await Promise.all(chosen.all.map(async (repository): Promise<Setup | undefined> => {
+        try {
+          if ((await p.open(repository).status.productFile?.("graph.md")) !== undefined) return undefined;
+          const steps = await p.steps!(repository);
+          return steps.every((s) => s.done === true) ? undefined : { repository, steps };
+        } catch (e) {
+          failed("setup_failed", e);
+          return { repository, unavailable: true };
+        }
+      }));
+      return all.filter((s): s is Setup => s !== undefined);
+    };
+
+    // J-180 (ADR-0049 points 3, 4 and 6): without a hash, the exact change a new project makes; with it, pusher opens it.
+    if (path === "/project") {
+      if (method !== "POST") return send(open, 405, "Method not allowed.", { allow: "POST" });
+      if (!/^application\/json\s*(;|$)/i.test(header(event, "content-type"))) return send(open, 415, "Send JSON.");
+      const refuse = (status: number, reason: string) => send(open, status, JSON.stringify({ ok: false, reason }), JSON_TYPE);
+      if (d.projects === undefined || d.startProject === undefined) return refuse(503, "projects_not_set_up");
+      let req: unknown;
+      try { req = JSON.parse(body(event)); } catch { return refuse(400, PROJECT_REFUSALS.badRequest); }
+      const asked = (typeof req === "object" && req !== null ? req : {}) as Record<string, unknown>;
+      const change = projectChange(asked as unknown as ProjectRequest, { factoryRepository: d.config.repository, now });
+      if (!change.ok) return refuse(400, change.reason);
+      const product = change.entry.product;
+      const listed = await d.projects.list().catch((e) => { failed("projects_failed", e); return undefined; });
+      if (listed === undefined) return refuse(502, "projects_unavailable");
+      if (listed.some((p) => p.toLowerCase() === product.toLowerCase())) return refuse(409, PROJECT_REFUSALS.alreadyExists);
+      if (asked["sha256"] === undefined) return send(open, 200, JSON.stringify({ ok: true, change: change.text, sha256: change.sha256 }), JSON_TYPE);
+      if (asked["sha256"] !== change.sha256) return refuse(409, PROJECT_REFUSALS.changedAfterApproval);
+      const r = await d.startProject({ session: cookie(event, COOKIE_NAME)!, project: { repository: product, usd: asked["usd"] as number, every: asked["every"] as string }, sha256: change.sha256 });
+      return r.ok ? send(open, 200, JSON.stringify({ ok: true, pr: r.pr }), JSON_TYPE) : refuse(409, String(r.reason));
+    }
+
     if (path === "/results") {
       if (method !== "GET") return send(open, 405, "Method not allowed.", { allow: "GET" });
       if (d.status === undefined || d.results === undefined) return send(open, 503, JSON.stringify({ ok: false, reason: "results_not_set_up" }), JSON_TYPE);
@@ -259,14 +301,17 @@ export function frontApp(d: FrontDeps) {
       const nonce = randomBytes(18).toString("base64");
       const project = await choose(query.project);
       if (project === null) return send(open, 404, "No such project.");
-      const view: View = project !== undefined && query.view === "manager" ? "manager" : "owner";
+      const view: View = project !== undefined && query.view === "manager" ? "manager" : project !== undefined && query.view === "new" ? "new" : "owner";
       const nav = project === undefined ? undefined : { nav: projectsNav(view, project), repository: project.repository };
+      if (view === "new") {
+        return send(open, 200, htmlPage(nonce, nav!.nav + newProjectPage(d.config.repository.split("/")[0]!), PROJECT_SCRIPT + NEW_PROJECT_SCRIPT), pageHeaders(nonce));
+      }
       if (view === "manager") {
         const budgets = await d.projects!.budgets().catch((e) => { failed("budgets_failed", e); return undefined; });
         const rows = await Promise.all(project!.all.map((r) => spendingOf({
           repository: r, source: project!.listed ? d.projects!.open(r).status : project!.status, budgets, now, failed: (e) => failed("spending_failed", e),
         })));
-        return send(open, 200, htmlPage(nonce, nav!.nav + renderSpending(rows, now), PROJECT_SCRIPT), pageHeaders(nonce));
+        return send(open, 200, htmlPage(nonce, nav!.nav + renderSpending(rows, now) + renderSetup(await setupLeft(project!)), PROJECT_SCRIPT), pageHeaders(nonce));
       }
       const s = await readStatus(project);
       const status = s === undefined ? "" : s === null ? statusUnavailable() : renderStatus(s);

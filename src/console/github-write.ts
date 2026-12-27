@@ -1,9 +1,10 @@
 // J-703 (part A): pusher's GitHub access through the console's GitHub App (ADR-0014, ADR-0021 point 4, H3).
 // A short-lived app JWT, signed with the app's private key, gets an installation token limited to the one factory
 // repository and to contents and pull requests. With it, pusher makes only the calls that open an outcome's pull
-// request: it writes only to outcome/ branches and has no merge call. Tests: tests/J-703/github-write.test.ts.
+// request, or a new project's (J-180): it writes only to outcome/ and project/ branches and has no merge call. Tests: tests/J-703/github-write.test.ts.
 import { createSign } from "node:crypto";
-import type { GitHubWrite } from "./pusher.ts";
+import type { GitHubProjectWrite } from "./pusher.ts";
+import { BUDGETS_PATH } from "./project.ts";
 
 type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<Response>;
 
@@ -11,6 +12,7 @@ const API = "https://api.github.com";
 const HEADERS = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-pusher" };
 // outcome/<draft ID>: lowercase letters, digits and hyphens only, so no "..", no slash, and never main.
 const OUTCOME_BRANCH = /^outcome\/[0-9a-z][0-9a-z-]{0,62}$/;
+const PROJECT_BRANCH = /^project\/[0-9a-f]{32}$/;
 
 const b64url = (s: string | Buffer) => Buffer.from(s).toString("base64url");
 
@@ -26,12 +28,12 @@ function failure(what: string, status: number): Error {
   return new Error(`GitHub refused ${what} (${status})`);
 }
 
-function outcomeBranch(branch: string): string {
-  if (!OUTCOME_BRANCH.test(branch)) throw new Error(`pusher writes only to outcome/ branches, not "${branch}"`);
+function ownBranch(branch: string): string {
+  if (!OUTCOME_BRANCH.test(branch) && !PROJECT_BRANCH.test(branch)) throw new Error(`pusher writes only to outcome/ and project/ branches, not "${branch}"`);
   return branch;
 }
 
-export function githubAppClient(o: { fetch: Fetch; appId: number; privateKey: string; repository: string; now: () => Date }): GitHubWrite {
+export function githubAppClient(o: { fetch: Fetch; appId: number; privateKey: string; repository: string; now: () => Date }): GitHubProjectWrite {
   const [owner, name] = o.repository.split("/") as [string, string];
   const repo = `${API}/repos/${owner}/${name}`;
 
@@ -78,16 +80,26 @@ export function githubAppClient(o: { fetch: Fetch; appId: number; privateKey: st
       return true;
     },
     async createBranch(branch, sha) {
-      const res = await call(`${repo}/git/refs`, { method: "POST", body: { ref: `refs/heads/${outcomeBranch(branch)}`, sha } });
+      const res = await call(`${repo}/git/refs`, { method: "POST", body: { ref: `refs/heads/${ownBranch(branch)}`, sha } });
       if (res.status === 422) { const e = new Error(`branch ${branch} already exists`); e.name = "BranchExists"; throw e; }
       if (!res.ok) throw failure("creating the branch", res.status);
     },
-    async putFile(branch, path, content, message) {
-      const res = await call(contents(path), { method: "PUT", body: { message, content: Buffer.from(content, "utf8").toString("base64"), branch: outcomeBranch(branch) } });
+    async readMain(path) {
+      const res = await call(`${contents(path)}?ref=main`);
+      if (res.status === 404) return undefined;
+      if (!res.ok) throw failure("reading the file", res.status);
+      const f = (await res.json()) as { sha?: unknown; content?: unknown; encoding?: unknown };
+      if (typeof f.sha !== "string" || typeof f.content !== "string" || f.encoding !== "base64") throw new Error("GitHub returned the file in an unexpected form");
+      return { sha: f.sha, text: Buffer.from(f.content, "base64").toString("utf8") };
+    },
+    async putFile(branch, path, content, message, replaces) {
+      // A project's branch changes the budgets and nothing else; an outcome's branch never does.
+      if (PROJECT_BRANCH.test(branch) !== (path === BUDGETS_PATH)) throw new Error(`pusher does not write ${path} on "${branch}"`);
+      const res = await call(contents(path), { method: "PUT", body: { message, content: Buffer.from(content, "utf8").toString("base64"), branch: ownBranch(branch), ...(replaces === undefined ? {} : { sha: replaces }) } });
       if (!res.ok) throw failure("writing the file", res.status);
     },
     async openPr(head, title, body) {
-      const res = await call(`${repo}/pulls`, { method: "POST", body: { title, head: outcomeBranch(head), base: "main", body } });
+      const res = await call(`${repo}/pulls`, { method: "POST", body: { title, head: ownBranch(head), base: "main", body } });
       if (!res.ok) throw failure("opening the pull request", res.status);
       const url = ((await res.json()) as { html_url?: unknown }).html_url;
       if (typeof url !== "string") throw new Error("GitHub's pull request answer had no address");
