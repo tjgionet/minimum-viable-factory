@@ -4,7 +4,9 @@
 // outcome/<draft ID> branch into main from this repository, one commit the app authored and GitHub committed and signed, adding
 // one well-formed outcome file (the same checks pusher applies), every check run passed. It never reads a pull
 // request's description or title (J-101). Tests: tests/J-703/gate-merge.test.ts.
+// J-180 (ADR-0049): the same for a project/ branch, whose one change adds one new project to the budgets. Tests: tests/J-180.
 import { checkDraft, sha256Hex } from "../console/pusher.ts";
+import { addsOneProject, BUDGETS_PATH } from "../console/project.ts";
 
 export const OUTCOME_GATE_REASONS = {
   notConsoleApp: "not_console_app",
@@ -14,6 +16,7 @@ export const OUTCOME_GATE_REASONS = {
   draft: "draft",
   notOneFile: "not_one_file",
   notAdded: "not_added",
+  notOneProject: "not_one_project",
   notOneCommit: "not_one_commit",
   commitNotFromApp: "commit_not_from_app",
   unverified: "unverified",
@@ -24,6 +27,7 @@ export const OUTCOME_GATE_REASONS = {
 const R = OUTCOME_GATE_REASONS;
 
 const OUTCOME_BRANCH = /^outcome\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const PROJECT_BRANCH = /^project\/[0-9a-f]{32}$/;
 const PASSED = new Set(["success", "neutral", "skipped"]);
 /** The identity GitHub commits and signs as for a file written through its API. */
 const GITHUB_COMMITTER = "web-flow";
@@ -47,18 +51,39 @@ export interface CheckRun { name: string; status: string; conclusion: string | n
 export interface OutcomeFacts { pull: PullSummary; files: PullFile[]; commits: PullCommit[]; content: string; checks: CheckRun[] }
 export type Decision = { merge: true } | { merge: false; reason: string };
 
+type Kind = { branch: RegExp; status: readonly string[]; content: () => string | undefined };
+
 /** Whether the gate may merge this pull request, from what GitHub reports about it. */
 export function decideOutcomePr(f: OutcomeFacts, o: { appLogin: string; repository: string }): Decision {
+  return decide(f, o, {
+    branch: OUTCOME_BRANCH, status: ["added"],
+    // The same checks pusher applied before it committed the file.
+    content: () => {
+      const checked = checkDraft({ id: f.pull.head.ref, path: f.files[0]!.filename, content: f.content }, sha256Hex(f.content), o.repository);
+      return checked.ok ? undefined : checked.reason;
+    },
+  });
+}
+
+/** J-180: the same for a new project. before is the budgets file on main, undefined if there is none. */
+export function decideProjectPr(f: OutcomeFacts & { before: string | undefined }, o: { appLogin: string; repository: string }): Decision {
+  return decide(f, o, {
+    branch: PROJECT_BRANCH, status: ["added", "modified"],
+    content: () => (f.files[0]!.filename === BUDGETS_PATH && addsOneProject(f.before, f.content, o.repository) ? undefined : R.notOneProject),
+  });
+}
+
+function decide(f: OutcomeFacts, o: { appLogin: string; repository: string }, kind: Kind): Decision {
   const p = f.pull;
   if (p.user?.login !== o.appLogin) return { merge: false, reason: R.notConsoleApp };
-  if (!OUTCOME_BRANCH.test(p.head.ref)) return { merge: false, reason: R.notOutcomeBranch };
+  if (!kind.branch.test(p.head.ref)) return { merge: false, reason: R.notOutcomeBranch };
   if (p.head.repo?.full_name !== o.repository) return { merge: false, reason: R.fromAnotherRepository };
   if (p.base.ref !== "main") return { merge: false, reason: R.notIntoMain };
   if (p.draft === true) return { merge: false, reason: R.draft };
 
   if (f.files.length !== 1) return { merge: false, reason: R.notOneFile };
   const file = f.files[0]!;
-  if (file.status !== "added") return { merge: false, reason: R.notAdded };
+  if (!kind.status.includes(file.status)) return { merge: false, reason: R.notAdded };
 
   if (f.commits.length !== 1 || f.commits[0]!.sha !== p.head.sha) return { merge: false, reason: R.notOneCommit };
   const c = f.commits[0]!;
@@ -66,9 +91,8 @@ export function decideOutcomePr(f: OutcomeFacts, o: { appLogin: string; reposito
   if (c.author?.login !== o.appLogin || c.committer?.login !== GITHUB_COMMITTER) return { merge: false, reason: R.commitNotFromApp };
   if (c.commit.verification?.verified !== true) return { merge: false, reason: R.unverified };
 
-  // The same checks pusher applied before it committed the file.
-  const checked = checkDraft({ id: p.head.ref, path: file.filename, content: f.content }, sha256Hex(f.content), o.repository);
-  if (!checked.ok) return { merge: false, reason: checked.reason };
+  const wrong = kind.content();
+  if (wrong !== undefined) return { merge: false, reason: wrong };
 
   if (!f.checks.some((r) => r.name === "test")) return { merge: false, reason: R.noTestCheck };
   if (f.checks.some((r) => r.status !== "completed")) return { merge: false, reason: R.checksPending };
@@ -88,7 +112,7 @@ export interface GateGitHub {
 
 type Log = (line: string) => void;
 
-/** Merges every open pull request that is an approved outcome with its checks passed. */
+/** Merges every open pull request that is an approved outcome, or a project the owner started, with its checks passed. */
 export async function gateOutcomes(gh: GateGitHub, o: { appLogin: string; repository: string; log: Log }):
   Promise<{ merged: number[]; left: { number: number; reason: string }[] }> {
   const merged: number[] = [];
@@ -99,13 +123,18 @@ export async function gateOutcomes(gh: GateGitHub, o: { appLogin: string; reposi
       decision = { merge: false, reason: R.notConsoleApp };
     } else {
       const files = await gh.files(p.number);
-      decision = decideOutcomePr({
+      const one = files.length === 1 ? files[0]! : undefined;
+      const project = PROJECT_BRANCH.test(p.head.ref);
+      const facts: OutcomeFacts = {
         pull: p,
         files,
         commits: await gh.commits(p.number),
-        content: files.length === 1 && files[0]!.status === "added" ? await gh.content(files[0]!.filename, p.head.sha) : "",
+        content: one !== undefined && (one.status === "added" || (project && one.status === "modified")) ? await gh.content(one.filename, p.head.sha) : "",
         checks: await gh.checkRuns(p.head.sha),
-      }, o);
+      };
+      decision = project
+        ? decideProjectPr({ ...facts, before: one?.status === "modified" ? await gh.content(one.filename, "main") : undefined }, o)
+        : decideOutcomePr(facts, o);
     }
     if (decision.merge) {
       await gh.merge(p.number, p.head.sha);

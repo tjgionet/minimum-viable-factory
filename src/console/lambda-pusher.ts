@@ -41,6 +41,9 @@ export function makePusherHandler(rt: PusherRuntime) {
     return p;
   };
 
+  // The private key is read only once a request has passed the session check and its own checks.
+  const github = async () => githubAppClient({ fetch: rt.fetch, appId, privateKey: await secret(need(env, "PRIVATE_KEY_ARN")), repository, now: () => new Date() });
+
   const handle = pusherApp({
     signingKey: () => secret(need(env, "SIGNING_KEY_ARN")),
     ownerId: Number(need(env, "OWNER_ID")),
@@ -52,8 +55,8 @@ export function makePusherHandler(rt: PusherRuntime) {
         return typeof doc === "string" ? JSON.parse(doc) : undefined;
       },
     },
-    // The private key is read only once a request has passed the session check and the draft's checks.
-    github: async () => githubAppClient({ fetch: rt.fetch, appId, privateKey: await secret(need(env, "PRIVATE_KEY_ARN")), repository, now: () => new Date() }),
+    github,
+    projects: github,
     now: () => new Date(),
     log: rt.log,
   });

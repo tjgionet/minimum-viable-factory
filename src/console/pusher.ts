@@ -4,6 +4,8 @@
 // never merges. Every action is one log line with its draft and result. Tests: tests/J-703/pusher.test.ts.
 import { guard } from "./session.ts";
 import { parseOutcome } from "../outcomes/parse.ts";
+import { BUDGETS_PATH, projectChange, PROJECT_REFUSALS, withProject, type ProjectRequest } from "./project.ts";
+import type { BudgetApproval } from "../run/month-budget.ts";
 import { newFileDiff as diffOf, sha256Hex as hashOf } from "./diff.ts";
 
 /** The hash and the diff the owner is shown (src/console/diff.ts), as pusher checks them. */
@@ -63,6 +65,11 @@ export interface GitHubWrite {
   putFile(branch: string, path: string, content: string, message: string): Promise<void>;
   openPr(head: string, title: string, body: string): Promise<string>;
 }
+/** What starting a project needs besides (J-180): the budgets file as main has it, and writing over exactly that version. */
+export interface GitHubProjectWrite extends GitHubWrite {
+  readMain(path: string): Promise<{ text: string; sha: string } | undefined>;
+  putFile(branch: string, path: string, content: string, message: string, replaces?: string): Promise<void>;
+}
 
 /** Opens one pull request adding exactly the approved file, on the draft's own branch. */
 export async function openOutcomePr(o: { draftId: string; sha256: string; path: string; content: string; title: string; github: GitHubWrite }):
@@ -86,17 +93,46 @@ export async function openOutcomePr(o: { draftId: string; sha256: string; path: 
   return { ok: true, pr: await o.github.openPr(branch, `Outcome: ${o.title}`, body) };
 }
 
+/** J-180: opens one pull request that adds exactly one new project's entry to the budgets. */
+export async function openProjectPr(o: { entry: BudgetApproval; sha256: string; github: GitHubProjectWrite }): Promise<{ ok: true; pr: string } | { ok: false; reason: string }> {
+  const before = await o.github.readMain(BUDGETS_PATH);
+  const after = withProject(before?.text, o.entry);
+  if (after === undefined) return { ok: false, reason: PROJECT_REFUSALS.alreadyExists };
+  const branch = `project/${o.sha256.slice(0, 32)}`;
+  const base = await o.github.mainSha();
+  try {
+    await o.github.createBranch(branch, base);
+  } catch (e) {
+    if ((e as { name?: unknown } | null)?.name === "BranchExists") return { ok: false, reason: PROJECT_REFUSALS.alreadyOpen };
+    throw e;
+  }
+  const title = `Project: ${o.entry.product}`;
+  await o.github.putFile(branch, BUDGETS_PATH, after, title, before?.sha);
+  return { ok: true, pr: await o.github.openPr(branch, title, [
+    "The owner started this project in the console (ADR-0049). pusher opened this pull request; the gate merges it.", "",
+    `- SHA-256 of the approved entry: \`${o.sha256}\``,
+  ].join("\n")) };
+}
+
 type Log = (line: string) => void;
 
 /** pusher's handler: front's approval handler invokes it with { session, draftId, sha256 }. */
 export function pusherApp(d: {
   signingKey(): Promise<string>; ownerId: number; repository: string;
   drafts: { get(id: string): Promise<DraftLike | undefined> };
-  github(): Promise<GitHubWrite>; now(): Date; log: Log;
+  github(): Promise<GitHubWrite>; /** For starting a project (J-180). */ projects?(): Promise<GitHubProjectWrite>; now(): Date; log: Log;
 }) {
   return async function handle(event: any): Promise<{ ok: true; pr: string } | { ok: false; reason: string }> {
     const g = guard("pusher", event, { signingKey: await d.signingKey(), ownerId: d.ownerId, now: d.now(), log: d.log });
     if (!g.ok) return { ok: false, reason: "no_valid_session" };
+    if (event?.project !== undefined && d.projects !== undefined) {
+      const change = projectChange((event.project ?? {}) as ProjectRequest, { factoryRepository: d.repository, now: d.now() });
+      const r = !change.ok ? change
+        : change.sha256 !== event.sha256 ? { ok: false as const, reason: PROJECT_REFUSALS.changedAfterApproval }
+        : await openProjectPr({ entry: change.entry, sha256: change.sha256, github: await d.projects() });
+      d.log(JSON.stringify({ fn: "pusher", event: "project", ...(r.ok ? { outcome: "opened", pr: r.pr } : { outcome: "refused", reason: r.reason }) }));
+      return r;
+    }
     const { draftId, sha256 } = event ?? {};
     const record = (r: { ok: true; pr: string } | { ok: false; reason: string }) => {
       d.log(JSON.stringify(r.ok

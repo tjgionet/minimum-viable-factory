@@ -7,6 +7,7 @@ import { frontApp, type FrontDeps } from "./front.ts";
 import { CHECK_TYPES, githubStatusSource } from "./status.ts";
 import { githubResultSource } from "./result.ts";
 import { githubProjects } from "./projects.ts";
+import { projectSteps } from "../run/project-steps.ts";
 import type { CheckType } from "../store/graph-store.ts";
 import { bedrockModel } from "./chat.ts";
 import { githubApi } from "./github-app.ts";
@@ -127,7 +128,7 @@ export function makeHandler(rt: Runtime) {
 
   // Approval: front invokes pusher and returns its answer (J-703). The Lambda client is loaded on first use.
   let lambda: { client: any; Invoke: any } | undefined;
-  const approve = env["PUSHER_FUNCTION"] === undefined ? undefined : async (request: { session: string; draftId: string; sha256: string }) => {
+  const invokePusher = env["PUSHER_FUNCTION"] === undefined ? undefined : async (request: object) => {
     if (lambda === undefined) {
       const m = rt.require("@aws-sdk/client-lambda");
       lambda = { client: new m.LambdaClient({}), Invoke: m.InvokeCommand };
@@ -138,6 +139,9 @@ export function makeHandler(rt: Runtime) {
     if (out.FunctionError) throw new Error(`pusher failed: ${out.FunctionError}`);
     return JSON.parse(new TextDecoder().decode(out.Payload));
   };
+
+  const approve: FrontDeps["approve"] = invokePusher;
+  const startProject: FrontDeps["startProject"] = invokePusher; // J-180
 
   // The status (J-705): a public product repository's records, read with the runtime's fetch and no credential.
   // Set up only when the repository and the required check types are both configured and valid.
@@ -156,6 +160,7 @@ export function makeHandler(rt: Runtime) {
       results = { source: githubResultSource({ fetch: rt.fetch, repository: statusRepository, factoryRepository: config.repository }) };
       if (env["EVERY_PROJECT"] === "1") projects = {
         ...githubProjects({ fetch: rt.fetch, factoryRepository: config.repository }),
+        steps: (repository) => projectSteps({ fetch: rt.fetch, repository }),
         open: (repository) => ({
           status: githubStatusSource({ fetch: rt.fetch, repository, ...(ref === undefined || ref === "" ? {} : { ref }) }),
           results: githubResultSource({ fetch: rt.fetch, repository, factoryRepository: config.repository }),
@@ -168,6 +173,7 @@ export function makeHandler(rt: Runtime) {
 
   const handle = frontApp({
     ...(approve === undefined ? {} : { approve }),
+    ...(startProject === undefined ? {} : { startProject }),
     ...(status === undefined ? {} : { status }),
     ...(results === undefined ? {} : { results }),
     ...(projects === undefined ? {} : { projects }),

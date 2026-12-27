@@ -1,11 +1,12 @@
 // J-178 (ADR-0049): the console's two views of one person's two jobs, and the choice of project. The views grant nothing:
-// they only choose what the page shows. Tests: tests/J-178.
+// they only choose what the page shows. A third page starts a project (J-180). Tests: tests/J-178, tests/J-180.
 import { monthBudget, type BudgetApproval } from "../run/month-budget.ts";
 import { replayState } from "../store/records.ts";
+import type { Step, StepId } from "../run/project-steps.ts";
 import type { StatusSource } from "./status.ts";
 
-export type View = "owner" | "manager";
-const LABEL: Record<View, string> = { owner: "Outcome owner", manager: "Factory manager" };
+export type View = "owner" | "manager" | "new";
+const LABEL: Record<View, string> = { owner: "Outcome owner", manager: "Factory manager", new: "New project" };
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -15,7 +16,7 @@ export function projectsNav(view: View, p: { repository: string; all: readonly s
     `<a href="${escape(`/?${new URLSearchParams({ view: v, project: p.repository })}`)}" data-view="${v}"${v === view ? ' aria-current="page"' : ""}>${LABEL[v]}</a>`;
   return `<nav id="views">${link("owner")} | ${link("manager")}</nav>` +
     `<p><label for="project">Project</label> <select id="project">` +
-    p.all.map((r) => `<option value="${escape(r)}"${r === p.repository ? " selected" : ""}>${escape(r)}</option>`).join("") + `</select></p>` +
+    p.all.map((r) => `<option value="${escape(r)}"${r === p.repository ? " selected" : ""}>${escape(r)}</option>`).join("") + `</select> ${link("new")}</p>` +
     (p.listed ? "" : `<p>The list of projects is unavailable: it could not be read. Try again.</p>`);
 }
 
@@ -46,4 +47,66 @@ export function renderSpending(rows: readonly Spending[], now: Date): string {
   return `<section id="spending"><h2>Spending in ${now.toISOString().slice(0, 7)} (UTC)</h2><table><thead><tr>` +
     ["Project", "Budget", "Spent by the factory's runs", "Left"].map((h) => `<th scope="col">${h}</th>`).join("") +
     `</tr></thead><tbody>${rows.map(row).join("")}</tbody></table></section>`;
+}
+
+/** J-180: the page that starts a project. Its script asks front for the exact change, shows it, and sends its hash back. */
+export function newProjectPage(owner: string): string {
+  return `<section id="new"><h2>New project</h2><form id="start">` +
+    `<p><label for="repository">Repository (owner/name)</label> <input id="repository" value="${escape(owner)}/" autocomplete="off" spellcheck="false"></p>` +
+    `<p><label for="usd">Budget in dollars</label> <input id="usd" type="number" min="0.01" step="0.01"></p>` +
+    `<p><label for="every">For</label> <select id="every"><option value="month">every month</option><option value="once">this month only</option></select></p>` +
+    `<button type="submit">Show what will change</button></form>` +
+    `<div id="change" hidden><p>This will be added to the factory's budgets:</p><pre id="entry"></pre><button id="create" type="button">Start the project</button></div>` +
+    `<p id="started" aria-live="polite"></p></section>`;
+}
+
+export const NEW_PROJECT_SCRIPT = `
+const start = document.getElementById("start"), change = document.getElementById("change"), started = document.getElementById("started"), create = document.getElementById("create");
+const WHY = { bad_repository: "The repository must be owner/name.", factory_repository: "That is the factory's own repository.", bad_amount: "The budget must be a positive amount, in dollars and cents.", already_exists: "That project exists already.", already_open: "That project is already being started.", changed_after_approval: "The change is no longer the one shown. Show it again.", projects_unavailable: "The list of projects could not be read. Try again." };
+let shown = null;
+const ask = async (body) => {
+  const res = await fetch("/project", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const r = await res.json().catch(() => ({}));
+  return r.ok ? r : { ok: false, why: WHY[r.reason] || "Refused (" + (r.reason || res.status) + ")." };
+};
+start.addEventListener("input", () => { shown = null; change.hidden = true; });
+start.addEventListener("submit", async (e) => {
+  e.preventDefault(); started.textContent = "";
+  const project = { repository: document.getElementById("repository").value.trim(), usd: Number(document.getElementById("usd").value), every: document.getElementById("every").value };
+  const r = await ask(project);
+  if (!r.ok) { change.hidden = true; started.textContent = r.why; return; }
+  shown = { ...project, sha256: r.sha256 };
+  document.getElementById("entry").textContent = r.change; create.disabled = false; change.hidden = false;
+});
+create.addEventListener("click", async () => {
+  if (!shown) return;
+  create.disabled = true; started.textContent = "Opening the pull request...";
+  const r = await ask(shown);
+  if (!r.ok) { started.textContent = r.why; create.disabled = false; return; }
+  const a = document.createElement("a"); a.href = r.pr; a.textContent = "Pull request opened"; a.target = "_blank"; a.rel = "noopener noreferrer";
+  started.textContent = ""; started.append(a, ". The gate merges it within about half an hour. The project is then in the list, and the factory manager's view shows its setup steps.");
+});`;
+
+const STEP: Record<StepId, { what: string; how: (r: string) => { url?: string; text: string } }> = {
+  "repository": { what: "The repository exists and is public", how: (r) => ({ url: `https://github.com/new?${new URLSearchParams({ owner: r.split("/")[0]!, name: r.split("/")[1]!, visibility: "public" })}`, text: "Create it empty: no README, license or .gitignore." }) },
+  "starter-files": { what: "It has the factory's starter files", how: (r) => ({ text: `In the factory's folder on your computer, run: npm run setup:product -- --repository ${r} --apply` }) },
+  "main-protected": { what: "Its main is protected", how: (r) => ({ url: `https://github.com/${r}/settings/rules/new?target=branch&enforcement=active`, text: "Target main. Turn on: restrict deletions, require a pull request before merging, block force pushes." }) },
+  "gate-app": { what: "The gate app is installed on it", how: () => ({ url: "https://github.com/settings/installations", text: "Configure the gate app and add this repository to the selected ones. Never the factory's." }) },
+  "records-protected": { what: "Its records branch is protected", how: (r) => ({ url: `https://github.com/${r}/settings/rules/new?target=branch&enforcement=active`, text: "Target factory-state. Turn on: restrict creations, updates and deletions, block force pushes. Add the gate app and yourself to the bypass list." }) },
+};
+
+export type Setup = { repository: string; steps: readonly Step[] } | { repository: string; unavailable: true };
+
+/** J-180: what is left to set up, for each project that has not started. A step that cannot be read from here says so. */
+export function renderSetup(projects: readonly Setup[]): string {
+  if (projects.length === 0) return "";
+  const step = (r: string, s: Step) => {
+    const how = STEP[s.id].how(r);
+    const state = s.done === true ? "Done" : s.done === false ? "To do" : "Cannot be checked from here";
+    return `<li data-step="${s.id}" data-done="${s.done ?? "unknown"}"><strong>${state}:</strong> ${STEP[s.id].what}.` +
+      (s.done === true ? "" : ` ${escape(how.text)}${how.url === undefined ? "" : ` <a href="${escape(how.url)}" target="_blank" rel="noopener noreferrer">Open on GitHub</a>`}`) + `</li>`;
+  };
+  return `<section id="setup"><h2>Setup left</h2>` + projects.map((p) => `<article data-setup="${escape(p.repository)}"><h3>${escape(p.repository)}</h3>` +
+    ("unavailable" in p ? `<p>Unavailable: GitHub could not be read. Try again.</p>`
+      : `<p>Not ready: a run stops before it spends anything until every step is done.</p><ol>${p.steps.map((s) => step(p.repository, s)).join("")}</ol>`) + `</article>`).join("") + `</section>`;
 }

@@ -134,7 +134,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-177 | The AWS alert counts real model usage | J-306 | ADR-0012 | open |
 | J-178 | The console has a view for the outcome owner and one for the factory manager, for any project | J-174, J-705 | ADR-0021, ADR-0022 | delivered ([\#494](https://github.com/tjgionet/minimum-viable-factory/pull/494), [\#495](https://github.com/tjgionet/minimum-viable-factory/pull/495)) |
 | J-179 | What waits for the owner is listed and answered in the console | J-176, J-178, J-166 | ADR-0049, ADR-0048, ADR-0016 | open |
-| J-180 | The owner starts a new project from the console | J-176, J-178, J-175 | ADR-0049, ADR-0048, ADR-0022 | open |
+| J-180 | The owner starts a new project from the console | J-176, J-178, J-175 | ADR-0049, ADR-0048, ADR-0022 | delivered ([\#498](https://github.com/tjgionet/minimum-viable-factory/pull/498), [\#499](https://github.com/tjgionet/minimum-viable-factory/pull/499)) |
 | J-181 | The console's chat spends from its project's budget | J-176, J-178, J-707 | ADR-0048, ADR-0021 | open |
 | J-182 | The console reads a product whose jobs are in its own files | J-705, J-706 | ADR-0021, ADR-0022 | delivered ([\#492](https://github.com/tjgionet/minimum-viable-factory/pull/492), [\#493](https://github.com/tjgionet/minimum-viable-factory/pull/493)) |
 | J-106 | A first real outcome is met end to end | J-101, J-102, J-103, J-104, J-105 | all | delivered (tictactoe v1 to v8; accepted by the owner, 2026-12-24) |
