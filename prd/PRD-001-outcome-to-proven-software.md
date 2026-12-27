@@ -447,6 +447,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found 2026-12-27 with Pong: once its criteria named outcome lines, the recorder refused the whole review and its 19 findings were lost; two of them said no job covers what jobs not under review do cover ([run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/52066735374)).
 - Test: a review of jobs whose criteria name outcome lines reaches the recorder whole; the Reviewer is shown the titles of the outcome's other jobs, told that what they cover is not missing, and cannot challenge them.
 
+### J-200 The code of a job with several test files can merge (ADR-0039)
+- Found 2026-12-27 with Pong's first job: its code passed every check and never merged. The gate looks at how a job's tests ran at the commit that added them; the factory commits one file at a time, and CI runs only at the last ([run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/52122390169)).
+- Test: a job's tests are judged at their oldest commit that CI ran, with every test file there; tests that passed before the code are still detected; a check still running, or not there yet, is waited for.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
