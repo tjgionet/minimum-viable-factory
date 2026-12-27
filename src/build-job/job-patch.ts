@@ -29,6 +29,7 @@ export const JOB_PATCH_REFUSALS = {
   notGranted: "repository_not_granted",
   badPatch: "bad_patch",
   pathNotAllowed: "path_not_allowed",
+  doesNotParse: "does_not_parse",
   noTestFile: "no_test_file",
   criteriaTags: "criteria_tags",
 } as const;
@@ -112,6 +113,14 @@ export function checkJobPatch(patch: JobPatch, ctx: { factoryRepository: string;
   if (total > MAX_PATCH_BYTES) return refuse(JOB_PATCH_REFUSALS.badPatch, `the patch is over ${MAX_PATCH_BYTES} bytes`);
   if (patch.stage === "tests" && !patch.files.some((f) => TEST_FILE.test(f.path))) {
     return refuse(JOB_PATCH_REFUSALS.noTestFile, `a tests patch has at least one tests/${patch.job}/*.test.ts or *.spec.ts file`);
+  }
+  // J-197: tests merge while the product's checks are red, and are then locked, so a syntax error is refused here.
+  // The parser is taken when it is needed: the console carries this file, and may not load a system module.
+  for (const f of patch.files) {
+    if (!f.path.endsWith(".ts")) continue;
+    try { process.getBuiltinModule("node:module").stripTypeScriptTypes(f.content); } catch (e) {
+      return refuse(JOB_PATCH_REFUSALS.doesNotParse, `${f.path} is not valid TypeScript: ${String((e as Error).message).split("\n")[0]!.slice(0, 200)}`);
+    }
   }
   // J-133 (ADR-0042 point 1): each test names the job's criteria it proves, and every criterion is named.
   if (patch.stage === "tests" && ctx.criteria !== undefined) {
