@@ -405,6 +405,14 @@ export const PRODUCT_OWNER_RETRY_RULES = [
   "replaces, refines or unrelated, as your rules above define them.",
 ].join("\n");
 
+/** J-195 (ADR-0029): the rules for one more answer after a refusal for a tag. Lesson from Pong's first plan (run 52063323660). */
+export const PRODUCT_OWNER_TAG_RETRY_RULES = [
+  "Your previous answer, shown below, was refused because a criterion's tag does not name the outcome line it serves.",
+  "Answer again with the same JSON object, changed only in the tags. Every criterion ends with a tag of exactly this form:",
+  "\"[subject: <a few lowercase words>; serves N]\". It begins with the word subject and a colon, the words after it hold only",
+  "lowercase letters, digits, spaces and hyphens, 60 characters at most, and N is a Done when line, counted from 1.",
+].join("\n");
+
 /** J-129: the live criteria by subject, one line per criterion, "<subject>: <J-n#m> <text>", grouped by subject. */
 export function liveSubjectsBlock(nodes: readonly CriterionNode[]): string {
   const withSubject = nodes.filter((n) => n.subject !== undefined);
@@ -512,13 +520,14 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
   const liveIds = new Set<string>();
   // J-133: once the product's PRDs name the lines their criteria serve, every new criterion must too.
   let adopted = false;
-  let retry: ((refused: string, refusal: Refused) => Promise<string>) | undefined;
+  let retry: ((refused: string, refusal: Refused, rules: string) => Promise<string>) | undefined;
   if (o.planning === undefined) {
     output = (await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, blocks, marker) })).output;
   } else {
     // J-129: the live criteria by subject, computed by code from the PRDs graph.md links.
     live = await liveCriteria(graph, o.planning.read);
-    adopted = await servesAdopted(graph, o.planning.read);
+    // J-195: a product with no PRD yet names them from its first.
+    adopted = productGraph.prds.length === 0 || await servesAdopted(graph, o.planning.read);
     if (graph !== undefined) {
       for (const path of prdFiles(graph)) {
         const text = await o.planning.read(path);
@@ -532,19 +541,21 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
     output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
     // J-131: one more answer after a refusal for an undecided pair, with the refused answer and the refusal.
     const planning = o.planning;
-    retry = (refused, refusal) => planningAsk({ intentId: o.intentId, call: o.call, planning, marker,
-      prompt: buildPrompt(`${instructions}\n${PRODUCT_OWNER_PLANNING_RULES}\n${PRODUCT_OWNER_RETRY_RULES}`, [...blocks, indexBlock(planning),
+    retry = (refused, refusal, rules) => planningAsk({ intentId: o.intentId, call: o.call, planning, marker,
+      prompt: buildPrompt(`${instructions}\n${PRODUCT_OWNER_PLANNING_RULES}\n${rules}`, [...blocks, indexBlock(planning),
         { label: `the live criteria of ${repository}, by subject`, content: subjects || "(none has a subject yet)" },
         { label: "your refused answer", content: refused },
         { label: "the refusal", content: `${refusal.reason}: ${refusal.detail}` }], marker) });
   }
 
+  let badTag = false;
   const check = (text: string) => {
+    badTag = false;
     const checked = checkProposal(text, { repository, factoryRepository: o.factoryRepository, productGraph });
     if (!checked.ok) return checked;
     if (adopted || usesServes(checked.proposal)) {
       const served = checkServes(checked.proposal, outcome.doneWhen.length);
-      if (!served.ok) return served;
+      if (!served.ok) { badTag = true; return served; }
     }
     const pursued = checkPursuedIds(checked.proposal, liveIds);
     if (!pursued.ok) return pursued;
@@ -552,7 +563,9 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
     return paired.ok ? checked : paired;
   };
   let result = check(output);
-  if (!result.ok && result.reason === REFUSALS.undecidedPair && retry !== undefined) result = check(await retry(output, result));
+  if (!result.ok && retry !== undefined && (badTag || result.reason === REFUSALS.undecidedPair)) {
+    result = check(await retry(output, result, badTag ? PRODUCT_OWNER_TAG_RETRY_RULES : PRODUCT_OWNER_RETRY_RULES));
+  }
   if (!result.ok) return result;
   return { ok: true, proposal: result.proposal, patch: buildPatch(result.proposal, outcome, o.factoryRepository, graph, shape) };
 }

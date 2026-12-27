@@ -6,7 +6,7 @@ import { outcomeLines, parseProductJobs, jobFilePaths, prdFiles, PRODUCT_CHECKS,
 import { readArchitectureMandates } from "../enterprise/architecture.ts";
 import { readEnterpriseMandates } from "../enterprise/mandates.ts";
 import { mandateOwners, readWaivers, waiversFor } from "../enterprise/waivers.ts";
-import { proofVerdict, type ProofVerdict } from "./check.ts";
+import { notYetBuilt, proofVerdict, type ProofVerdict } from "./check.ts";
 import { pursuedCriteria } from "../gate/proof-post.ts";
 import { oneTestFindings } from "./one-test.ts";
 
@@ -24,9 +24,10 @@ export async function productVerdict(repository: string, token?: string, o: { al
     lines: outcomeLines(graph, readPrd), criteria: sourceCriteria(graph, readPrd),
     mandates: [...readEnterpriseMandates(new URL("../../enterprise/", import.meta.url).pathname), ...readArchitectureMandates(new URL("../../adr/", import.meta.url).pathname)],
   });
-  // J-153: a job's code pull request is judged without the criteria it pursues; its own tests prove them.
+  // J-153: a job's code pull request is judged without the criteria it pursues; its own tests prove them. J-195: and without
+  // those that only wait to be built, or no job of an outcome with several could be the first to merge.
   const jobs = parseProductJobs(graph, readPrd);
-  const allowRed = o.allowRedForJob ? pursuedCriteria(jobs, o.allowRedForJob) : undefined;
+  const allowRed = o.allowRedForJob ? new Set([...pursuedCriteria(jobs, o.allowRedForJob), ...await notYetBuilt(store, PRODUCT_CHECKS)]) : undefined;
   // J-166: the owner's waivers for this product.
   const now = new Date();
   const waived = waiversFor(readWaivers(new URL("../../enterprise/waivers.json", import.meta.url).pathname, mandateOwners(new URL("../../enterprise/", import.meta.url).pathname, new URL("../../adr/", import.meta.url).pathname)), repository, now);
