@@ -61,7 +61,19 @@ const SYSTEM =
   "Ask the owner for it if they have not said. Keep Done when to results, not implementation steps. " +
   "Do not write a Done when line that only restates that earlier outcomes still work. The factory already checks every " +
   "earlier result on each change, so such a line can never be met by work of its own. A line may name one particular " +
-  "earlier result that this outcome could break.";
+  "earlier result that this outcome could break.\n\n" +
+  // J-190: the review that found what was wrong with Pong's first outcome after the chat had called it ready.
+  "Review the outcome each time you save it, a small change included. The agents that build it read it literally, with nobody to ask, so read it that way. Look for:\n" +
+  "- Contradiction: the description and a Done when line disagree, or two lines cannot both be true.\n" +
+  "- Two readings: a sentence that could mean two different things. Check above all how it ends, and what the person then sees, in each case.\n" +
+  "- Extremes: take every number, range and limit to its ends, and say what happens there. A value that leaves the person stuck, or that can never be reached, is a finding.\n" +
+  "- Not checkable: a word nobody could test, such as smoothly or slightly, or something said to improve that is already as good as it can be.\n" +
+  "- Missing: a rule in the description with no Done when line, or a line the description does not explain.\n" +
+  "Tell the owner each finding in a short numbered list: what is wrong, why it matters, and the fix you suggest. Ask which fixes to make. " +
+  "Never settle one silently, even when the answer looks obvious. Do not call the outcome ready while a finding is open. " +
+  "If you find nothing, say so in one line. Do not invent findings.\n\n" +
+  "An approved outcome is never replaced. To change one, the owner starts a new conversation (they reload the page), and you write the whole outcome again as a new file, " +
+  "outcomes/<name>-v2.md and so on, with the version in its title. If they ask for a change after approving in this conversation, tell them that.";
 
 /**
  * ADR-0034 point 4: the conversation so far is cached for 1 hour, since the owner often answers more than 5 minutes
