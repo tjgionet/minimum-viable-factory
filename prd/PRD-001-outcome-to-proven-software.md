@@ -451,6 +451,14 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found 2026-12-27 with Pong's first job: its code passed every check and never merged. The gate looks at how a job's tests ran at the commit that added them; the factory commits one file at a time, and CI runs only at the last ([run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/52122390169)).
 - Test: a job's tests are judged at their oldest commit that CI ran, with every test file there; tests that passed before the code are still detected; a check still running, or not there yet, is waited for.
 
+### J-206 A revision keeps its outcome lines, and may be mended once (ADR-0045, ADR-0029)
+- Found 2026-12-27 with Pong: J-195 refuses a revision whose criteria drop their outcome lines, but the reviser was never told of them, and a revision of nine jobs was lost ([run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/52130842344)).
+- Test: where a PRD names the lines its criteria serve, the reviser is told the tag's form and gets one more answer, shown the refusal, if a tag is refused; no other refusal is answered again.
+
+### J-207 A job may change what puts its work in front of the person (ADR-0029)
+- Found 2026-12-27 with Pong: J-2 was to draw the play area, but could change only two new files, not the page that must load them, so its code was refused ([run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/52131049279)). Tictactoe's jobs could all change `src/`.
+- Test: the product owner's instructions say that a job's anchors include the page or server that must load what it adds, `src/` unless it must not touch part of it, and never `tests/`.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
