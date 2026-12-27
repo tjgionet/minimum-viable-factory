@@ -443,6 +443,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found 2026-12-27: the first of Pong's 13 jobs only restated enterprise requirements, decisions and the starter files, and all the others waited for it.
 - Test: the product owner's instructions say that the factory checks each constraint itself and what a new repository starts with, and to write no criterion or job that only restates either.
 
+### J-199 A review of linked jobs is recorded, and the Reviewer sees the other jobs (ADR-0025, ADR-0029)
+- Found 2026-12-27 with Pong: once its criteria named outcome lines, the recorder refused the whole review and its 19 findings were lost; two of them said no job covers what jobs not under review do cover ([run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/52066735374)).
+- Test: a review of jobs whose criteria name outcome lines reaches the recorder whole; the Reviewer is shown the titles of the outcome's other jobs, told that what they cover is not missing, and cannot challenge them.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
