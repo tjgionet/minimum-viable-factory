@@ -6,6 +6,7 @@
 // The gate reads the anchors itself, from the product's graph.md at the commit the patch was built on; it never takes
 // them from the patch. A patch is whole files: it adds or replaces, never deletes or renames.
 // Tests: tests/J-106/job-patch.test.ts.
+import { isStrategy } from "../gate/attempt-fact.ts";
 import { testCriteria } from "../planning/criteria.ts";
 
 export type Stage = "tests" | "implementation";
@@ -18,6 +19,8 @@ export interface JobPatch {
   baseSha: string;
   title: string;
   files: { path: string; content: string }[];
+  /** The implementer's approach (J-184), recorded with what a refused attempt learned. */
+  strategy?: string;
 }
 
 /** The reason codes (ADR-0015). */
@@ -178,7 +181,8 @@ export function decodeJobPatch(text: string): JobPatch {
   const exactKeys = (o: unknown, keys: string[]) =>
     typeof o === "object" && o !== null && !Array.isArray(o) && JSON.stringify(Object.keys(o).sort()) === JSON.stringify([...keys].sort());
   const str = (x: unknown) => typeof x === "string" && x !== "";
-  if (!exactKeys(v, ["repository", "job", "stage", "baseSha", "title", "files"])) throw new Error("the patch does not have exactly a job patch's fields");
+  const fields = ["repository", "job", "stage", "baseSha", "title", "files"];
+  if (!exactKeys(v, fields) && !(exactKeys(v, [...fields, "strategy"]) && isStrategy(v.strategy))) throw new Error("the patch does not have exactly a job patch's fields");
   if (!str(v.repository) || !str(v.job) || !str(v.title) || !str(v.baseSha)) throw new Error("the patch's repository, job, base or title is missing");
   if (v.stage !== "tests" && v.stage !== "implementation") throw new Error("the patch's stage is neither tests nor implementation");
   if (!Array.isArray(v.files) || v.files.length === 0) throw new Error("the patch has no files");
