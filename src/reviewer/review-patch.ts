@@ -19,7 +19,9 @@ export interface ReviewPatch {
 const MAX_JOBS = 200;
 
 export function encodeReviewPatch(patch: ReviewPatch): string {
-  return Buffer.from(JSON.stringify(patch), "utf8").toString("base64");
+  // J-199: a job read from a PRD can carry more, such as the lines its criteria serve; the gate reads those itself.
+  const jobs = patch.jobs.map(({ id, title, criteria }) => ({ id, title, criteria }));
+  return Buffer.from(JSON.stringify({ ...patch, jobs }), "utf8").toString("base64");
 }
 
 function exactKeys(o: unknown, keys: readonly string[]): o is Record<string, unknown> {
