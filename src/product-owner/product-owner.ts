@@ -82,6 +82,8 @@ export const PRODUCT_OWNER_INSTRUCTIONS = [
   ' "jobs": [{"id": "J-n", "title": "<one line>", "criteria": ["<one testable line>", ...],',
   ' "requires": ["J-m", ...], "anchors": ["<repository-relative file or directory/>", ...]}]}',
   "Every job has at least one acceptance criterion and at least one anchor. IDs must be new to the product's graph.",
+  "A job's anchors are the only places the job's code may change, including the page or server that must load what it adds.",
+  "Give \"src/\" unless the job must not touch part of it. Never name tests/: a job's tests have a place of their own.",
   "requires names jobs in this proposal or already in the product's graph, and must not form a cycle.",
 ].join("\n");
 
