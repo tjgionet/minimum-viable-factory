@@ -5,6 +5,8 @@
 import { createHash } from "node:crypto";
 
 export const FACT_CAPS = Object.freeze({ diffChars: 8000, tests: 10, messageChars: 600, typecheckChars: 2000 });
+/** The most characters of an attempt's stated approach (ADR-0050). */
+const STRATEGY_CHARS = 300;
 
 export interface FailingTest { file: string; title: string; project: string; message: string }
 export interface AttemptFact {
@@ -18,7 +20,21 @@ export interface AttemptFact {
   unreadable?: string[];
   /** testsHash of the job's own tests at base (ADR-0036): a fact whose tests changed since is not shown. */
   testsSha256?: string;
+  /** The approach the attempt said it took (ADR-0050 point 2). */
+  strategy?: string;
 }
+
+/** An approach as it is kept: one line within its cap; undefined when nothing is left. */
+export function oneLineStrategy(text: string): string | undefined {
+  const line = text.replace(/[\u0000-\u0020\u007f\s]+/g, " ").trim().slice(0, STRATEGY_CHARS).trim();
+  return line === "" ? undefined : line;
+}
+export const isStrategy = (v: unknown): v is string => typeof v === "string" && oneLineStrategy(v) === v;
+/** Whether two approaches are the same words, whatever their case, spacing and punctuation. */
+export const sameStrategy = (a: string, b: string): boolean => {
+  const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w !== "").join(" ");
+  return words(a) === words(b);
+};
 
 /** The SHA-256, in hex, of JSON.stringify of the files' [path, content] pairs in path order (ADR-0036). */
 export function testsHash(files: readonly { path: string; content: string }[]): string {
@@ -88,6 +104,7 @@ export function attemptFact(o: {
   base: string; files: readonly { path: string; before?: string; after: string }[]; test?: ReportRead; typecheck?: ReportRead;
   /** The job's own test files at base (ADR-0036). */
   tests?: readonly { path: string; content: string }[];
+  strategy?: string;
 }): AttemptFact {
   const files = [...o.files].sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
   let diff = files.flatMap((f) => fileDiff(f.path, f.before, f.after)).join("\n");
@@ -118,6 +135,7 @@ export function attemptFact(o: {
     base: o.base, changed: files.map((f) => f.path), diff, tests, unitFiles,
     ...(typecheck !== undefined ? { typecheck } : {}), ...(unreadable.length > 0 ? { unreadable } : {}),
     ...(o.tests !== undefined ? { testsSha256: testsHash(o.tests) } : {}),
+    ...(o.strategy !== undefined ? { strategy: o.strategy } : {}),
   };
 }
 
@@ -134,7 +152,8 @@ export function checkFact(v: unknown): AttemptFact {
     && list(f.unitFiles, (p) => str(p, 500), 200)
     && (f.typecheck === undefined || str(f.typecheck, FACT_CAPS.typecheckChars))
     && (f.unreadable === undefined || list(f.unreadable, (u) => str(u, 1200), 2))
-    && (f.testsSha256 === undefined || (typeof f.testsSha256 === "string" && /^[0-9a-f]{64}$/.test(f.testsSha256)));
+    && (f.testsSha256 === undefined || (typeof f.testsSha256 === "string" && /^[0-9a-f]{64}$/.test(f.testsSha256)))
+    && (f.strategy === undefined || isStrategy(f.strategy));
   if (!ok) throw new Error("a refused attempt's fact is not a fact within its caps (ADR-0035)");
   return f;
 }
@@ -144,7 +163,9 @@ export const EARLIER_ATTEMPTS = 4;
 
 /** The fact as the implementer's brief shows it, with the failures of earlier attempts that still apply (ADR-0037). */
 export function factText(f: AttemptFact, earlier: readonly AttemptFact[] = []): string {
-  const out: string[] = [`It was built on ${f.base} and changed: ${f.changed.join(", ") || "(nothing)"}.`];
+  const approaches = [...earlier, f].flatMap((x) => x.strategy ?? []);
+  const out: string[] = approaches.length === 0 ? [] : ["Approaches already tried, oldest first. None worked: choose a different one.", ...approaches.map((s) => `- ${s}`), ""];
+  out.push(`It was built on ${f.base} and changed: ${f.changed.join(", ") || "(nothing)"}.`);
   if (f.tests.length > 0) {
     out.push("", "Failing tests:");
     for (const t of f.tests) out.push(`- ${t.file} [${t.project}] ${t.title}`, ...t.message.split("\n").map((l) => `    ${l}`));

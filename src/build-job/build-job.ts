@@ -17,7 +17,7 @@ import type { ReadState } from "../store/records.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
 import { nextProductJob, parseProductJobs, productCriteriaOf, productStore, type ProductJob } from "./product-jobs.ts";
 import { jobFacts } from "../store/attempts.ts";
-import { EARLIER_ATTEMPTS, factText, testsHash, type AttemptFact } from "../gate/attempt-fact.ts";
+import { EARLIER_ATTEMPTS, factText, oneLineStrategy, sameStrategy, testsHash, type AttemptFact } from "../gate/attempt-fact.ts";
 import { checkJobPatch, JOB_PATCH_REFUSALS, plainPath, type JobPatch, type JobPatchRefusal, type Stage } from "./job-patch.ts";
 
 /** The product's main branch at one commit, as the agent job reads it. */
@@ -41,6 +41,7 @@ export const BUILD_REFUSALS = {
   badOutput: "bad_output",
   capReached: "cap_reached",
   noProposal: "no_proposal",
+  repeatedStrategy: "repeated_strategy",
 } as const;
 export type BuildRefusal = JobPatchRefusal | (typeof BUILD_REFUSALS)[keyof typeof BUILD_REFUSALS];
 
@@ -92,6 +93,8 @@ export const FILES_TOOL = Object.freeze({
           additionalProperties: false,
         },
       },
+      // J-184 (ADR-0050 point 2): the implementer's approach, which the job's next attempt is shown.
+      strategy: { type: "string", description: "For the implementation stage: your approach, in one specific sentence." },
     },
     required: ["files"],
     additionalProperties: false,
@@ -200,6 +203,9 @@ export const IMPLEMENTER_INSTRUCTIONS = [
   "Your code must compile with no error, as well as pass the tests. DOM lookups, firstChild, closest() and the like can",
   "return null: check for null before using the value, never pass a value that may be null where one is required.",
   "When a previous attempt is shown, find the cause of each failure in it before writing; do not propose the same change again.",
+  `State your approach with your files, as "strategy" in ${FILES_TOOL.name}: one specific sentence naming what you change and`,
+  "how, not the goal. When approaches already tried are listed, none of them worked: choose a different one. One that",
+  "repeats a listed approach is refused.",
   ...RETRIEVAL_RULES,
   ...COMMON_RULES,
 ].join("\n");
@@ -213,7 +219,7 @@ function exactKeys(v: unknown, keys: readonly string[]): v is Record<string, unk
 }
 
 /** Parses the model's output strictly: one {"files": [...]} object, optionally in a single ```json fence. */
-export function parseFilesOutput(output: string): { ok: true; files: { path: string; content: string }[] } | { ok: false; detail: string } {
+export function parseFilesOutput(output: string): { ok: true; files: { path: string; content: string }[]; strategy?: string } | { ok: false; detail: string } {
   if (Buffer.byteLength(output, "utf8") > MAX_OUTPUT_BYTES) return { ok: false, detail: `the output is over ${MAX_OUTPUT_BYTES} bytes` };
   let text = output.trim();
   const fence = /^```(?:json)?\n([\s\S]*)\n```$/.exec(text);
@@ -229,6 +235,10 @@ export function parseFilesOutput(output: string): { ok: true; files: { path: str
     // The refusal says how long the reply was and how it starts, so a failed run explains itself (run 50519290613).
     return { ok: false, detail: `the output is not one JSON object (${Buffer.byteLength(output, "utf8")} bytes, starting ${JSON.stringify(start)})` };
   }
+  // J-184: the approach is kept as one line within its cap; it is shown to a later attempt as data.
+  const stated = typeof v === "object" && v !== null && "strategy" in v ? (v as { strategy: unknown }).strategy : undefined;
+  if (typeof stated === "string") v = Object.fromEntries(Object.entries(v as object).filter(([k]) => k !== "strategy"));
+  const strategy = typeof stated === "string" ? oneLineStrategy(stated) : undefined;
   if (!exactKeys(v, ["files"]) || !Array.isArray(v["files"])) {
     // Names the keys and the type of files, never any content (run 50562692351 refused without saying why).
     const keys = typeof v === "object" && v !== null && !Array.isArray(v) ? Object.keys(v) : [];
@@ -244,7 +254,7 @@ export function parseFilesOutput(output: string): { ok: true; files: { path: str
     }
     files.push({ path: f["path"], content: f["content"] });
   }
-  return { ok: true, files };
+  return { ok: true, files, ...(strategy !== undefined ? { strategy } : {}) };
 }
 
 const inAnchor = (path: string, anchor: string) => (anchor.endsWith("/") ? path.startsWith(anchor) : path === anchor);
@@ -400,6 +410,13 @@ export async function proposeStage(o: {
   }
   const prompt = briefPrompt({ stage: o.stage, job, repository: o.repository, snapshot: o.snapshot, scope, brief, marker, ...(previous !== undefined ? { previous, earlier } : {}) });
 
+  // J-184 (ADR-0050 point 2): an approach already tried against these tests is not tried again.
+  const tried = [...earlier, ...(previous !== undefined ? [previous] : [])].flatMap((f) => f.strategy ?? []);
+  const repeats = (text: string) => {
+    const p = o.stage === "implementation" ? parseFilesOutput(text) : undefined;
+    return p?.ok === true && p.strategy !== undefined && tried.some((t) => sameStrategy(t, p.strategy!)) ? p.strategy : undefined;
+  };
+
   // The conversation (ADR-0031 point 6): each turn is one metered call; write_files ends it; the last turn must write.
   const reads: string[] = [];
   const refusedReads: string[] = [];
@@ -421,15 +438,17 @@ export async function proposeStage(o: {
     // A reply without calls is read as before: its output is write_files' input (J-106's models).
     if (response.calls === undefined) { output = response.output; break; }
     const write = response.calls.find((c) => c.name === FILES_TOOL.name);
-    if (write !== undefined) { output = JSON.stringify(write.input); break; }
+    if (write !== undefined && (turn === BUILD_TURNS || repeats(JSON.stringify(write.input)) === undefined)) { output = JSON.stringify(write.input); break; }
     turns.push({
       calls: response.calls,
-      results: response.calls.map((c) => c.name === READ_FILES_TOOL.name ? answerRead(c, ctx) : { id: c.id, text: `There is no tool ${JSON.stringify(c.name)}.`, error: true as const }),
+      results: response.calls.map((c) => c === write ? { id: c.id, text: "Not written: that approach was already tried and did not work. Choose a different one.", error: true as const } : c.name === READ_FILES_TOOL.name ? answerRead(c, ctx) : { id: c.id, text: `There is no tool ${JSON.stringify(c.name)}.`, error: true as const }),
     });
   }
   if (output === undefined) return { ...refused(BUILD_REFUSALS.noProposal, `the builder proposed no files in ${BUILD_TURNS} turns`), ...read() };
   const parsed = parseFilesOutput(output);
   if (!parsed.ok) return { ...refused(BUILD_REFUSALS.badOutput, parsed.detail), ...read() };
+  const repeated = repeats(output);
+  if (repeated !== undefined) return { ...refused(BUILD_REFUSALS.repeatedStrategy, `the approach was already tried: ${repeated}`), ...read() };
   const patch: JobPatch = {
     repository: o.repository,
     job: job.id,
@@ -437,6 +456,7 @@ export async function proposeStage(o: {
     baseSha: o.snapshot.sha,
     title: `${job.id}: ${o.stage === "tests" ? "tests" : "implementation"}`,
     files: parsed.files,
+    ...(o.stage === "implementation" && parsed.strategy !== undefined ? { strategy: parsed.strategy } : {}),
   };
   const checked = checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: [o.repository], anchors: job.anchors, criteria: job.pursues ?? job.criteria.map((_, i) => `${job.id}#${i + 1}`), ...(productCriteriaOf(jobs).length > 0 ? { productCriteria: productCriteriaOf(jobs) } : {}) });
   if (!checked.ok) return { ...refused(checked.reason, checked.detail), ...read() };

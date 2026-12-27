@@ -93,7 +93,7 @@ export async function attemptFactFromGitHub(o: GateAppOptions, d: { repository: 
     }
   };
   await list(`tests/${d.patch.job}`);
-  return attemptFact({ base: d.patch.baseSha, files, ...reports, tests });
+  return attemptFact({ base: d.patch.baseSha, files, ...reports, tests, ...(d.patch.strategy !== undefined ? { strategy: d.patch.strategy } : {}) });
 }
 
 /**
