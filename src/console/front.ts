@@ -16,6 +16,9 @@ import { renderStatus, statusFromRecords, statusUnavailable, type FactoryStatus,
 import { outcomeResults, renderResults, resultsUnavailable, type ResultSource, type Results } from "./result.ts";
 import { NEW_PROJECT_SCRIPT, newProjectPage, projectsNav, renderSetup, renderSpending, spendingOf, type Setup, type View } from "./views.ts";
 import { projectChange, PROJECT_REFUSALS, type ProjectRequest } from "./project.ts";
+import { ANSWER_REFUSALS, answerChange, type Answer, type Question } from "./answer.ts";
+import type { Mailbox } from "./mailbox.ts";
+import { MAILBOX_SCRIPT, renderMailbox } from "./mailbox-page.ts";
 import type { Step } from "../run/project-steps.ts";
 import type { BudgetApproval } from "../run/month-budget.ts";
 import type { CheckType } from "../store/graph-store.ts";
@@ -52,6 +55,10 @@ export interface FrontDeps {
   projects?: { list(): Promise<string[]>; open(repository: string): { status: StatusSource; results: ResultSource }; budgets(): Promise<BudgetApproval[]>; /** The setup steps of one (J-180). */ steps?(repository: string): Promise<Step[]> };
   /** Passes a new project the owner approved to pusher (J-180). */
   startProject?(request: { session: string; project: { repository: string; usd: number; every: string }; sha256: string }): Promise<{ ok: boolean; pr?: string; reason?: string }>;
+  /** What waits for the owner in every project (J-179). Used only with projects. */
+  mailbox?(now: Date): Promise<Mailbox>;
+  /** Passes the owner's answer to pusher (J-179). */
+  answer?(request: { session: string; answer: { question: Question; answer: Answer }; sha256: string }): Promise<{ ok: boolean; pr?: string; reason?: string }>;
 }
 
 /** The project a request is about, and the ones there are to choose from (J-178). */
@@ -278,6 +285,32 @@ export function frontApp(d: FrontDeps) {
       return r.ok ? send(open, 200, JSON.stringify({ ok: true, pr: r.pr }), JSON_TYPE) : refuse(409, String(r.reason));
     }
 
+    // J-179 (ADR-0049 points 3 to 5): without a hash, the exact change an answer makes; with it, pusher opens it. The list is
+    // computed again each time, and an entry's ID holds what it rests on: one that has changed is not found.
+    if (path === "/answer") {
+      if (method !== "POST") return send(open, 405, "Method not allowed.", { allow: "POST" });
+      if (!/^application\/json\s*(;|$)/i.test(header(event, "content-type"))) return send(open, 415, "Send JSON.");
+      const refuse = (status: number, reason: string) => send(open, status, JSON.stringify({ ok: false, reason }), JSON_TYPE);
+      if (d.mailbox === undefined || d.answer === undefined) return refuse(503, "mailbox_not_set_up");
+      let req: unknown;
+      try { req = JSON.parse(body(event)); } catch { return refuse(400, ANSWER_REFUSALS.badRequest); }
+      const asked = (typeof req === "object" && req !== null ? req : {}) as Record<string, unknown>;
+      const given = (typeof asked["answer"] === "object" && asked["answer"] !== null ? asked["answer"] : {}) as Record<string, unknown>;
+      const mailbox = await d.mailbox(now).catch((e) => { failed("mailbox_failed", e); return undefined; });
+      if (mailbox === undefined) return refuse(502, "mailbox_unavailable");
+      const entry = mailbox.entries.find((e) => e.id === asked["entry"]);
+      if (entry === undefined) return refuse(409, ANSWER_REFUSALS.entryChanged);
+      const { id, kind, project, subject, owner, waiting } = entry;
+      const question: Question = { id, kind, project, subject, ...(owner === undefined ? {} : { owner }), ...(waiting === undefined ? {} : { waiting }) };
+      const answer: Answer = { answer: given["answer"], usd: given["usd"], reason: given["reason"], expires: given["expires"] };
+      const change = answerChange(question, answer, now);
+      if (!change.ok) return refuse(400, change.reason);
+      if (asked["sha256"] === undefined) return send(open, 200, JSON.stringify({ ok: true, path: change.path, change: change.text, sha256: change.sha256 }), JSON_TYPE);
+      if (asked["sha256"] !== change.sha256) return refuse(409, ANSWER_REFUSALS.changedAfterApproval);
+      const r = await d.answer({ session: cookie(event, COOKIE_NAME)!, answer: { question, answer }, sha256: change.sha256 });
+      return r.ok ? send(open, 200, JSON.stringify({ ok: true, pr: r.pr }), JSON_TYPE) : refuse(409, String(r.reason));
+    }
+
     if (path === "/results") {
       if (method !== "GET") return send(open, 405, "Method not allowed.", { allow: "GET" });
       if (d.status === undefined || d.results === undefined) return send(open, 503, JSON.stringify({ ok: false, reason: "results_not_set_up" }), JSON_TYPE);
@@ -305,7 +338,8 @@ export function frontApp(d: FrontDeps) {
       const project = await choose(query.project);
       if (project === null) return send(open, 404, "No such project.");
       const view: View = project !== undefined && query.view === "manager" ? "manager" : project !== undefined && query.view === "new" ? "new" : "owner";
-      const nav = project === undefined ? undefined : { nav: projectsNav(view, project), repository: project.repository };
+      const reading = project === undefined || d.mailbox === undefined ? undefined : d.mailbox(now).catch((e) => { failed("mailbox_failed", e); return undefined; });
+      const nav = project === undefined ? undefined : { nav: projectsNav(view, { ...project, waiting: (await reading)?.entries.length }), repository: project.repository };
       if (view === "new") {
         return send(open, 200, htmlPage(nonce, nav!.nav + newProjectPage(d.config.repository.split("/")[0]!), PROJECT_SCRIPT + NEW_PROJECT_SCRIPT), pageHeaders(nonce));
       }
@@ -314,7 +348,7 @@ export function frontApp(d: FrontDeps) {
         const rows = await Promise.all(project!.all.map((r) => spendingOf({
           repository: r, source: project!.listed ? d.projects!.open(r).status : project!.status, budgets, now, failed: (e) => failed("spending_failed", e), ...(d.budget === undefined ? {} : { chat: d.budget.ledger }),
         })));
-        return send(open, 200, htmlPage(nonce, nav!.nav + renderSpending(rows, now) + renderSetup(await setupLeft(project!)), PROJECT_SCRIPT), pageHeaders(nonce));
+        return send(open, 200, htmlPage(nonce, nav!.nav + (reading === undefined ? "" : renderMailbox(await reading)) + renderSpending(rows, now) + renderSetup(await setupLeft(project!)), PROJECT_SCRIPT + (reading === undefined ? "" : MAILBOX_SCRIPT)), pageHeaders(nonce));
       }
       const s = await readStatus(project);
       const status = s === undefined ? "" : s === null ? statusUnavailable() : renderStatus(s);

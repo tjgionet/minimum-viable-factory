@@ -150,6 +150,8 @@ Without `--github-app-id`, approving an outcome is refused. To show a product's 
 gh variable set FACTORY_CHAT_SPEND_ROLE_ARN --body "$(aws iam get-role --role-name factory-chat-spend-reader --query Role.Arn --output text)"
 ```
 
+With `--email <address>` as well, AWS emails you once for each new decision that waits for you (J-179). **YOU:** click **Confirm subscription** in the email AWS sends first; until you do, the console lists what waits, and no email comes.
+
 To redeploy later, run it again with the same values. If AWS answers `Access Denied` or `security token ... invalid`, your sign-in is old: run `aws login`, then try again.
 
 **4.4 SCRIPT**

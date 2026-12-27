@@ -1,10 +1,11 @@
 // J-703 (part A): pusher's GitHub access through the console's GitHub App (ADR-0014, ADR-0021 point 4, H3).
 // A short-lived app JWT, signed with the app's private key, gets an installation token limited to the one factory
 // repository and to contents and pull requests. With it, pusher makes only the calls that open an outcome's pull
-// request, or a new project's (J-180): it writes only to outcome/ and project/ branches and has no merge call. Tests: tests/J-703/github-write.test.ts.
+// request, a new project's (J-180) or an answer's (J-179): it writes only to outcome/, project/ and answer/ branches and has no merge call. Tests: tests/J-703/github-write.test.ts.
 import { createSign } from "node:crypto";
 import type { GitHubProjectWrite } from "./pusher.ts";
 import { BUDGETS_PATH } from "./project.ts";
+import { ANSWER_BRANCH, ANSWER_FILES } from "./answer.ts";
 
 type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<Response>;
 
@@ -29,7 +30,7 @@ function failure(what: string, status: number): Error {
 }
 
 function ownBranch(branch: string): string {
-  if (!OUTCOME_BRANCH.test(branch) && !PROJECT_BRANCH.test(branch)) throw new Error(`pusher writes only to outcome/ and project/ branches, not "${branch}"`);
+  if (!OUTCOME_BRANCH.test(branch) && !PROJECT_BRANCH.test(branch) && !ANSWER_BRANCH.test(branch)) throw new Error(`pusher writes only to outcome/, project/ and answer/ branches, not "${branch}"`);
   return branch;
 }
 
@@ -92,9 +93,25 @@ export function githubAppClient(o: { fetch: Fetch; appId: number; privateKey: st
       if (typeof f.sha !== "string" || typeof f.content !== "string" || f.encoding !== "base64") throw new Error("GitHub returned the file in an unexpected form");
       return { sha: f.sha, text: Buffer.from(f.content, "base64").toString("utf8") };
     },
+    async openBranches() {
+      // Branches, not pull requests, whose text is never read (J-101). One that holds nothing main lacks is merged.
+      const names = (await Promise.all(["answer", "project"].map(async (kind) => {
+        const res = await call(`${repo}/git/matching-refs/heads/${kind}/`);
+        if (!res.ok) throw failure("listing the branches", res.status);
+        return ((await res.json()) as { ref?: unknown }[]).map((r) => String(r.ref).replace(/^refs\/heads\//, "")).filter((b) => ANSWER_BRANCH.test(b) || PROJECT_BRANCH.test(b));
+      }))).flat();
+      const ahead = await Promise.all(names.map(async (b) => {
+        const res = await call(`${repo}/compare/main...${encodeURIComponent(b)}`);
+        if (!res.ok) throw failure("comparing a branch with main", res.status);
+        return Number(((await res.json()) as { ahead_by?: unknown }).ahead_by) !== 0;
+      }));
+      return names.filter((_, i) => ahead[i]);
+    },
     async putFile(branch, path, content, message, replaces) {
-      // A project's branch changes the budgets and nothing else; an outcome's branch never does.
-      if (PROJECT_BRANCH.test(branch) !== (path === BUDGETS_PATH)) throw new Error(`pusher does not write ${path} on "${branch}"`);
+      // A project's branch changes the budgets and nothing else, an answer's only the file it names, and an outcome's none of the owner's files.
+      const answers = ANSWER_BRANCH.exec(branch)?.[1];
+      const own = PROJECT_BRANCH.test(branch) ? BUDGETS_PATH : answers === undefined ? undefined : ANSWER_FILES[answers];
+      if (own === undefined ? path.startsWith("enterprise/") : path !== own) throw new Error(`pusher does not write ${path} on "${branch}"`);
       const res = await call(contents(path), { method: "PUT", body: { message, content: Buffer.from(content, "utf8").toString("base64"), branch: ownBranch(branch), ...(replaces === undefined ? {} : { sha: replaces }) } });
       if (!res.ok) throw failure("writing the file", res.status);
     },

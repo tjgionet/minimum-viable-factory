@@ -6,16 +6,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readRequirements, type RequirementFile } from "../enterprise/requirements.ts";
+import { bindsProducts } from "../enterprise/mandate-text.ts";
 import { adrFixes } from "./gaps.ts";
 
 export interface Constraint { id: string; title: string; text: string }
 
 const ADR_FILE = /^ADR-([0-9]{4})-.*\.md$/;
 
-/** True when the ADR has its own line "Binds: products". */
-export function adrBindsProducts(text: string): boolean {
-  return /^Binds:\s*products\s*$/im.test(text);
-}
+export const adrBindsProducts = bindsProducts;
 
 /** The ADRs that bind products, in ID order: ID, title and the decision on their "Fixes:" line. */
 export function adrConstraints(adrs: readonly { file: string; text: string }[]): Constraint[] {

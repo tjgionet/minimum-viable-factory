@@ -4,13 +4,12 @@
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { parseRequirement, type EnterpriseMandate } from "./mandate-text.ts";
 import { PRODUCT_FILE_CHECKS } from "./product-checks.ts";
 import { findSecrets } from "./secrets.ts";
 import { checkInfrastructure } from "./templates.ts";
 
-export interface MandateCriterion { id: string; text: string; check: string }
-export interface MandateConcept { id: string; text: string }
-export interface EnterpriseMandate { id: string; title: string; scope: string; status: "in-force" | "draft"; criteria: MandateCriterion[]; concepts: MandateConcept[] }
+export type { EnterpriseMandate, MandateConcept, MandateCriterion } from "./mandate-text.ts";
 export interface ProductFile { path: string; text: string }
 export interface CheckResult { passed: boolean; detail: string }
 
@@ -49,25 +48,11 @@ export const MANDATE_CHECKS: Readonly<Record<string, (files: readonly ProductFil
 export function readEnterpriseMandates(dir: string): EnterpriseMandate[] {
   if (!existsSync(dir)) return [];
   const out: EnterpriseMandate[] = [];
+  const known = new Set(Object.keys(MANDATE_CHECKS));
   for (const folder of readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()) {
     const file = join(dir, folder, "requirement.json");
     if (!existsSync(file)) continue;
-    const r = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-    const id = String(r["id"] ?? folder);
-    const list = (key: string) => (Array.isArray(r[key]) ? (r[key] as Record<string, unknown>[]) : []);
-    const criteria = list("criteria").map((c) => {
-      const cid = String(c["id"]), check = String(c["check"]);
-      if (!new RegExp(`^${id}-C[0-9]{1,3}$`).test(cid)) throw new Error(`${id}: criterion ${cid} is not "${id}-C<n>"`);
-      if (!(check in MANDATE_CHECKS)) throw new Error(`${cid}: no check named "${check}"`);
-      return { id: cid, text: String(c["text"] ?? ""), check };
-    });
-    const concepts = list("concepts").map((c) => {
-      const kid = String(c["id"]);
-      if (!new RegExp(`^${id}-K[0-9]{1,3}$`).test(kid)) throw new Error(`${id}: concept ${kid} is not "${id}-K<n>"`);
-      return { id: kid, text: String(c["text"] ?? "") };
-    });
-    const status = r["status"] === "in-force" ? "in-force" : "draft";
-    out.push({ id, title: String(r["title"] ?? id), scope: String(r["scope"] ?? ""), status, criteria, concepts });
+    out.push(parseRequirement(folder, readFileSync(file, "utf8"), known));
   }
   return out;
 }

@@ -40,6 +40,8 @@ export interface ConsoleConfig {
     /** The one subject whose jobs may read the amount: the paid runs' (infra/out/subject.json). */
     agentSubject: string;
   };
+  /** Where the owner is told of what waits for them (J-179, ADR-0049 point 7). Needs chatSpend, whose run cap says when a budget is reached. */
+  mailbox?: { email: string };
   /** pusher's code and the console GitHub App it opens pull requests with (J-703). Needs `front`. */
   pusher?: {
     /** The console GitHub App's numeric ID (not secret). */
@@ -116,6 +118,10 @@ function validate(c: ConsoleConfig): void {
     if (c.front?.status?.everyProject !== true) throw new Error("chatSpend needs front.status.everyProject: the chat spends from a project's budget");
     if (!Number.isFinite(c.chatSpend.runCapUsd) || c.chatSpend.runCapUsd <= 0) throw new Error(`chatSpend.runCapUsd must be a positive amount, got ${c.chatSpend.runCapUsd}`);
     if (!/^repo:[^*?]+:environment:factory-agents$/.test(c.chatSpend.agentSubject)) throw new Error("chatSpend.agentSubject must be the exact factory-agents subject, with no wildcard");
+  }
+  if (c.mailbox !== undefined) {
+    if (c.chatSpend === undefined) throw new Error("mailbox needs chatSpend");
+    if (!/^[^\s@]+@[^\s@]+$/.test(c.mailbox.email)) throw new Error("mailbox.email must be an email address");
   }
   if (c.pusher !== undefined) {
     if (c.front === undefined) throw new Error("pusher needs front's config: the owner and the repository");
@@ -261,6 +267,7 @@ export function factoryConsole(c: ConsoleConfig): Template {
         { Effect: "Allow", Action: "lambda:InvokeFunction", Resource: arn("PusherFunction") },
         { Effect: "Allow", Action: "secretsmanager:GetSecretValue", Resource: [{ Ref: "GitHubAppClientSecret" }, { Ref: "SessionSigningKey" }] },
         ...(c.chatSpend === undefined ? [] : [{ Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:UpdateItem"], Resource: arn("ChatSpendTable") }]),
+        ...(c.mailbox === undefined ? [] : [{ Effect: "Allow", Action: "sns:Publish", Resource: { Ref: "MailboxTopic" } }]),
         writeLogs("FrontLogGroup"),
       ]),
     },
@@ -338,6 +345,7 @@ export function factoryConsole(c: ConsoleConfig): Template {
                   ...(c.front.status.everyProject === true ? { EVERY_PROJECT: "1" } : {}),
                 }),
                 ...(c.chatSpend === undefined ? {} : { CHAT_SPEND_TABLE: { Ref: "ChatSpendTable" }, RUN_CAP_USD: String(c.chatSpend.runCapUsd) }),
+                ...(c.mailbox === undefined ? {} : { MAILBOX_TOPIC_ARN: { Ref: "MailboxTopic" } }),
               }),
         },
       },
@@ -370,6 +378,23 @@ export function factoryConsole(c: ConsoleConfig): Template {
       InvokedViaFunctionUrl: true,
     },
   };
+
+  // J-179: every half hour front looks at what waits for the owner and sends one email for each new entry.
+  if (c.mailbox !== undefined) {
+    r.MailboxTopic = { Type: "AWS::SNS::Topic", Properties: { DisplayName: "factory-mailbox" } };
+    r.MailboxSubscription = { Type: "AWS::SNS::Subscription", Properties: { Protocol: "email", Endpoint: c.mailbox.email, TopicArn: { Ref: "MailboxTopic" } } };
+    r.MailboxSchedule = {
+      Type: "AWS::Events::Rule",
+      Properties: {
+        ScheduleExpression: "rate(30 minutes)",
+        Targets: [{ Id: "front", Arn: arn("FrontFunction"), Input: { "Fn::Sub": '{"tellOwner":"${FrontUrl.FunctionUrl}"}' } }],
+      },
+    };
+    r.MailboxSchedulePermission = {
+      Type: "AWS::Lambda::Permission",
+      Properties: { Action: "lambda:InvokeFunction", FunctionName: { Ref: "FrontFunction" }, Principal: "events.amazonaws.com", SourceArn: arn("MailboxSchedule") },
+    };
+  }
 
   return {
     AWSTemplateFormatVersion: "2010-09-09",

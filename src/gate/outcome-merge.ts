@@ -5,8 +5,10 @@
 // one well-formed outcome file (the same checks pusher applies), every check run passed. It never reads a pull
 // request's description or title (J-101). Tests: tests/J-703/gate-merge.test.ts.
 // J-180 (ADR-0049): the same for a project/ branch, whose one change adds one new project to the budgets. Tests: tests/J-180.
+// J-179 (ADR-0049): and for an answer/ branch, whose one change is one answer in the file the branch names. Tests: tests/J-179.
 import { checkDraft, sha256Hex } from "../console/pusher.ts";
 import { addsOneProject, BUDGETS_PATH } from "../console/project.ts";
+import { ANSWER_BRANCH, ANSWER_FILES, isOneAnswer } from "../console/answer.ts";
 
 export const OUTCOME_GATE_REASONS = {
   notConsoleApp: "not_console_app",
@@ -17,6 +19,7 @@ export const OUTCOME_GATE_REASONS = {
   notOneFile: "not_one_file",
   notAdded: "not_added",
   notOneProject: "not_one_project",
+  notOneAnswer: "not_one_answer",
   notOneCommit: "not_one_commit",
   commitNotFromApp: "commit_not_from_app",
   unverified: "unverified",
@@ -73,6 +76,15 @@ export function decideProjectPr(f: OutcomeFacts & { before: string | undefined }
   });
 }
 
+/** J-179: the same for the owner's answer. owners: who may waive each mandate, from this factory's main. */
+export function decideAnswerPr(f: OutcomeFacts & { before: string | undefined }, o: { appLogin: string; repository: string; owners: ReadonlyMap<string, string>; now: Date }): Decision {
+  const file = ANSWER_BRANCH.exec(f.pull.head.ref)?.[1] ?? "";
+  return decide(f, o, {
+    branch: ANSWER_BRANCH, status: ["added", "modified"],
+    content: () => (f.files[0]!.filename === ANSWER_FILES[file] && isOneAnswer(file, f.before, f.content, { factoryRepository: o.repository, owners: o.owners, now: o.now }) ? undefined : R.notOneAnswer),
+  });
+}
+
 function decide(f: OutcomeFacts, o: { appLogin: string; repository: string }, kind: Kind): Decision {
   const p = f.pull;
   if (p.user?.login !== o.appLogin) return { merge: false, reason: R.notConsoleApp };
@@ -112,8 +124,8 @@ export interface GateGitHub {
 
 type Log = (line: string) => void;
 
-/** Merges every open pull request that is an approved outcome, or a project the owner started, with its checks passed. */
-export async function gateOutcomes(gh: GateGitHub, o: { appLogin: string; repository: string; log: Log }):
+/** Merges every open pull request that is an approved outcome, a project the owner started, or an answer the owner gave, with its checks passed. */
+export async function gateOutcomes(gh: GateGitHub, o: { appLogin: string; repository: string; log: Log; owners?: ReadonlyMap<string, string>; now?: Date }):
   Promise<{ merged: number[]; left: { number: number; reason: string }[] }> {
   const merged: number[] = [];
   const left: { number: number; reason: string }[] = [];
@@ -124,16 +136,17 @@ export async function gateOutcomes(gh: GateGitHub, o: { appLogin: string; reposi
     } else {
       const files = await gh.files(p.number);
       const one = files.length === 1 ? files[0]! : undefined;
-      const project = PROJECT_BRANCH.test(p.head.ref);
+      const project = PROJECT_BRANCH.test(p.head.ref), answer = ANSWER_BRANCH.test(p.head.ref);
       const facts: OutcomeFacts = {
         pull: p,
         files,
         commits: await gh.commits(p.number),
-        content: one !== undefined && (one.status === "added" || (project && one.status === "modified")) ? await gh.content(one.filename, p.head.sha) : "",
+        content: one !== undefined && (one.status === "added" || ((project || answer) && one.status === "modified")) ? await gh.content(one.filename, p.head.sha) : "",
         checks: await gh.checkRuns(p.head.sha),
       };
-      decision = project
-        ? decideProjectPr({ ...facts, before: one?.status === "modified" ? await gh.content(one.filename, "main") : undefined }, o)
+      const before = (project || answer) && one?.status === "modified" ? await gh.content(one.filename, "main") : undefined;
+      decision = project ? decideProjectPr({ ...facts, before }, o)
+        : answer ? decideAnswerPr({ ...facts, before }, { ...o, owners: o.owners ?? new Map(), now: o.now ?? new Date() })
         : decideOutcomePr(facts, o);
     }
     if (decision.merge) {

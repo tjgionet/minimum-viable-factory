@@ -13,9 +13,9 @@ const LABEL: Record<View, string> = { owner: "Outcome owner", manager: "Factory 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The toggle and the drop-down. Each link keeps the project; choosing a project keeps the view. */
-export function projectsNav(view: View, p: { repository: string; all: readonly string[]; listed: boolean }): string {
+export function projectsNav(view: View, p: { repository: string; all: readonly string[]; listed: boolean; /** How many entries wait for the owner; undefined when that is not known (J-179). */ waiting?: number | undefined }): string {
   const link = (v: View) =>
-    `<a href="${escape(`/?${new URLSearchParams({ view: v, project: p.repository })}`)}" data-view="${v}"${v === view ? ' aria-current="page"' : ""}>${LABEL[v]}</a>`;
+    `<a href="${escape(`/?${new URLSearchParams({ view: v, project: p.repository })}`)}" data-view="${v}"${v === view ? ' aria-current="page"' : ""}>${LABEL[v]}${v === "manager" && p.waiting !== undefined ? ` (<span data-waiting="${p.waiting}">${p.waiting} waiting</span>)` : ""}</a>`;
   return `<nav id="views">${link("owner")} | ${link("manager")}</nav>` +
     `<p><label for="project">Project</label> <select id="project">` +
     p.all.map((r) => `<option value="${escape(r)}"${r === p.repository ? " selected" : ""}>${escape(r)}</option>`).join("") + `</select> ${link("new")}</p>` +
@@ -65,7 +65,7 @@ export function newProjectPage(owner: string): string {
 
 export const NEW_PROJECT_SCRIPT = `
 const start = document.getElementById("start"), change = document.getElementById("change"), started = document.getElementById("started"), create = document.getElementById("create");
-const WHY = { bad_repository: "The repository must be owner/name.", factory_repository: "That is the factory's own repository.", bad_amount: "The budget must be a positive amount, in dollars and cents.", already_exists: "That project exists already.", already_open: "That project is already being started.", changed_after_approval: "The change is no longer the one shown. Show it again.", projects_unavailable: "The list of projects could not be read. Try again." };
+const WHY = { bad_repository: "The repository must be owner/name.", factory_repository: "That is the factory's own repository.", bad_amount: "The budget must be a positive amount, in dollars and cents.", already_exists: "That project exists already.", already_open: "That project is already being started.", another_change_waits: "Another change to the budgets waits for the gate. Start the project once it is merged.", changed_after_approval: "The change is no longer the one shown. Show it again.", projects_unavailable: "The list of projects could not be read. Try again." };
 let shown = null;
 const ask = async (body) => {
   const res = await fetch("/project", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

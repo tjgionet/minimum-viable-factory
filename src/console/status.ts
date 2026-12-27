@@ -14,6 +14,7 @@ import { provenJobIds } from "../proof/proven.ts";
 import { frontierJobs } from "../coordinator/frontier.ts";
 import { builtOnUnproven } from "../proof/stale.ts";
 import { isEscalated, refusedAttempts, type RefusedAttempt } from "../store/attempts.ts";
+import type { EnterpriseMandate } from "../enterprise/mandate-text.ts";
 import { unpursuedCriteria, type Unpursued } from "../planning/unpursued.ts";
 
 /** Every check type the proof query knows (graph-store.ts), for checking configuration. */
@@ -39,6 +40,8 @@ export interface StatusSource {
   actionsRuns(): Promise<ActionsRun[]>;
   /** "graph.md", "prd/<name>.md" or "jobs/J-n.md" on the product's main; undefined if absent. Rejects any other path. */
   productFile?(path: string): Promise<string | undefined>;
+  /** Whether the job has tests on the product's main (J-179). */
+  hasTests?(job: string): Promise<boolean>;
 }
 
 export interface EvidenceStatus {
@@ -107,7 +110,7 @@ function latestRuns(test: string, all: Evidence[]): EvidenceStatus[] {
  * J-182: a product's records name jobs that only its graph.md and prd/ hold (ADR-0022), so its jobs are read first, as
  * the gate reads them. Records that hold their own jobs are replayed alone.
  */
-async function productRecords(source: StatusSource): Promise<MemoryGraphStore> {
+export async function productRecords(source: StatusSource, mandates?: readonly EnterpriseMandate[]): Promise<MemoryGraphStore> {
   const files = new Map<StateFile, string | undefined>(await Promise.all(STATE_FILES.map(async (f) => [f, await source.stateFile(f)] as const)));
   const read = (file: StateFile) => files.get(file);
   const holdsJobs = (files.get("nodes.jsonl") ?? "").split("\n").some((l) => /"kind":"job"/.test(l));
@@ -117,7 +120,7 @@ async function productRecords(source: StatusSource): Promise<MemoryGraphStore> {
   const load = (paths: readonly string[]) => Promise.all(paths.map(async (p) => { texts.set(p, await source.productFile!(p)); }));
   await load(prdFiles(graph));
   await load(jobFilePaths(graph, texts.values()));
-  return productStore(parseProductJobs(graph, (p) => texts.get(p)), read);
+  return productStore(parseProductJobs(graph, (p) => texts.get(p)), read, mandates === undefined ? {} : { mandates });
 }
 
 export async function statusFromRecords(
@@ -227,6 +230,14 @@ export function githubStatusSource(o: { fetch: (url: string, init?: any) => Prom
       if (res.status === 404) return undefined;
       if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
       return String(await res.text());
+    },
+    async hasTests(job) {
+      if (!/^J-[0-9]{1,6}$/.test(job)) throw new Error(`not a job: ${JSON.stringify(job)}`);
+      const res = await o.fetch(`https://api.github.com/repos/${o.repository}/contents/tests/${job}?ref=main`, { method: "GET", headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" } });
+      if (res.status === 404) return false;
+      if (!res.ok) throw new Error(`GitHub answered ${res.status} for tests/${job}`);
+      const listing = await res.json();
+      return Array.isArray(listing) && listing.length > 0;
     },
     async actionsRuns() {
       const res = await o.fetch(`https://api.github.com/repos/${o.repository}/actions/runs?per_page=20`, {

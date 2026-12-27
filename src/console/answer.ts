@@ -1,0 +1,117 @@
+// J-179 (ADR-0049 points 3 to 5): an answer changes one thing, as one entry in one of the owner's files. front shows the
+// entry, pusher makes it again and compares, and the gate checks that nothing else changed. Tests: tests/J-179.
+import { sha256Hex } from "./diff.ts";
+import { BUDGETS_PATH } from "./project.ts";
+import { parseBudgets, type BudgetApproval } from "../run/month-budget.ts";
+import { isDay, parseWaivers, type MandateWaiver } from "../enterprise/waiver-text.ts";
+
+export const WAIVERS_PATH = "enterprise/waivers.json";
+export const SEND_BACKS_PATH = "enterprise/send-backs.json";
+/** The file each answer's branch may change: answer/<name>-<hash>. */
+export const ANSWER_FILES: Readonly<Record<string, string>> = Object.freeze({ budgets: BUDGETS_PATH, waivers: WAIVERS_PATH, "send-backs": SEND_BACKS_PATH });
+export const ANSWER_BRANCH = /^answer\/(budgets|waivers|send-backs)-[0-9a-f]{32}$/;
+
+export const ANSWER_REFUSALS = {
+  badRequest: "bad_request", notAllowed: "answer_not_allowed", badAmount: "bad_amount", badReason: "bad_reason", badDay: "bad_day",
+  entryChanged: "entry_changed", changedAfterApproval: "changed_after_approval", alreadyAnswered: "already_answered", anotherWaits: "another_change_waits",
+} as const;
+export type AnswerRefusal = (typeof ANSWER_REFUSALS)[keyof typeof ANSWER_REFUSALS];
+const R = ANSWER_REFUSALS;
+
+export type EntryKind = "mandate" | "budget" | "job";
+export type AnswerKind = "waive" | "month" | "extra" | "send-back";
+export const ALLOWED: Readonly<Record<EntryKind, readonly AnswerKind[]>> = Object.freeze({ mandate: ["waive"], budget: ["month", "extra"], job: ["send-back"] });
+
+/** What an answer is about: an entry of the list. subject: the mandate, the month or the job. */
+export interface Question { id: string; kind: EntryKind; project: string; subject: string; /** Who may waive the mandate. */ owner?: string; /** The job's state it answers (src/reviewer/waiting.ts). */ waiting?: string }
+export interface Answer { answer: unknown; usd?: unknown; reason?: unknown; expires?: unknown }
+/** The owner's decision to send a job back. The gate applies it only while the job still waits as it did. */
+export interface SendBack { product: string; job: string; waiting: string; approvedBy: string; reason: string; on: string }
+export interface AnswerChange { ok: true; file: string; path: string; entry: BudgetApproval | MandateWaiver | SendBack; text: string; sha256: string }
+
+const REASON = "Set in the console when the month's budget was reached.";
+const PRODUCT = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const plain = (v: unknown): v is string => typeof v === "string" && v.trim() !== "" && v.length <= 1000 && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v);
+
+/** The one entry an answer makes, as text and as the hash the owner approves. Depends only on the question, the answer and the day. */
+export function answerChange(q: Question, a: Answer, now: Date): AnswerChange | { ok: false; reason: AnswerRefusal } {
+  const refuse = (reason: AnswerRefusal) => ({ ok: false as const, reason });
+  if (typeof q?.id !== "string" || typeof q.project !== "string" || !PRODUCT.test(q.project) || typeof q.subject !== "string" || !Object.hasOwn(ALLOWED, q.kind)) return refuse(R.badRequest);
+  if (!ALLOWED[q.kind].includes(a?.answer as AnswerKind)) return refuse(R.notAllowed);
+  const on = now.toISOString().slice(0, 10), month = on.slice(0, 7);
+  const made = (file: string, entry: AnswerChange["entry"]): AnswerChange => {
+    const text = JSON.stringify(entry, null, 2);
+    return { ok: true, file, path: ANSWER_FILES[file]!, entry, text, sha256: sha256Hex(`${q.id}\n${ANSWER_FILES[file]}\n${text}`) };
+  };
+  if (q.kind === "budget") {
+    const { usd } = a;
+    if (typeof usd !== "number" || !Number.isFinite(usd) || usd <= 0 || Number(usd.toFixed(2)) !== usd) return refuse(R.badAmount);
+    if (q.subject !== month) return refuse(R.entryChanged);
+    const approval = { approvedBy: "owner", reason: REASON, on };
+    return made("budgets", a.answer === "month" ? { product: q.project, monthlyUsd: usd, from: month, ...approval } : { product: q.project, extraUsd: usd, month, ...approval });
+  }
+  if (!plain(a.reason)) return refuse(R.badReason);
+  const reason = a.reason.trim();
+  if (q.kind === "mandate") {
+    if (typeof q.owner !== "string" || q.owner === "") return refuse(R.badRequest);
+    // A waiver ends when its day starts, so today is over already.
+    if (typeof a.expires !== "string" || !isDay(a.expires) || a.expires <= on) return refuse(R.badDay);
+    return made("waivers", { mandate: q.subject, product: q.project, approvedBy: q.owner, reason, expires: a.expires });
+  }
+  if (typeof q.waiting !== "string" || !/^[0-9a-f]{32}$/.test(q.waiting) || !/^J-[0-9]{1,6}$/.test(q.subject)) return refuse(R.badRequest);
+  return made("send-backs", { product: q.project, job: q.subject, waiting: q.waiting, approvedBy: "owner", reason, on });
+}
+
+export function parseSendBacks(text: string): SendBack[] {
+  const list: unknown = JSON.parse(text);
+  if (!Array.isArray(list)) throw new Error("the send-backs file is not a list");
+  const fields = ["product", "job", "waiting", "approvedBy", "reason", "on"];
+  return list.map((v) => {
+    const s = (v ?? {}) as Record<string, unknown>;
+    if (Object.keys(s).join() !== fields.join() || !PRODUCT.test(String(s["product"])) || !/^J-[0-9]{1,6}$/.test(String(s["job"])) || !/^[0-9a-f]{32}$/.test(String(s["waiting"])) ||
+      s["approvedBy"] !== "owner" || !plain(s["reason"]) || !isDay(String(s["on"]))) throw new Error(`the send-back of ${String(s["job"])} in ${String(s["product"])} is not whole`);
+    return s as unknown as SendBack;
+  });
+}
+
+const asText = (list: readonly unknown[]) => JSON.stringify(list, null, 2) + "\n";
+/** Every mandate the file names, with the owner it says: for reading a waivers file whose mandates are checked elsewhere. */
+const ownersIn = (text: string) => new Map((JSON.parse(text) as { mandate?: unknown; approvedBy?: unknown }[]).map((w) => [String(w?.mandate), String(w?.approvedBy)]));
+
+/** The file with the answer's entry at its end; undefined when it is there already. A new waiver takes an expired one's place. */
+export function withAnswer(before: string | undefined, c: { file: string; entry: AnswerChange["entry"] }, now: Date): string | undefined {
+  if (c.file === "budgets") {
+    const list = before === undefined ? [] : parseBudgets(before);
+    return asText([...list, c.entry]);
+  }
+  if (c.file === "waivers") {
+    const w = c.entry as MandateWaiver;
+    const list = before === undefined ? [] : parseWaivers(before, ownersIn(before));
+    const old = list.find((x) => x.mandate === w.mandate && same(x.product, w.product));
+    if (old !== undefined && now.getTime() < Date.parse(old.expires)) return undefined;
+    return asText([...list.filter((x) => x !== old), w]);
+  }
+  const list = before === undefined ? [] : parseSendBacks(before);
+  const s = c.entry as SendBack;
+  return list.some((x) => same(x.product, s.product) && x.waiting === s.waiting) ? undefined : asText([...list, s]);
+}
+
+/** Whether `after` is `before` with exactly one answer in it, as answerChange makes it. owners: who may waive each mandate. */
+export function isOneAnswer(file: string, before: string | undefined, after: string, o: { factoryRepository: string; owners: ReadonlyMap<string, string>; now: Date }): boolean {
+  try {
+    const entry = (JSON.parse(after) as Record<string, any>[]).at(-1);
+    if (entry === undefined || same(String(entry["product"]), o.factoryRepository)) return false;
+    const q = { id: "", project: String(entry["product"]) };
+    // The day it was made; a waiver does not say, and must still have time to run.
+    const day = file === "waivers" ? o.now : new Date(`${entry["on"]}T00:00:00Z`);
+    const made = file === "budgets"
+        ? answerChange({ ...q, kind: "budget", subject: String(entry["on"]).slice(0, 7) }, "monthlyUsd" in entry ? { answer: "month", usd: entry["monthlyUsd"] } : { answer: "extra", usd: entry["extraUsd"] }, day)
+      : file === "waivers"
+        ? answerChange({ ...q, kind: "mandate", subject: String(entry["mandate"]), owner: o.owners.get(String(entry["mandate"])) ?? "" }, { answer: "waive", reason: entry["reason"], expires: entry["expires"] }, day)
+        : answerChange({ ...q, kind: "job", subject: String(entry["job"]), waiting: entry["waiting"] }, { answer: "send-back", reason: entry["reason"] }, day);
+    return made.ok && made.file === file && withAnswer(before, made, o.now) === after;
+  } catch {
+    return false;
+  }
+}
