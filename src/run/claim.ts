@@ -3,6 +3,7 @@
 // facts the worker returned (J-401) and releases the claim with the worker's own report. A worker that ran out of
 // turns asks, through a split request that challenges the job, for the product owner to split it; the job leaves
 // the frontier until the request is resolved. Its patch, whatever it holds, is not returned: nothing partial merges.
+import { addChallenge } from "../store/challenges.ts";
 import { randomUUID } from "node:crypto";
 import type { ClaimRecord, GraphStore } from "../store/graph-store.ts";
 import { recordFacts, type FactInput } from "../gate/facts.ts";
@@ -93,7 +94,7 @@ export async function runClaim(store: GraphStore, input: ClaimInput, ctx: { now:
       title: `Split ${jobId}: intent ${input.intentId} did not fit its claim of ${input.turnCap} turns`,
       payload: { request: "split", jobId, intentId: input.intentId, turnCap: input.turnCap, facts: factIds },
     });
-    await store.addEdge({ src: requestId, dst: jobId, kind: "challenges" });
+    await addChallenge(store, requestId, jobId);
     return { outcome: "split", claimId, turns, factIds };
   }
   return { outcome: "finished", claimId, turns, factIds, ...(outcome.patch !== undefined ? { patch: outcome.patch } : {}) };

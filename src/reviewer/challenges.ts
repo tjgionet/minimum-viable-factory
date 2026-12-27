@@ -2,8 +2,8 @@
 // Where they live: in the product's own records (ADR-0022 point 3), the same GraphStore as the product's jobs and
 // evidence, so the frontier and the proof query read them with everything else they decide on. A challenge has the
 // representation every challenge has (src/gate/validate.ts, src/run/claim.ts): an open "finding" node in the
-// exploration graph, with a "challenges" edge to its job. While it is open the frontier skips the job and the proof
-// query refuses it.
+// exploration graph, with a "challenges" edge to the criterion it is about (J-185, src/store/challenges.ts). While it
+// is open the frontier skips each job that pursues the criterion, and the proof query refuses it.
 // A challenge closes in one of two ways, each kept as a record that "supersedes" it:
 //   resolved by the product owner: the job's criteria changed, and the reviewer has read the new ones. The next
 //     review of a job resolves its open criteria challenges raised against other criteria; whatever that review
@@ -14,6 +14,7 @@
 // Tests: tests/J-103/challenges.test.ts.
 import { randomUUID } from "node:crypto";
 import type { GraphNode, GraphStore } from "../store/graph-store.ts";
+import { addChallenge, challengesRaisedOn } from "../store/challenges.ts";
 import type { Challenge, ReviewedJob } from "./reviewer.ts";
 import { REVIEW_RECORD } from "./rounds.ts";
 
@@ -35,15 +36,8 @@ const refuse = (reason: ChallengeRefusal, detail: string): ChallengeRefused => (
 const sameCriteria = (a: unknown, b: readonly string[]) =>
   Array.isArray(a) && a.length === b.length && a.every((c, i) => c === b[i]);
 
-/** The challenge nodes on a job that are open. */
-export async function openChallenges(store: GraphStore, jobId: string): Promise<GraphNode[]> {
-  const out: GraphNode[] = [];
-  for (const e of await store.listEdges({ kind: "challenges", dst: jobId })) {
-    const n = await store.getNode(e.src);
-    if (n?.status === "open") out.push(n);
-  }
-  return out;
-}
+/** The open challenges raised on a job. */
+export const openChallenges = (store: GraphStore, jobId: string): Promise<GraphNode[]> => challengesRaisedOn(store, jobId);
 
 /**
  * Records one review of some of a product's jobs: resolves each reviewed job's open criteria challenges raised
@@ -84,7 +78,7 @@ export async function recordReview(store: GraphStore, review: { jobs: readonly R
       title: title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1)}…` : title,
       payload: { challenge: CRITERIA, jobId: c.job, missing: c.missing, why: c.why, criteria: [...reviewed.get(c.job)!.criteria], at: at.toISOString() },
     });
-    await store.addEdge({ src: id, dst: c.job, kind: "challenges" });
+    await addChallenge(store, id, c.job, c.criterion);
     stillOpen.push((await store.getNode(id))!);
     opened.push(id);
   }

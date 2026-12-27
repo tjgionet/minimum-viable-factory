@@ -13,6 +13,7 @@
 // Once the gate has merged a revision, the reviewer reads the new criteria; src/reviewer/challenges.ts recordReview
 // then resolves the challenges raised against the old ones, and opens any gap the revision did not close.
 // Nothing here writes anywhere. Tests: tests/J-103/revise.test.ts.
+import { challengesRaisedOn } from "../store/challenges.ts";
 import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
 import { createHash } from "node:crypto";
 import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
@@ -269,9 +270,8 @@ export function checkRevisionOutput(output: string, ctx: { prd: string; challeng
 export async function openCriteriaChallenges(store: GraphStore, jobIds: readonly string[]): Promise<OpenCriteriaChallenge[]> {
   const out: OpenCriteriaChallenge[] = [];
   for (const job of jobIds) {
-    for (const e of await store.listEdges({ kind: "challenges", dst: job })) {
-      const n = await store.getNode(e.src);
-      if (n?.status !== "open" || n.payload?.["challenge"] !== "criteria") continue;
+    for (const n of await challengesRaisedOn(store, job)) {
+      if (n.payload?.["challenge"] !== "criteria") continue;
       const missing = n.payload["missing"];
       const why = n.payload["why"];
       out.push({ id: n.id, job, missing: typeof missing === "string" ? missing : (n.title ?? ""), why: typeof why === "string" ? why : "" });

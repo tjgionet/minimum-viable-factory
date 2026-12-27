@@ -13,7 +13,8 @@ import { jobFilePaths, parseProductJobs, prdFiles, productStore } from "../build
 import { provenJobIds } from "../proof/proven.ts";
 import { frontierJobs } from "../coordinator/frontier.ts";
 import { builtOnUnproven } from "../proof/stale.ts";
-import { ATTEMPT_LIMIT, refusedAttempts, type RefusedAttempt } from "../store/attempts.ts";
+import { isEscalated, refusedAttempts, type RefusedAttempt } from "../store/attempts.ts";
+import { unpursuedCriteria, type Unpursued } from "../planning/unpursued.ts";
 
 /** Every check type the proof query knows (graph-store.ts), for checking configuration. */
 export const CHECK_TYPES: readonly CheckType[] = [
@@ -56,8 +57,10 @@ export interface JobStatus {
   frontier: boolean;
   /** The once-proven, now unproven jobs it transitively requires (J-112); empty when none. */
   builtOnUnproven: string[];
-  /** The gate's refusals of its implementation since the owner last sent it back (J-115); ATTEMPT_LIMIT escalates it. */
+  /** The gate's refusals of its implementation since its last delivery or the owner's send-back (J-115). */
   refusedAttempts: RefusedAttempt[];
+  /** It has used its re-queues and waits for the owner (J-184). */
+  escalated: boolean;
   evidence: EvidenceStatus[];
 }
 
@@ -77,6 +80,8 @@ export interface FactoryStatus {
   requiredChecks: CheckType[];
   jobs: JobStatus[];
   frontier: string[];
+  /** The criteria that are not proven and that no job covers (J-186). */
+  unpursued: Unpursued[];
   escalations: EscalationStatus[];
   cost: { usd: number; calls: number; tokens: number; runs: number };
   actions: ActionsRun[];
@@ -129,7 +134,7 @@ export async function statusFromRecords(
     for (const e of await store.listEdges({ kind: "proves", dst: job.id })) evidence.push(...latestRuns(e.src, await store.listEvidence(e.src)));
     jobs.push({
       id: job.id, title: job.title ?? "", proven: proven.has(job.id), frontier: frontier.includes(job.id),
-      builtOnUnproven: resting.get(job.id) ?? [], refusedAttempts: await refusedAttempts(store, job.id), evidence,
+      builtOnUnproven: resting.get(job.id) ?? [], refusedAttempts: await refusedAttempts(store, job.id), escalated: await isEscalated(store, job.id), evidence,
     });
   }
 
@@ -151,7 +156,7 @@ export async function statusFromRecords(
 
   return {
     repository: o.repository, computedAt: o.now.toISOString(), requiredChecks: [...o.requiredChecks],
-    jobs, frontier, escalations, cost, actions,
+    jobs, frontier, unpursued: await unpursuedCriteria(store, o.requiredChecks, o.now), escalations, cost, actions,
   };
 }
 
@@ -168,10 +173,9 @@ export function renderStatus(s: FactoryStatus): string {
       `${escape(e.test)} ${escape(e.checkType)} ${e.passed ? "passed" : "failed"} ${escape(e.runAt)}` +
       `${e.commit !== undefined ? ` at ${escape(e.commit)}` : ""}${e.runLink !== undefined ? ` (${link(e.runLink, e.runLink)})` : ""}`).join("<br>");
     const resting = j.builtOnUnproven.length > 0 ? j.builtOnUnproven.join(",") : undefined;
-    const escalated = j.refusedAttempts.length >= ATTEMPT_LIMIT;
-    const refusals = j.refusedAttempts.length === 0 ? "" : `<br>${escalated ? `Refused ${j.refusedAttempts.length} times; waiting for the owner:` : "Refused:"}<ul>` +
+    const refusals = j.refusedAttempts.length === 0 ? "" : `<br>${j.escalated ? `Refused ${j.refusedAttempts.length} times; waiting for the owner:` : "Refused:"}<ul>` +
       j.refusedAttempts.map((r) => `<li>${escape(r.at)} ${escape(r.reason)}: ${escape(r.detail)}${r.pr !== undefined ? ` (${link(r.pr, r.pr)})` : ""}</li>`).join("") + "</ul>";
-    return `<tr data-job="${escape(j.id)}" data-state="${j.proven ? "proven" : "unproven"}"${resting !== undefined ? ` data-built-on="${escape(resting)}"` : ""}${escalated ? ` data-escalated="true"` : ""}>` +
+    return `<tr data-job="${escape(j.id)}" data-state="${j.proven ? "proven" : "unproven"}"${resting !== undefined ? ` data-built-on="${escape(resting)}"` : ""}${j.escalated ? ` data-escalated="true"` : ""}>` +
       `<td>${escape(j.id)}</td><td>${escape(j.title)}</td>` +
       `<td>${j.proven ? "proven" : "not proven"}${j.frontier ? ", on the frontier" : ""}` +
       `${resting !== undefined ? `, built on unproven work: ${escape(j.builtOnUnproven.join(", "))}` : ""}${refusals}</td><td>${evidence}</td></tr>`;
@@ -187,6 +191,7 @@ export function renderStatus(s: FactoryStatus): string {
     `<p>From the records at ${escape(s.computedAt)}; proven means the proof query says so under ${escape(s.requiredChecks.join(", "))}.</p>` +
     `<h3>Jobs</h3>${s.jobs.length === 0 ? "<p>No jobs.</p>" : `<table><thead><tr><th>Job</th><th>Title</th><th>State</th><th>Evidence</th></tr></thead><tbody>${jobs}</tbody></table>`}` +
     `<h3>Frontier</h3>${s.frontier.length === 0 ? "<p>Empty.</p>" : `<ol>${frontier}</ol>`}` +
+    (s.unpursued.length === 0 ? "" : `<h3>Not proven, and no job covers it</h3><ul>${s.unpursued.map((c) => `<li data-unpursued="${escape(c.id)}">${escape(c.id)}: ${escape(c.text)}</li>`).join("")}</ul>`) +
     `<h3>Open escalations</h3>${s.escalations.length === 0 ? "<p>None.</p>" : `<ul>${escalations}</ul>`}` +
     `<h3>Cost so far</h3><p data-cost-usd="${escape(s.cost.usd)}">USD ${escape(s.cost.usd)} over ${escape(s.cost.runs)} runs: ` +
     `${escape(s.cost.calls)} model calls, ${escape(s.cost.tokens)} tokens.</p>` +

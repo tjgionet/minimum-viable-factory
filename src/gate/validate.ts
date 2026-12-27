@@ -3,6 +3,7 @@
 // that cannot start, is killed, or runs past its time limit. A worker's report is accepted and never recorded.
 // A reviewer's verdict counts only through its structured challenges: each opens a finding against the job, and
 // the review passes only when there are none. Only the gate writes evidence.
+import { addChallenge } from "../store/challenges.ts";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { CheckType, Evidence, GraphStore } from "../store/graph-store.ts";
@@ -78,7 +79,7 @@ export async function validate(store: GraphStore, input: ValidationInput, ctx: G
       for (const c of challenges) {
         const id = randomUUID();
         await store.addNode({ id, graph: "exploration", kind: "finding", title: c.title, payload: c.detail === undefined ? {} : { detail: c.detail } });
-        await store.addEdge({ src: id, dst: jobId, kind: "challenges" });
+        await addChallenge(store, id, jobId);
       }
     }
     await record({
