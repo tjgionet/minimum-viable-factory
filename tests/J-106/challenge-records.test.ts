@@ -82,7 +82,7 @@ test("the gate records the reviewer's challenges in the product's records, and t
   assert.equal(finding?.kind, "finding");
   assert.equal(finding?.status, "open");
   assert.equal(finding?.payload?.["missing"], "What happens when a cell is tapped twice");
-  assert.deepEqual(await store.listEdges({ kind: "challenges", src: r.opened[0]! }), [{ src: r.opened[0]!, dst: "J-2", kind: "challenges" }]);
+  assert.deepEqual(await store.listEdges({ kind: "challenges", src: r.opened[0]! }), [{ src: r.opened[0]!, dst: "J-2#1", kind: "challenges" }], "to the criterion (J-185)");
   assert.equal(await next(g), undefined, "J-2 is challenged, and J-3 requires it");
 
   // The same review again opens nothing new and commits nothing.

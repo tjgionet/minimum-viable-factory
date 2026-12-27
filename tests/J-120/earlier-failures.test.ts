@@ -26,8 +26,8 @@ const fact = (n: number, specs: unknown[], o: { tests?: typeof OWN; unit?: strin
 async function promptAfter(...facts: unknown[]) {
   const g = github();
   for (const f of facts) assert.ok((await attemptRecords(appOptions(g)).refused({ repository: PRODUCT, job: "J-1", reason: "check_failed", detail: "x", fact: f } as any)).ok);
-  // Three refusals escalate the job (J-115): the owner's send-back puts it back, and keeps its facts (ADR-0036).
-  if (facts.length >= 3) assert.ok((await challengeRecords(appOptions(g)).sendBack({ repository: PRODUCT, job: "J-1", by: FACTORY.split("/")[0]!, reason: "again" })).ok);
+  // Six refusals escalate the job (J-184): the owner's send-back puts it back, and keeps its facts (ADR-0036).
+  if (facts.length >= 6) assert.ok((await challengeRecords(appOptions(g)).sendBack({ repository: PRODUCT, job: "J-1", by: FACTORY.split("/")[0]!, reason: "again" })).ok);
   const m = scripted([write(CODE_FILES)]);
   const r = await proposeStage(stage({ stage: "implementation", snap: { ...snapshot(), records: reader(g.recordsFiles()) }, model: m.fn }));
   assert.ok(r.ok, JSON.stringify(r).slice(0, 300));

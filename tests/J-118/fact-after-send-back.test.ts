@@ -31,7 +31,7 @@ const OWNER = FACTORY.split("/")[0]!;
 
 async function escalatedAndSentBack(last: unknown) {
   const g = github();
-  for (const f of [fact(1, OWN), fact(2, OWN), last]) assert.ok((await attemptRecords(appOptions(g)).refused(refusal(f))).ok);
+  for (const f of [...[1, 2, 1, 2, 2].map((n) => fact(n, OWN)), last]) assert.ok((await attemptRecords(appOptions(g)).refused(refusal(f))).ok);
   assert.ok((await challengeRecords(appOptions(g)).sendBack({ repository: PRODUCT, job: "J-1", by: OWNER, reason: "try again with the fact" })).ok);
   return g;
 }
@@ -53,7 +53,7 @@ test("testsHash is the SHA-256 of the [path, content] pairs in path order", () =
   for (const bad of ["abc", "g".repeat(64), 7]) assert.throws(() => checkFact({ ...fact(1), testsSha256: bad }), String(bad));
 });
 
-test("after three refusals and a send-back, the next brief shows the latest fact when the tests are the same", async () => {
+test("after six refusals and a send-back, the next brief shows the latest fact when the tests are the same", async () => {
   const g = await escalatedAndSentBack(fact(3, OWN));
   const prompt = await implementerPrompt(g);
   assert.ok(prompt.includes(HEADING));
