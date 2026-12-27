@@ -483,6 +483,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - An expired artifact or a run with no screenshots is a refusal, not a pass. The owner starts the reviewer.
 - Test: a fixture job's screenshots and criteria produce recorded findings; the job stays proven; a second run with the same evidence makes no model call.
 
+### J-208 A criterion whose label is too long is not lost (ADR-0045, ADR-0029)
+- Found 2026-12-27 with Pong: two labels were a little over the 60 characters a label may have, the refusal said that the criterion named no outcome line, which it did, and the revision of nine jobs was lost a second time ([run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/52144909496)).
+- Test: a label that is too long is cut at a word, in a plan and in a revision; a refusal for a tag says what is wrong with it, and names every such criterion at once.
+
 ## Minimum definition
 
 1. Version 1 is done when the factory proves one real outcome end to end (PRD-001) and gives a safe answer, with evidence, to all eleven Quick Assessment questions. The answers are recorded in `assessment/quick-assessment-v1.md` by the owner, in the form the kit's report template uses.
