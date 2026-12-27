@@ -151,6 +151,14 @@ function servesALine(criterion: string, lines: number): boolean {
   try { return splitCriterion(criterion).serves?.every((n) => n <= lines) ?? false; } catch { return false; }
 }
 
+const UNTIED = "names no outcome line it serves";
+/** Whether a PRD's criteria name the Done when lines they serve (J-195). */
+function prdNamesLines(text: string): boolean {
+  const s = sections(text);
+  const lines = doneWhenOf(text).length;
+  return s.ok && [...s.s.jobs.values()].some((j) => j.criteria.some((c) => servesALine(c, lines)));
+}
+
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
@@ -169,7 +177,7 @@ export function checkRevision(before: string, after: string, ctx: { challenged: 
   }
   // J-195: where the PRD names the lines its criteria serve, a revised criterion names one too.
   const lines = doneWhenOf(before).length;
-  const named = [...b.s.jobs.values()].some((j) => j.criteria.some((c) => servesALine(c, lines)));
+  const named = prdNamesLines(before);
   const revised: string[] = [];
   for (const [id, old] of b.s.jobs) {
     const now = a.s.jobs.get(id)!;
@@ -184,7 +192,7 @@ export function checkRevision(before: string, after: string, ctx: { challenged: 
       }
     }
     const untied = named ? now.criteria.find((c) => !servesALine(c, lines)) : undefined;
-    if (untied !== undefined) return refuse(REVISE_REFUSALS.badCriterion, `a criterion of ${id} names no outcome line it serves; end its tag with "serves N" (1 to ${lines}): ${untied.slice(0, 120)}`);
+    if (untied !== undefined) return refuse(REVISE_REFUSALS.badCriterion, `a criterion of ${id} ${UNTIED}; end its tag with "serves N" (1 to ${lines}): ${untied.slice(0, 120)}`);
     if (sameList(now.criteria, old.criteria)) return refuse(REVISE_REFUSALS.unchangedCriteria, `${id}'s criteria are the same as before`);
     revised.push(id);
   }
@@ -314,6 +322,13 @@ export interface ReviseOptions {
   planning?: PlanningContext;
 }
 
+/** J-206 (ADR-0029): the reviser's rules where the PRD names the lines its criteria serve. Lesson from run 52130842344. */
+export const REVISER_TAG_RULES = [
+  "Every criterion, kept or new, ends with a tag of exactly this form: \"[subject: <a few lowercase words>; serves N]\". N is",
+  "the outcome's Done when line it serves, counted from 1. The words hold only lowercase letters, digits, spaces and hyphens,",
+  "60 characters at most, and differ between criteria.",
+].join("\n");
+
 /** The reviser's rules with the locked tests' index (J-123, ADR-0040). */
 export const REVISER_PLANNING_RULES = [
   PLANNING_RULES,
@@ -335,14 +350,21 @@ export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: R
     },
     ...(reasons.length === 0 ? [] : [{ label: "the owner's reasons for sending jobs back", content: JSON.stringify(reasons, null, 2) }]),
   ];
-  let output: string;
-  if (o.planning === undefined) {
-    output = (await o.call({ intentId: o.intentId, prompt: buildPrompt(REVISER_INSTRUCTIONS, blocks, marker) })).output;
-  } else {
-    const prompt = buildPrompt(`${REVISER_INSTRUCTIONS}\n${REVISER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning)], marker);
-    output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
+  const named = prdNamesLines(o.prd.text);
+  const rules = named ? `${REVISER_INSTRUCTIONS}\n${REVISER_TAG_RULES}` : REVISER_INSTRUCTIONS;
+  const ask = async (instructions: string, shown: typeof blocks): Promise<string> => {
+    if (o.planning === undefined) return (await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, shown, marker) })).output;
+    const prompt = buildPrompt(`${instructions}\n${REVISER_PLANNING_RULES}`, [...shown, indexBlock(o.planning)], marker);
+    return planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
+  };
+  const check = (output: string) => checkRevisionOutput(output, { prd: o.prd.text, challenged, proven: o.proven });
+  const output = await ask(rules, blocks);
+  let checked = check(output);
+  // J-206: a tag is a matter of form, so it gets one more answer; any other refusal stands.
+  if (!checked.ok && checked.detail.includes(UNTIED)) {
+    checked = check(await ask(`${rules}\nYour previous answer, shown below, was refused. Answer again, changed only to mend what the refusal names.`,
+      [...blocks, { label: "your previous answer", content: output.slice(0, MAX_OUTPUT_BYTES) }, { label: "why it was refused", content: checked.detail }]));
   }
-  const checked = checkRevisionOutput(output, { prd: o.prd.text, challenged, proven: o.proven });
   if (!checked.ok) return checked;
   return {
     ok: true,
