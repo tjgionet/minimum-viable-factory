@@ -3,10 +3,26 @@
 import type { CheckType, GraphStore } from "../store/graph-store.ts";
 import { replacedCriteria } from "../planning/criteria.ts";
 import type { MandateWaiver } from "../enterprise/waivers.ts";
+import { deliveredJobIds } from "../store/deliveries.ts";
 import { mandateStatus, provenCriterionIds, sourceStatus } from "./tree.ts";
 
 /** waived: the mandates a current waiver accepts for now (J-166); absent when there is none. */
 export interface ProofVerdict { green: boolean; summary: string[]; waived?: string[] }
+
+/**
+ * J-195: the live criteria that only wait to be built: no test names them, and no job that pursues them is delivered. A
+ * job's code is judged without them. One with a red test, or whose job was delivered without a test, is not waiting.
+ */
+export async function notYetBuilt(store: GraphStore, requiredChecks: readonly CheckType[]): Promise<Set<string>> {
+  const delivered = new Set(await deliveredJobIds(store, requiredChecks));
+  const out = new Set<string>();
+  for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
+    if ((await store.listEdges({ kind: "proves", dst: c.id })).length > 0) continue;
+    const jobs = (await store.listEdges({ kind: "pursues", dst: c.id })).map((e) => e.src);
+    if (jobs.length > 0 && jobs.every((j) => !delivered.has(j))) out.add(c.id);
+  }
+  return out;
+}
 
 /** Green only when every line is met or replaced, every live criterion proven, and no mandate unmet or unserved. */
 export async function proofVerdict(store: GraphStore, requiredChecks: readonly CheckType[], now: Date,

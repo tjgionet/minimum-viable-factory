@@ -20,6 +20,8 @@ import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
 import type { MeteredCall } from "../run/run.ts";
 import type { GraphStore } from "../store/graph-store.ts";
 import { MAX_CRITERION, MAX_LIST } from "./product-owner.ts";
+import { splitCriterion } from "../planning/criteria.ts";
+import { doneWhenOf } from "../planning/prd.ts";
 
 /** The reason codes (ADR-0015). */
 export const REVISE_REFUSALS = {
@@ -144,6 +146,11 @@ function sections(text: string): { ok: true; s: Sections } | { ok: false; detail
   return { ok: true, s: { skeleton, jobs, at, lines } };
 }
 
+/** J-195: whether a criterion ends with a tag that names Done when lines the PRD has. */
+function servesALine(criterion: string, lines: number): boolean {
+  try { return splitCriterion(criterion).serves?.every((n) => n <= lines) ?? false; } catch { return false; }
+}
+
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
@@ -160,6 +167,9 @@ export function checkRevision(before: string, after: string, ctx: { challenged: 
   if (!sameList(a.s.skeleton, b.s.skeleton)) {
     return refuse(REVISE_REFUSALS.outsideCriteria, "the revision changes the PRD outside the challenged jobs' criteria lists");
   }
+  // J-195: where the PRD names the lines its criteria serve, a revised criterion names one too.
+  const lines = doneWhenOf(before).length;
+  const named = [...b.s.jobs.values()].some((j) => j.criteria.some((c) => servesALine(c, lines)));
   const revised: string[] = [];
   for (const [id, old] of b.s.jobs) {
     const now = a.s.jobs.get(id)!;
@@ -173,6 +183,8 @@ export function checkRevision(before: string, after: string, ctx: { challenged: 
         return refuse(REVISE_REFUSALS.badCriterion, `each of ${id}'s criteria must be one line "- <criterion>" of at most ${MAX_CRITERION} characters`);
       }
     }
+    const untied = named ? now.criteria.find((c) => !servesALine(c, lines)) : undefined;
+    if (untied !== undefined) return refuse(REVISE_REFUSALS.badCriterion, `a criterion of ${id} names no outcome line it serves; end its tag with "serves N" (1 to ${lines}): ${untied.slice(0, 120)}`);
     if (sameList(now.criteria, old.criteria)) return refuse(REVISE_REFUSALS.unchangedCriteria, `${id}'s criteria are the same as before`);
     revised.push(id);
   }
