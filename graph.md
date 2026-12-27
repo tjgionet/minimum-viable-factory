@@ -144,8 +144,8 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-186 | Unproven criteria that no job covers are listed | J-136, J-182 | ADR-0050, ADR-0047 | delivered ([\#506](https://github.com/tjgionet/minimum-viable-factory/pull/506), [\#507](https://github.com/tjgionet/minimum-viable-factory/pull/507)) |
 | J-187 | The documents agree with kit 0.21.1 | J-184, J-185, J-186 | ADR-0050, ADR-0033 | delivered ([\#510](https://github.com/tjgionet/minimum-viable-factory/pull/510)) |
 | J-189 | A new project's repository is created and set up once the gate merges its budget | J-180, J-183 | ADR-0022, ADR-0049 | open |
-| J-190 | The chat reviews an outcome with the owner before it is approved | J-702, J-178 | ADR-0029, ADR-0014 | open |
-| J-191 | A project's requirements are in view from its start | J-130, J-183, J-178 | ADR-0044, ADR-0016 | open |
+| J-190 | The chat reviews an outcome with the owner before it is approved | J-702, J-178 | ADR-0029, ADR-0014 | delivered ([\#519](https://github.com/tjgionet/minimum-viable-factory/pull/519), [\#520](https://github.com/tjgionet/minimum-viable-factory/pull/520)) |
+| J-191 | A project's requirements are in view from its start | J-130, J-183, J-178 | ADR-0044, ADR-0016 | delivered ([\#519](https://github.com/tjgionet/minimum-viable-factory/pull/519), [\#521](https://github.com/tjgionet/minimum-viable-factory/pull/521), [\#522](https://github.com/tjgionet/minimum-viable-factory/pull/522), [\#523](https://github.com/tjgionet/minimum-viable-factory/pull/523)) |
 | J-192 | A change to an approved outcome is made in the console, from the same conversation | J-703, J-190 | ADR-0014 | open |
 | J-106 | A first real outcome is met end to end | J-101, J-102, J-103, J-104, J-105 | all | delivered (tictactoe v1 to v8; accepted by the owner, 2026-12-24) |
 
