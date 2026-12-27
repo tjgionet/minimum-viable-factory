@@ -33,14 +33,12 @@ export interface ConsoleConfig {
      */
     status?: { repository: string; requiredChecks: readonly CheckType[]; ref?: string; /** The page shows any of the factory's projects, this one first (J-178). */ everyProject?: boolean };
   };
-  /** What the chat spends of each project's month (J-181, ADR-0048 point 5). Needs front.status.everyProject. */
+  /** What the chat spends of each project's month (J-181, ADR-0051 point 5). Needs front.status.everyProject. */
   chatSpend?: {
-    /** The most one paid job may cost (the repository variable FACTORY_CAP_COST_USD). */
-    runCapUsd: number;
-    /** The one subject whose jobs may read the amount: the paid runs' (infra/out/subject.json). */
+    /** The one subject whose jobs count what they spend there too: the paid runs' (infra/out/subject.json). */
     agentSubject: string;
   };
-  /** Where the owner is told of what waits for them (J-179, ADR-0049 point 7). Needs chatSpend, whose run cap says when a budget is reached. */
+  /** Where the owner is told of what waits for them (J-179, ADR-0049 point 7). Needs chatSpend, which says when a budget is reached. */
   mailbox?: { email: string };
   /** pusher's code and the console GitHub App it opens pull requests with (J-703). Needs `front`. */
   pusher?: {
@@ -116,7 +114,6 @@ function validate(c: ConsoleConfig): void {
   }
   if (c.chatSpend !== undefined) {
     if (c.front?.status?.everyProject !== true) throw new Error("chatSpend needs front.status.everyProject: the chat spends from a project's budget");
-    if (!Number.isFinite(c.chatSpend.runCapUsd) || c.chatSpend.runCapUsd <= 0) throw new Error(`chatSpend.runCapUsd must be a positive amount, got ${c.chatSpend.runCapUsd}`);
     if (!/^repo:[^*?]+:environment:factory-agents$/.test(c.chatSpend.agentSubject)) throw new Error("chatSpend.agentSubject must be the exact factory-agents subject, with no wildcard");
   }
   if (c.mailbox !== undefined) {
@@ -214,8 +211,8 @@ export function factoryConsole(c: ConsoleConfig): Template {
     },
   };
 
-  // J-181: what the chat has spent, one item per project and month. The paid runs read it with a role that can do only
-  // that: the agents' own role can call models and nothing else (ADR-0012 point 2).
+  // J-181, J-194: what each project's month has spent, one item each, by the chat and the paid runs. The runs use a role that
+  // can only read and add there: the agents' own role can call models and nothing else (ADR-0012 point 2).
   if (c.chatSpend !== undefined) {
     r.ChatSpendTable = {
       Type: "AWS::DynamoDB::Table",
@@ -230,10 +227,10 @@ export function factoryConsole(c: ConsoleConfig): Template {
         SSESpecification: { SSEEnabled: true },
       },
     };
-    r.ChatSpendReaderRole = {
+    r.MonthSpendRole = {
       Type: "AWS::IAM::Role",
       Properties: {
-        RoleName: "factory-chat-spend-reader",
+        RoleName: "factory-month-spend",
         MaxSessionDuration: 3600,
         AssumeRolePolicyDocument: {
           Version: "2012-10-17",
@@ -244,7 +241,7 @@ export function factoryConsole(c: ConsoleConfig): Template {
             Condition: { StringEquals: { "token.actions.githubusercontent.com:sub": c.chatSpend.agentSubject, "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" } },
           }],
         },
-        Policies: policy("read-chat-spend", [{ Effect: "Allow", Action: "dynamodb:GetItem", Resource: arn("ChatSpendTable") }]),
+        Policies: policy("month-spend", [{ Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:UpdateItem"], Resource: arn("ChatSpendTable") }]),
       },
     };
   }
@@ -344,7 +341,7 @@ export function factoryConsole(c: ConsoleConfig): Template {
                   ...(c.front.status.ref === undefined ? {} : { STATUS_REF: c.front.status.ref }),
                   ...(c.front.status.everyProject === true ? { EVERY_PROJECT: "1" } : {}),
                 }),
-                ...(c.chatSpend === undefined ? {} : { CHAT_SPEND_TABLE: { Ref: "ChatSpendTable" }, RUN_CAP_USD: String(c.chatSpend.runCapUsd) }),
+                ...(c.chatSpend === undefined ? {} : { CHAT_SPEND_TABLE: { Ref: "ChatSpendTable" } }),
                 ...(c.mailbox === undefined ? {} : { MAILBOX_TOPIC_ARN: { Ref: "MailboxTopic" } }),
               }),
         },

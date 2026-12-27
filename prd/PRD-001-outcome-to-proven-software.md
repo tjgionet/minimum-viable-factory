@@ -363,7 +363,7 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Asked for by the owner, 2026-12-26: the files in `product-template/` are pushed to each new product repository by a command, not copied by hand.
 - Test: an empty repository gets exactly the template's files as one commit on `main`; a repository that holds anything is refused and unchanged; without `--apply` nothing is pushed.
 
-### J-176 A project's paid run starts only within its monthly budget (ADR-0048)
+### J-176 A project's paid run starts only within its monthly budget (ADR-0051)
 - Asked for by the owner, 2026-12-26: project based accounting, with a monthly budget per project. The amounts are in `enterprise/budgets.json`, which only a person may change.
 - Test: with no budget for the month, or when the run's cap does not fit what is left of it, the run ends before any model call and says what it needs; a new month starts from zero; an amount added for one month counts in that month only; a call of unknown cost counts as the run's cap; every agent that calls a model for a project is checked.
 
@@ -381,11 +381,11 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - The factory manager's view lists it for every project, and shows on the toggle how many entries wait.
 - Test: an unmet mandate, a reached budget and a job waiting for the owner are each listed with their evidence; an answer opens a pull request with exactly the change shown; an answer to an entry that has changed, or without the owner's session, is refused; the chat's model has no tool that answers; one email is sent per new entry.
 
-### J-180 The owner starts a new project from the console (ADR-0049, ADR-0048, ADR-0022)
+### J-180 The owner starts a new project from the console (ADR-0049, ADR-0051, ADR-0022)
 - The owner names the repository and sets the monthly budget. The console then shows the steps left (the repository from the product template, its branch protection, the gate app), each with a link to GitHub's own page for it, and marks each done from what it can read.
 - Test: a repository name and an amount open a pull request with that project's budget and nothing else; the factory's own repository, a project that exists already, and an amount that is not a positive number are refused; a project with a step left is shown as not ready and no paid run starts for it; no function of the console holds a permission to create a repository or change its settings.
 
-### J-181 The console's chat spends from its project's budget (ADR-0048, ADR-0021)
+### J-181 The console's chat spends from its project's budget (ADR-0051, ADR-0021)
 - Asked for by the owner, 2026-12-26: "We also want the console chat to bill against the same project budget".
 - Test: every model call of a conversation counts in its project's month, a failed call too; with no project chosen, no budget for the month, or too little left for the most a message may cost, the message is refused before any model call and says why; a paid run counts what the chat has spent, and the chat what runs have spent; if either cannot be read, nothing is spent; the daily cap still holds.
 
@@ -415,16 +415,15 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found 2026-12-27: Pong's outcome was revised in the conversation that wrote it, and approving it was refused with the code `already_exists`. An approved file is not replaced, and a draft's branch is used once, so the owner had to start again under a new name.
 - Test: after a draft's pull request has merged, approving a changed draft opens a pull request with the outcome's next version, and the earlier file is unchanged; while the first is still open, it is refused with a reason in words; no code is shown to the owner without its meaning.
 
-### J-193 An approved outcome is planned, reviewed and built without the owner starting each run (ADR-0002, ADR-0012, ADR-0014, ADR-0022, ADR-0048)
+### J-193 An approved outcome is planned, reviewed and built without the owner starting each run (ADR-0002, ADR-0012, ADR-0014, ADR-0022, ADR-0051)
 - Asked for by the owner, 2026-12-27: "I would like the bedrock paid runs to start on their own after the outcomes were approved". Today only the merge is on a schedule. The product owner, the reviewer and each job's build start by hand: Pong's 13 jobs would take at least 15 starts.
 - **What the owner decided, 2026-12-27:** "once I approve outcomes I expect that the factory starts and continues until the budget is" used up "or there is an elevation that needs human review (mostly scoped outcome conflict resolution)". So one approval may spend up to the project's monthly budget. ADR-0022 point 4, which says that only the owner starts these runs, needs a new ADR that says this. ADR-0002 point 2 already allows a schedule. The console still holds no credential that can start a run.
 - To find out first: how one run starts the next within minutes. GitHub's schedule has been hours late, and a run that a workflow starts is not the owner's, which every paid job checks for.
 - Test: an approved outcome that has merged is planned, reviewed and built in order with no act of the owner; nothing else starts a run, such as an outcome that did not come through the owner's approval; one paid run at a time, each within the month's budget; it stops, and the mailbox says why, at a reached budget, an open challenge, or a job that has used its attempts; the owner can stop it from the console.
 
-### J-194 A project's budget is its only limit in dollars (ADR-0012, ADR-0048)
+### J-194 A project's budget is its only limit in dollars (ADR-0012, ADR-0051)
 - Asked for by the owner, 2026-12-27: the $3 cap on a run "seems arbitrary and I propose removing it". Found then: tictactoe's dearest run cost about $0.70. The cap keeps the last $3 of every month from being spent, and while a build is under way the chat sets $6 aside for it. A run's cap is checked between calls, so it does not bound the last one.
 - What takes its place: a model call starts only if the most it may cost fits what is left of the project's month, as the chat's calls already do. A call of unknown cost counts as the most it may cost, not as a whole run. The limits on a run's calls, tokens and minutes stay: they stop a run that goes wrong before it spends the month.
-- ADR-0012 point 6 and ADR-0048 points 2 and 3 name the cap, so this needs the owner to accept their replacement.
 - Test: a run starts while its first call fits what is left, and stops before the first call that does not, keeping what it recorded; the month's budget is never passed, by a run, the chat, or both at once; a run that only repeats itself still stops at its calls, tokens or minutes; no workflow or page names a cap in dollars.
 
 ### J-195 A new project's first outcome can be planned and built (ADR-0045)

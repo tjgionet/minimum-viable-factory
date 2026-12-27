@@ -43,7 +43,7 @@ on:
         required: false
         type: string
 
-# One paid run at a time, so no two are checked against the same money (ADR-0048).
+# One paid run at a time (ADR-0051 point 4).
 concurrency:
   group: paid-run
   cancel-in-progress: false
@@ -73,7 +73,6 @@ jobs:
       FACTORY_MODEL_ID: ${{ vars.FACTORY_MODEL_ID }}
       FACTORY_CAP_CALLS: ${{ vars.FACTORY_CAP_CALLS }}
       FACTORY_CAP_TOKENS: ${{ vars.FACTORY_CAP_TOKENS }}
-      FACTORY_CAP_COST_USD: ${{ vars.FACTORY_CAP_COST_USD }}
       FACTORY_CAP_MINUTES: ${{ vars.FACTORY_CAP_MINUTES }}
       # Reads the public product's records and its runs' screenshots (owner's choice, 2026-12-20).
       RECORDS_READ_TOKEN: ${{ github.token }}
@@ -168,8 +167,6 @@ jobs:
       run: ${{ steps.report.outputs.run }}
       run_repository: ${{ steps.report.outputs.run_repository }}
     env:
-      # What the review has just spent, which is not in the records yet (J-176).
-      EARLIER_RUNS: ${{ needs.review.outputs.run }}
       AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
       CHAT_SPEND_ROLE_ARN: ${{ vars.FACTORY_CHAT_SPEND_ROLE_ARN }}
       AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
@@ -177,7 +174,6 @@ jobs:
       FACTORY_MODEL_ID: ${{ vars.FACTORY_MODEL_ID }}
       FACTORY_CAP_CALLS: ${{ vars.FACTORY_CAP_CALLS }}
       FACTORY_CAP_TOKENS: ${{ vars.FACTORY_CAP_TOKENS }}
-      FACTORY_CAP_COST_USD: ${{ vars.FACTORY_CAP_COST_USD }}
       FACTORY_CAP_MINUTES: ${{ vars.FACTORY_CAP_MINUTES }}
       RECORDS_READ_TOKEN: ${{ github.token }}
       OUTCOME: ${{ inputs.outcome }}

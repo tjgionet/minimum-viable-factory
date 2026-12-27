@@ -16,7 +16,7 @@ The factory stopped a job after three refused attempts. That was an interim limi
 
 ## Decision
 
-1. **A job is tried once and re-queued up to five times in a row.** Then it waits for the owner, who sends it back or changes the work (ADR-0025). A delivery starts the count again; so does the owner's send-back. The project's budget (ADR-0048) still limits what the attempts cost together.
+1. **A job is tried once and re-queued up to five times in a row.** Then it waits for the owner, who sends it back or changes the work (ADR-0025). A delivery starts the count again; so does the owner's send-back. The project's budget (ADR-0051) still limits what the attempts cost together.
 2. **Each attempt states its approach.** The next one is shown the approaches already tried against the same tests, with what failed (ADR-0035, ADR-0037), and must choose another. Code refuses one that repeats an earlier approach.
 3. **One job comes back for a criterion that is not proven:** none while a job not yet delivered pursues it, otherwise the job delivered last.
 4. **A challenge is to a criterion.** The reviewer names the one it is about; for something the criteria leave out, the one it comes closest to. While a criterion is challenged, no job that pursues it is dispatched.

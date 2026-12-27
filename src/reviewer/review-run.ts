@@ -166,7 +166,7 @@ export async function reviewForOutcome(o: {
     if (!r.ok) return refused(r.reason, r.detail);
     return { ok: true, repository, prd, jobs, challenges: r.challenges, skipped, waiting, usage: { ...meter.usage } };
   } catch (e) {
-    if (e instanceof CapReached) return refused(REVIEW_RUN_REFUSALS.capReached, `the run's ${e.cap} cap was reached`);
+    if (e instanceof CapReached) return refused(REVIEW_RUN_REFUSALS.capReached, e.why);
     throw e;
   }
 }

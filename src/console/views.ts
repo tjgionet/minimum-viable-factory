@@ -29,9 +29,10 @@ export async function spendingOf(o: { repository: string; source: StatusSource; 
   if (o.budgets === undefined) return { repository: o.repository, unavailable: true };
   try {
     const store = await replayState(async (f) => (f === "runs.jsonl" ? o.source.stateFile(f) : undefined));
-    const chat = await o.chat?.spent(o.repository, o.now.toISOString().slice(0, 7));
-    const { budget, spent, left } = monthBudget({ product: o.repository, budgets: o.budgets, runs: await store.listRuns(), ...(chat === undefined ? {} : { chatUsd: chat }), now: o.now });
-    return { repository: o.repository, budget, spent, ...(chat === undefined ? {} : { chat }), left };
+    const month = o.now.toISOString().slice(0, 7);
+    const [table, byRuns] = o.chat === undefined ? [] : await Promise.all([o.chat.spent(o.repository, month), o.chat.byRuns(o.repository, month)]);
+    const { budget, spent, left } = monthBudget({ product: o.repository, budgets: o.budgets, runs: await store.listRuns(), ...(table === undefined ? {} : { tableUsd: table }), now: o.now });
+    return { repository: o.repository, budget, spent, ...(table === undefined ? {} : { chat: Math.max(0, table - byRuns!) }), left };
   } catch (e) {
     o.failed(e);
     return { repository: o.repository, unavailable: true };

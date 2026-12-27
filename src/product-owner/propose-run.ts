@@ -25,13 +25,13 @@ export function meteredCall(model: Model, caps: RunCaps, now: () => Date, log: (
   const call: MeteredCall = async (request) => {
     if (usage.calls >= caps.calls) throw new CapReached("calls");
     if (usage.tokens >= caps.tokens) throw new CapReached("tokens");
-    if (usage.costUsd >= caps.costUsd) throw new CapReached("cost");
     if (now().getTime() >= caps.deadline.getTime()) throw new CapReached("deadline");
     usage.calls++;
     let r: Awaited<ReturnType<Model>>;
     try {
       r = await model(request);
     } catch (e) {
+      if (e instanceof CapReached) usage.calls--; // The month's budget stopped it before it was made (J-194).
       // A failed call still counts what it cost, or is counted as unpriced, and says so in the log (kit E12).
       if (e instanceof ModelCallError) {
         if (e.usage !== undefined) {
@@ -152,7 +152,7 @@ export async function proposeForOutcome(o: {
     if (!r.ok) return refused(r.reason, r.detail);
     return { ok: true, proposal: r.proposal, patch: r.patch, usage: { ...meter.usage } };
   } catch (e) {
-    if (e instanceof CapReached) return refused(PROPOSE_REFUSALS.capReached, `the run's ${e.cap} cap was reached`);
+    if (e instanceof CapReached) return refused(PROPOSE_REFUSALS.capReached, e.why);
     throw e;
   }
 }

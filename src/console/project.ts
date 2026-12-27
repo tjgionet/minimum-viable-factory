@@ -1,4 +1,4 @@
-// J-180 (ADR-0049, ADR-0048): starting a project is one entry in the owner's budgets, for one new repository. front shows
+// J-180 (ADR-0049, ADR-0051): starting a project is one entry in the owner's budgets, for one new repository. front shows
 // the entry, pusher makes the same entry again and compares, and the gate checks that nothing else changed. Tests: tests/J-180.
 import { sha256Hex } from "./diff.ts";
 import { parseBudgets, type BudgetApproval } from "../run/month-budget.ts";

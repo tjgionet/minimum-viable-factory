@@ -120,7 +120,7 @@ export async function reviseForOutcome(o: {
     if (!r.ok) return refused(r.reason, r.detail);
     return { ok: true, patch: r.patch, skipped, waiting, usage: { ...meter.usage } };
   } catch (e) {
-    if (e instanceof CapReached) return refused(REVISE_RUN_REFUSALS.capReached, `the run's ${e.cap} cap was reached`);
+    if (e instanceof CapReached) return refused(REVISE_RUN_REFUSALS.capReached, e.why);
     throw e;
   }
 }

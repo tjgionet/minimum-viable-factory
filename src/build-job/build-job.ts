@@ -432,7 +432,7 @@ export async function proposeStage(o: {
         choice: turn === BUILD_TURNS ? FILES_TOOL.name : "any", turns: [...turns],
       });
     } catch (e) {
-      if (e instanceof CapReached) return { ...refused(BUILD_REFUSALS.capReached, `the run's ${e.cap} cap was reached`), ...read() };
+      if (e instanceof CapReached) return { ...refused(BUILD_REFUSALS.capReached, e.why), ...read() };
       throw e;
     }
     // A reply without calls is read as before: its output is write_files' input (J-106's models).

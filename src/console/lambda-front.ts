@@ -15,7 +15,6 @@ import { STATE_TTL_SECONDS } from "./session.ts";
 import { DAILY_CAPS, type Meter } from "./spend.ts";
 import { chatLedger } from "./chat-ledger.ts";
 import type { ChatBudget } from "./chat-budget.ts";
-import { unrecordedRunsUsd } from "../run/chat-spend.ts";
 import { replayState } from "../store/records.ts";
 import { githubConstraints } from "./constraints.ts";
 import { githubRules, readMailbox, tellOwner, type Mailbox, type Told } from "./mailbox.ts";
@@ -177,23 +176,16 @@ export function makeHandler(rt: Runtime) {
     }
   }
 
-  // J-181 (ADR-0048 point 5): the chat spends from its project's month. The factory's repository is public, so which paid
-  // runs are under way is read without a credential.
+  // J-181 (ADR-0051 point 5): the chat spends from its project's month.
   let budget: ChatBudget | undefined;
   if (env["CHAT_SPEND_TABLE"] !== undefined && projects !== undefined) {
     const p = projects;
-    const capUsd = Number(need(env, "RUN_CAP_USD"));
     budget = {
       ledger: chatLedger({ ddb, db, table: env["CHAT_SPEND_TABLE"] }),
       budgets: () => p.budgets(),
       async runs(project) {
         const source = p.open(project).status;
         return (await replayState(async (f) => (f === "runs.jsonl" ? source.stateFile(f) : undefined))).listRuns();
-      },
-      async unrecordedUsd(now) {
-        const res = await rt.fetch(`https://api.github.com/repos/${config.repository}/actions/runs?event=workflow_dispatch&per_page=100`, { method: "GET", headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" } });
-        if (!res.ok) throw new Error(`GitHub answered ${res.status} for the runs`);
-        return unrecordedRunsUsd(((await res.json()) as { workflow_runs?: unknown }).workflow_runs, capUsd, now);
       },
     };
   }
@@ -202,7 +194,7 @@ export function makeHandler(rt: Runtime) {
   let mailbox: ((now: Date) => Promise<Mailbox>) | undefined;
   if (env["MAILBOX_TOPIC_ARN"] !== undefined && projects !== undefined) {
     const source = {
-      ...projects, rules: githubRules({ fetch: rt.fetch, factoryRepository: config.repository }), runCapUsd: Number(need(env, "RUN_CAP_USD")),
+      ...projects, rules: githubRules({ fetch: rt.fetch, factoryRepository: config.repository }),
       ...(budget === undefined ? {} : { chat: budget.ledger }),
       failed: (e: unknown) => rt.log(JSON.stringify({ fn: "front", outcome: "error", reason: "mailbox_project_failed", error: e instanceof Error ? e.name : "unknown" })),
     };

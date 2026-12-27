@@ -77,7 +77,8 @@ export interface DependencyChange {
 export interface RunCaps {
   calls: number;
   tokens: number;
-  costUsd: number;
+  /** Only on records from before J-194, when a run had a cap in dollars. */
+  costUsd?: number;
   deadline: Date;
 }
 
@@ -97,7 +98,12 @@ export interface RunRecord {
   startedAt: Date;
   endedAt: Date;
   endedBy: "frontier-empty" | "cap" | "no-progress" | "error";
-  cap?: "calls" | "tokens" | "cost" | "deadline";
+  /** "budget": the next call did not fit the project's month (J-194, ADR-0051). "cost" is only on records from before it. */
+  cap?: "calls" | "tokens" | "cost" | "deadline" | "budget";
+  /** The most the call that did not fit could have cost, in dollars. */
+  needsUsd?: number;
+  /** Its calls are counted in the table of the project's month (src/run/chat-spend.ts), so its cost here is not added again. */
+  counted?: true;
   /** The intent the run was on, or about to dispatch, when it stopped. */
   intentId?: string;
   usage: RunUsage;

@@ -4,14 +4,15 @@
 // record to the job's outputs after every call, so a run that crashes still hands its cost to the gate. The gate's
 // ledger step records it (src/gate/run-record-cli.ts); src/measure/outcomes.ts computes cost per proven job from it.
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { ModelCallError, type Model, type RunCaps } from "./run.ts";
+import { CapReached, ModelCallError, type Model, type RunCaps } from "./run.ts";
+import type { MonthMeter } from "./month-meter.ts";
 import { outcomeRepository } from "../product-owner/product-owner.ts";
 import type { IntentTrace, RunRecord, RunUsage, TraceCall } from "../store/graph-store.ts";
 import { MAX_TRACE_CALLS, tracer } from "./trace.ts";
 
 type EndedBy = RunRecord["endedBy"];
 const ENDINGS: readonly EndedBy[] = ["frontier-empty", "cap", "no-progress", "error"];
-const CAPS = ["calls", "tokens", "cost", "deadline"] as const;
+const CAPS = ["calls", "tokens", "cost", "deadline", "budget"] as const;
 
 export interface Ledger {
   /** The agent's model, counted. */
@@ -23,14 +24,22 @@ export interface Ledger {
 
 export function runLedger(o: { model: Model; runId: string; caps: RunCaps; now: () => Date; write: (record: string) => void; modelId?: string;
   /** J-404: the run's content (src/run/trace.ts RunContent, as JSON), after every call, for the trace artifact. */
-  writeContent?: (content: string) => void }): Ledger {
+  writeContent?: (content: string) => void;
+  /** J-194 (ADR-0051): each call is held to what is left of the project's month before it is made. */
+  month?: MonthMeter }): Ledger {
+  const { month } = o;
+  const mostUsd = o.model.mostUsd;
+  if (month !== undefined && mostUsd === undefined) throw new Error("the model cannot say what a call may cost at most, so no budget can hold it");
   const startedAt = o.now();
   const usage: RunUsage = { calls: 0, tokens: 0, costUsd: 0 };
   // J-403 (ADR-0008): every call's trace rides on the run record.
   const trace = tracer({ ...(o.modelId ? { modelId: o.modelId } : {}), now: o.now });
+  // The call that did not fit the month, once there was one: whatever the agent makes of it, the run ended at its budget.
+  let refused: CapReached | undefined;
   const record = (endedBy: EndedBy, extra: { cap?: RunRecord["cap"]; intentId?: string; error?: string } = {}): RunRecord => ({
-    runId: o.runId, startedAt, endedAt: o.now(), endedBy, usage: { ...usage }, caps: o.caps,
-    ...(extra.cap ? { cap: extra.cap } : {}), ...(extra.intentId ? { intentId: extra.intentId } : {}), ...(extra.error ? { error: extra.error.slice(0, 500) } : {}),
+    runId: o.runId, startedAt, endedAt: o.now(), endedBy: refused ? "cap" : endedBy, usage: { ...usage }, caps: o.caps,
+    ...(month !== undefined ? { counted: true as const } : {}),
+    ...(refused ? { cap: "budget" as const, needsUsd: refused.needsUsd! } : extra.cap ? { cap: extra.cap } : {}), ...(extra.intentId ? { intentId: extra.intentId } : {}), ...(extra.error ? { error: extra.error.slice(0, 500) } : {}),
     ...(trace.traces().length > 0 ? { traces: trace.traces() } : {}),
   });
   // Until the run says how it ended, the latest record says it did not finish: a crash leaves exactly that.
@@ -39,10 +48,20 @@ export function runLedger(o: { model: Model; runId: string; caps: RunCaps; now: 
     o.writeContent?.(JSON.stringify({ runId: o.runId, intents: trace.content() }));
   };
   const model: Model = async (request) => {
+    if (refused) throw refused;
+    let held: Awaited<ReturnType<MonthMeter["reserve"]>> | undefined;
+    try {
+      held = await month?.reserve(mostUsd!(request));
+    } catch (e) {
+      if (e instanceof CapReached) refused = e;
+      throw e;
+    }
+    let cost: number | undefined;
     usage.calls++;
     trace.request(request);
     try {
       const r = await model0(request);
+      cost = r.costUsd;
       trace.answer(request, { response: r });
       usage.tokens += r.tokens;
       usage.costUsd = Math.round((usage.costUsd + r.costUsd) * 1e9) / 1e9;
@@ -52,6 +71,7 @@ export function runLedger(o: { model: Model; runId: string; caps: RunCaps; now: 
       trace.answer(request, { error: (e as Error)?.message ?? String(e), ...(e instanceof ModelCallError && e.usage ? { costUsd: e.usage.costUsd } : {}) });
       if (e instanceof ModelCallError) {
         if (e.usage) {
+          cost = e.usage.costUsd;
           usage.tokens += e.usage.tokens;
           usage.costUsd = Math.round((usage.costUsd + e.usage.costUsd) * 1e9) / 1e9;
         } else {
@@ -60,6 +80,7 @@ export function runLedger(o: { model: Model; runId: string; caps: RunCaps; now: 
       }
       throw e;
     } finally {
+      await held?.settle(cost);
       interim();
     }
   };
@@ -68,8 +89,8 @@ export function runLedger(o: { model: Model; runId: string; caps: RunCaps; now: 
     model, usage,
     finish(endedBy, extra = {}) {
       const r = record(endedBy, extra);
-      // A run that made no model call has no cost to record.
-      if (usage.calls > 0) o.write(encodeRunRecord(r));
+      // A run that made no model call has no cost to record, but one the budget stopped says what it needed.
+      if (usage.calls > 0 || refused) o.write(encodeRunRecord(r));
       return r;
     },
   };
@@ -92,25 +113,27 @@ export function decodeRunRecord(text: string): RunRecord {
   const num = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x >= 0;
   const date = (x: unknown) => typeof x === "string" && !Number.isNaN(Date.parse(x));
   if (typeof v !== "object" || v === null) throw new Error("the run record is not an object");
-  const allowed = new Set(["runId", "startedAt", "endedAt", "endedBy", "cap", "intentId", "usage", "caps", "error", "traces"]);
+  const allowed = new Set(["runId", "startedAt", "endedAt", "endedBy", "cap", "intentId", "usage", "caps", "error", "traces", "needsUsd", "counted"]);
   if (Object.keys(v).some((k) => !allowed.has(k))) throw new Error("the run record has fields it may not have");
   if (typeof v.runId !== "string" || !/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/actions\/runs\/[0-9]+\/attempts\/[0-9]+#[a-z-]+$/.test(v.runId)) throw new Error("the run record's runId is not a workflow run");
   if (!date(v.startedAt) || !date(v.endedAt)) throw new Error("the run record's times are not dates");
   if (!ENDINGS.includes(v.endedBy)) throw new Error("the run record's end is not one the kit names");
   if (v.cap !== undefined && !(CAPS as readonly string[]).includes(v.cap)) throw new Error("the run record's cap is not a cap");
+  if ((v.cap === "budget") !== (v.needsUsd !== undefined) || (v.needsUsd !== undefined && !num(v.needsUsd))) throw new Error("the run record's budget stop is malformed");
+  if (v.counted !== undefined && v.counted !== true) throw new Error("the run record's counted is malformed");
   if (v.intentId !== undefined && (typeof v.intentId !== "string" || v.intentId.length > 300)) throw new Error("the run record's intent is malformed");
   if (v.error !== undefined && (typeof v.error !== "string" || v.error.length > 500)) throw new Error("the run record's error is malformed");
   const u = v.usage;
   if (typeof u !== "object" || u === null || !num(u.calls) || !num(u.tokens) || !num(u.costUsd)
     || (u.cacheReadTokens !== undefined && !num(u.cacheReadTokens)) || (u.unpricedCalls !== undefined && !num(u.unpricedCalls))) throw new Error("the run record's usage is malformed");
   const c = v.caps;
-  if (typeof c !== "object" || c === null || !num(c.calls) || !num(c.tokens) || !num(c.costUsd) || !date(c.deadline)) throw new Error("the run record's caps are malformed");
+  if (typeof c !== "object" || c === null || !num(c.calls) || !num(c.tokens) || (c.costUsd !== undefined && !num(c.costUsd)) || !date(c.deadline)) throw new Error("the run record's caps are malformed");
   const traces = v.traces === undefined ? undefined : decodeTraces(v.traces);
   return {
     runId: v.runId, startedAt: new Date(v.startedAt), endedAt: new Date(v.endedAt), endedBy: v.endedBy,
     usage: { calls: u.calls, tokens: u.tokens, costUsd: u.costUsd, ...(u.cacheReadTokens !== undefined ? { cacheReadTokens: u.cacheReadTokens } : {}), ...(u.unpricedCalls !== undefined ? { unpricedCalls: u.unpricedCalls } : {}) },
-    caps: { calls: c.calls, tokens: c.tokens, costUsd: c.costUsd, deadline: new Date(c.deadline) },
-    ...(v.cap ? { cap: v.cap } : {}), ...(v.intentId ? { intentId: v.intentId } : {}), ...(v.error ? { error: v.error } : {}),
+    caps: { calls: c.calls, tokens: c.tokens, ...(c.costUsd !== undefined ? { costUsd: c.costUsd } : {}), deadline: new Date(c.deadline) },
+    ...(v.cap ? { cap: v.cap } : {}), ...(v.needsUsd !== undefined ? { needsUsd: v.needsUsd } : {}), ...(v.counted ? { counted: true as const } : {}), ...(v.intentId ? { intentId: v.intentId } : {}), ...(v.error ? { error: v.error } : {}),
     ...(traces ? { traces } : {}),
   };
 }
@@ -153,13 +176,13 @@ export function workflowRunId(env: Record<string, string | undefined>, role: str
  * The ledger as an agent CLI uses it in a GitHub workflow: the run record goes to the job's output `run`, and the
  * product to `run_repository`, for the gate's ledger step. Outside a workflow nothing is written.
  */
-export function githubLedger(o: { env: Record<string, string | undefined>; role: string; model: Model; caps: RunCaps; now: () => Date; repository?: string; modelId?: string }): Ledger {
+export function githubLedger(o: { env: Record<string, string | undefined>; role: string; model: Model; caps: RunCaps; now: () => Date; repository?: string; modelId?: string; month: MonthMeter }): Ledger {
   const out = o.env["GITHUB_OUTPUT"];
   if (out && o.repository) appendFileSync(out, `run_repository=${o.repository}\n`);
   // J-404 (ADR-0008 point 2): the content behind the trace's hashes goes to a file the job uploads as its trace artifact.
   const temp = o.env["RUNNER_TEMP"];
   const writeContent = out && temp ? (c: string) => { mkdirSync(`${temp}/trace-content`, { recursive: true }); writeFileSync(`${temp}/trace-content/trace.json`, c); } : undefined;
-  return runLedger({ model: o.model, runId: workflowRunId(o.env, o.role), caps: o.caps, now: o.now, write: (rec) => { if (out) appendFileSync(out, `run=${rec}\n`); }, ...(o.modelId ? { modelId: o.modelId } : {}), ...(writeContent ? { writeContent } : {}) });
+  return runLedger({ model: o.model, month: o.month, runId: workflowRunId(o.env, o.role), caps: o.caps, now: o.now, write: (rec) => { if (out) appendFileSync(out, `run=${rec}\n`); }, ...(o.modelId ? { modelId: o.modelId } : {}), ...(writeContent ? { writeContent } : {}) });
 }
 
 /** The product an outcome names, read from this repository's outcomes/; undefined if it cannot be read. */

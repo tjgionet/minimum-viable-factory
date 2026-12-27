@@ -130,12 +130,12 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-173 | The escalation issue nothing opened is culled | J-705 | ADR-0033 | delivered ([\#481](https://github.com/tjgionet/minimum-viable-factory/pull/481), [\#482](https://github.com/tjgionet/minimum-viable-factory/pull/482), [\#483](https://github.com/tjgionet/minimum-viable-factory/pull/483)) |
 | J-174 | The factory can hold more than one product | J-111, J-142, J-165 | ADR-0022, ADR-0032, ADR-0033 | delivered ([\#479](https://github.com/tjgionet/minimum-viable-factory/pull/479), [\#480](https://github.com/tjgionet/minimum-viable-factory/pull/480)) |
 | J-175 | One command starts a new product repository from the template | J-174 | ADR-0022 | delivered ([\#485](https://github.com/tjgionet/minimum-viable-factory/pull/485), [\#486](https://github.com/tjgionet/minimum-viable-factory/pull/486)) |
-| J-176 | A project's paid run starts only within its monthly budget | J-174 | ADR-0048, ADR-0012 | delivered ([\#489](https://github.com/tjgionet/minimum-viable-factory/pull/489), [\#491](https://github.com/tjgionet/minimum-viable-factory/pull/491)) |
+| J-176 | A project's paid run starts only within its monthly budget | J-174 | ADR-0051, ADR-0012 | delivered ([\#489](https://github.com/tjgionet/minimum-viable-factory/pull/489), [\#491](https://github.com/tjgionet/minimum-viable-factory/pull/491)) |
 | J-177 | The AWS alert counts real model usage | J-306 | ADR-0012 | open |
 | J-178 | The console has a view for the outcome owner and one for the factory manager, for any project | J-174, J-705 | ADR-0021, ADR-0022 | delivered ([\#494](https://github.com/tjgionet/minimum-viable-factory/pull/494), [\#495](https://github.com/tjgionet/minimum-viable-factory/pull/495)) |
-| J-179 | What waits for the owner is listed and answered in the console | J-176, J-178, J-166 | ADR-0049, ADR-0048, ADR-0016 | delivered ([\#513](https://github.com/tjgionet/minimum-viable-factory/pull/513), [\#514](https://github.com/tjgionet/minimum-viable-factory/pull/514)) |
-| J-180 | The owner starts a new project from the console | J-176, J-178, J-175 | ADR-0049, ADR-0048, ADR-0022 | delivered ([\#498](https://github.com/tjgionet/minimum-viable-factory/pull/498), [\#499](https://github.com/tjgionet/minimum-viable-factory/pull/499)) |
-| J-181 | The console's chat spends from its project's budget | J-176, J-178, J-707 | ADR-0048, ADR-0021 | delivered ([\#511](https://github.com/tjgionet/minimum-viable-factory/pull/511), [\#512](https://github.com/tjgionet/minimum-viable-factory/pull/512)) |
+| J-179 | What waits for the owner is listed and answered in the console | J-176, J-178, J-166 | ADR-0049, ADR-0051, ADR-0016 | delivered ([\#513](https://github.com/tjgionet/minimum-viable-factory/pull/513), [\#514](https://github.com/tjgionet/minimum-viable-factory/pull/514)) |
+| J-180 | The owner starts a new project from the console | J-176, J-178, J-175 | ADR-0049, ADR-0051, ADR-0022 | delivered ([\#498](https://github.com/tjgionet/minimum-viable-factory/pull/498), [\#499](https://github.com/tjgionet/minimum-viable-factory/pull/499)) |
+| J-181 | The console's chat spends from its project's budget | J-176, J-178, J-707 | ADR-0051, ADR-0021 | delivered ([\#511](https://github.com/tjgionet/minimum-viable-factory/pull/511), [\#512](https://github.com/tjgionet/minimum-viable-factory/pull/512)) |
 | J-182 | The console reads a product whose jobs are in its own files | J-705, J-706 | ADR-0021, ADR-0022 | delivered ([\#492](https://github.com/tjgionet/minimum-viable-factory/pull/492), [\#493](https://github.com/tjgionet/minimum-viable-factory/pull/493)) |
 | J-183 | A new project's repository starts with the factory's files | J-175, J-180 | ADR-0022, ADR-0049 | delivered ([\#500](https://github.com/tjgionet/minimum-viable-factory/pull/500), [\#501](https://github.com/tjgionet/minimum-viable-factory/pull/501)) |
 | J-188 | What did not run is not recorded as a pass | J-111, J-134 | ADR-0032 | delivered ([\#503](https://github.com/tjgionet/minimum-viable-factory/pull/503), [\#504](https://github.com/tjgionet/minimum-viable-factory/pull/504)) |
@@ -147,8 +147,8 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-190 | The chat reviews an outcome with the owner before it is approved | J-702, J-178 | ADR-0029, ADR-0014 | delivered ([\#519](https://github.com/tjgionet/minimum-viable-factory/pull/519), [\#520](https://github.com/tjgionet/minimum-viable-factory/pull/520)) |
 | J-191 | A project's requirements are in view from its start | J-130, J-183, J-178 | ADR-0044, ADR-0016 | delivered ([\#519](https://github.com/tjgionet/minimum-viable-factory/pull/519), [\#521](https://github.com/tjgionet/minimum-viable-factory/pull/521), [\#522](https://github.com/tjgionet/minimum-viable-factory/pull/522), [\#523](https://github.com/tjgionet/minimum-viable-factory/pull/523)) |
 | J-192 | A change to an approved outcome is made in the console, from the same conversation | J-703, J-190 | ADR-0014 | open |
-| J-193 | An approved outcome is planned, reviewed and built without the owner starting each run | J-176, J-179, J-181 | ADR-0002, ADR-0012, ADR-0014, ADR-0022, ADR-0048 | open |
-| J-194 | A project's budget is its only limit in dollars | J-176, J-181 | ADR-0012, ADR-0048 | open |
+| J-193 | An approved outcome is planned, reviewed and built without the owner starting each run | J-176, J-179, J-181 | ADR-0002, ADR-0012, ADR-0014, ADR-0022, ADR-0051 | open |
+| J-194 | A project's budget is its only limit in dollars | J-176, J-181 | ADR-0012, ADR-0051 | open |
 | J-195 | A new project's first outcome can be planned and built | J-133, J-153, J-180 | ADR-0045 | delivered ([\#526](https://github.com/tjgionet/minimum-viable-factory/pull/526), [\#527](https://github.com/tjgionet/minimum-viable-factory/pull/527)) |
 | J-196 | Everything that waits for the owner can be answered in the console, together | J-179, J-195 | ADR-0049, ADR-0025 | open |
 | J-197 | A job's file that does not parse is refused | J-104, J-195 | ADR-0005, ADR-0041 | delivered ([\#528](https://github.com/tjgionet/minimum-viable-factory/pull/528), [\#529](https://github.com/tjgionet/minimum-viable-factory/pull/529)) |
@@ -202,9 +202,9 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0045](adr/ADR-0045-sources-are-manifested-by-criteria-and-the-criterion-is-what-is-proven.md) | Sources are manifested by criteria, and the criterion is what is proven | Accepted |
 | [ADR-0046](adr/ADR-0046-every-change-is-checked-for-consistency-with-the-repository.md) | Every change is checked for consistency with the repository | Accepted |
 | [ADR-0047](adr/ADR-0047-mandates-and-jobs-without-proof-or-status.md) | Mandates, and jobs without proof or status | Accepted |
-| [ADR-0048](adr/ADR-0048-each-project-has-a-budget.md) | Each project has a monthly budget, and a run that could pass it does not start | Accepted |
 | [ADR-0049](adr/ADR-0049-the-owner-answers-in-the-console.md) | The owner starts projects and answers the factory's questions in the console | Accepted |
 | [ADR-0050](adr/ADR-0050-unproven-work-comes-back-each-time-another-way.md) | Unproven work comes back up to five times, each time another way | Accepted |
+| [ADR-0051](adr/ADR-0051-a-projects-budget-is-its-only-limit-in-dollars.md) | Each project has a monthly budget, and it is the only limit in dollars | Accepted |
 
 Edges: ADR-0014 limits `pusher` to opening pull requests.
 
