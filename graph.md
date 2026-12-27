@@ -138,11 +138,11 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-181 | The console's chat spends from its project's budget | J-176, J-178, J-707 | ADR-0048, ADR-0021 | open |
 | J-182 | The console reads a product whose jobs are in its own files | J-705, J-706 | ADR-0021, ADR-0022 | delivered ([\#492](https://github.com/tjgionet/minimum-viable-factory/pull/492), [\#493](https://github.com/tjgionet/minimum-viable-factory/pull/493)) |
 | J-183 | A new project's repository starts with the factory's files | J-175, J-180 | ADR-0022, ADR-0049 | delivered ([\#500](https://github.com/tjgionet/minimum-viable-factory/pull/500), [\#501](https://github.com/tjgionet/minimum-viable-factory/pull/501)) |
-| J-188 | What did not run is not recorded as a pass | J-111, J-134 | ADR-0032 | building |
-| J-184 | A job is tried up to six times, each time another way | J-115, J-117, J-120, J-147 | ADR-0050, ADR-0035, ADR-0029, ADR-0041 | open |
-| J-185 | A challenge is to a criterion | J-103, J-122, J-136 | ADR-0050, ADR-0025, ADR-0029, ADR-0041 | open |
-| J-186 | Unproven criteria that no job covers are listed | J-136, J-182 | ADR-0050, ADR-0047 | open |
-| J-187 | The documents agree with kit 0.21.1 | J-184, J-185, J-186 | ADR-0050, ADR-0033 | open |
+| J-188 | What did not run is not recorded as a pass | J-111, J-134 | ADR-0032 | delivered ([\#503](https://github.com/tjgionet/minimum-viable-factory/pull/503), [\#504](https://github.com/tjgionet/minimum-viable-factory/pull/504)) |
+| J-184 | A job is tried up to six times, each time another way | J-115, J-117, J-120, J-147 | ADR-0050, ADR-0035, ADR-0029, ADR-0041 | delivered ([\#506](https://github.com/tjgionet/minimum-viable-factory/pull/506), [\#507](https://github.com/tjgionet/minimum-viable-factory/pull/507), [\#508](https://github.com/tjgionet/minimum-viable-factory/pull/508)) |
+| J-185 | A challenge is to a criterion | J-103, J-122, J-136 | ADR-0050, ADR-0025, ADR-0029, ADR-0041 | delivered ([\#506](https://github.com/tjgionet/minimum-viable-factory/pull/506), [\#507](https://github.com/tjgionet/minimum-viable-factory/pull/507), [\#509](https://github.com/tjgionet/minimum-viable-factory/pull/509)) |
+| J-186 | Unproven criteria that no job covers are listed | J-136, J-182 | ADR-0050, ADR-0047 | delivered ([\#506](https://github.com/tjgionet/minimum-viable-factory/pull/506), [\#507](https://github.com/tjgionet/minimum-viable-factory/pull/507)) |
+| J-187 | The documents agree with kit 0.21.1 | J-184, J-185, J-186 | ADR-0050, ADR-0033 | delivered ([\#510](https://github.com/tjgionet/minimum-viable-factory/pull/510)) |
 | J-106 | A first real outcome is met end to end | J-101, J-102, J-103, J-104, J-105 | all | delivered (tictactoe v1 to v8; accepted by the owner, 2026-12-24) |
 
 The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (PRD-001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.

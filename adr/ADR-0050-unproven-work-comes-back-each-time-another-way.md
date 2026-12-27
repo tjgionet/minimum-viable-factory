@@ -35,8 +35,13 @@ The factory stopped a job after three refused attempts. That was an interim limi
 - Challenges recorded before this decision name a job. They keep holding that job until they are closed.
 - A job whose criteria are not in the product's graph is challenged as a whole: holding too much is safer than holding nothing.
 
-## Concepts
+## Criteria
 
-Guidance until its rules are written as criteria with tests (ADR-0045 point 6, J-143).
+The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
-- ADR-0050-K1 Work that is not proven comes back, another way each time, until a limit hands it to the owner
+- ADR-0050-C1 A job that has used its attempts waits for the owner, whose send-back puts it back [test: tests/J-115/attempt-records-gate.test.ts "six refusals recorded by the gate take the job off the frontier; the owner's send-back puts it back"]
+- ADR-0050-C2 A delivery starts the count of attempts again [test: tests/J-184/requeues.test.ts "a job has a first try and five re-queues; a delivery starts the count again, with five"]
+- ADR-0050-C3 An approach already tried is not tried again [test: tests/J-184/approach.test.ts "an approach that repeats one already tried is sent back, and refused on the last turn"]
+- ADR-0050-C4 One job comes back for a criterion that is not proven [test: tests/J-184/requeues.test.ts "for a criterion that turned red, only the job delivered last returns, and none while an undelivered job pursues it"]
+- ADR-0050-C5 A challenge is to a criterion and holds every job that pursues it [test: tests/J-185/challenges-on-criteria.test.ts "a challenge is to the criterion it names, holds every job that pursues it, and is dismissed as before"]
+- ADR-0050-C6 Unproven criteria that no job covers are listed [test: tests/J-186/unpursued.test.ts "a criterion no job pursues is listed until it is proven; one pursued or replaced is not"]
