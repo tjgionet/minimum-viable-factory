@@ -10,6 +10,7 @@ import { testNames } from "./locked-tests.ts";
 const ID = "(?:J-[0-9]{1,6}#[0-9]{1,3}|(?:PRD-[0-9]{3,6}|ER-[0-9]{3}|ADR-[0-9]{4})-C[0-9]{1,3})";
 export const CRITERION_ID = new RegExp(`^${ID}$`);
 
+const MAX_SUBJECT = 60;
 export const SUBJECT = /^[a-z0-9](?:[a-z0-9 -]{0,58}[a-z0-9])?$/;
 const TAG = /\s*\[subject:\s*([^\]]*)\]\s*$/i;
 
@@ -41,6 +42,31 @@ export function splitCriterion(line: string): { text: string; subject?: string; 
     links[kind] = [...(links[kind] ?? []), ...r[2]!.split(",").map((x) => x.trim())];
   }
   return { text: line.slice(0, m.index).trimEnd(), subject, ...(links.replaces ? { replaces: links.replaces } : {}), ...(links.refines ? { refines: links.refines } : {}), ...(links.unrelated ? { unrelated: links.unrelated } : {}), ...(serves ? { serves } : {}) };
+}
+
+/**
+ * J-208: an agent's criterion with its subject cut to 60 characters, at a word. A model cannot count characters, and a label
+ * two characters too long lost Pong's revision of nine jobs (run 52144909496). Any other fault is left for the checks.
+ */
+export function shortenSubject(line: string): string {
+  const m = TAG.exec(line);
+  const subject = m?.[1]!.split(";")[0]!.trim();
+  if (subject === undefined || subject.length <= MAX_SUBJECT) return line;
+  const cut = subject.slice(0, MAX_SUBJECT + 1).replace(/[ -]+[^ -]*$/, "");
+  return SUBJECT.test(cut.toLowerCase()) ? line.slice(0, m!.index) + m![0].replace(subject, () => cut) : line;
+}
+
+/** J-208: what is wrong with how a criterion names the outcome lines it serves, of lines 1 to n; undefined if nothing is. */
+export function servesProblem(criterion: string, lines: number): string | undefined {
+  let serves: number[] | undefined;
+  try {
+    serves = splitCriterion(criterion).serves;
+  } catch (e) {
+    return `has a tag that cannot be read: ${(e as Error).message}`;
+  }
+  if (serves === undefined || serves.length === 0) return `names no outcome line it serves; end its tag with "serves N" (1 to ${lines})`;
+  const bad = serves.find((n) => n > lines);
+  return bad === undefined ? undefined : `serves line ${bad}, but the outcome has ${lines} Done when line(s)`;
 }
 
 // J-133 (ADR-0042 point 1): a test names the criteria it proves at the end of its name, "[J-33#1]" or "[J-33#1, J-33#3]".

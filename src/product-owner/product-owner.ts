@@ -13,7 +13,7 @@
 // requires, anchors and criteria.
 import { constraintsBlock, type Constraint } from "../planning/constraints.ts";
 import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
-import { criteriaOf, CRITERION_ID, splitCriterion, undecidedPairs, type CriterionNode } from "../planning/criteria.ts";
+import { criteriaOf, CRITERION_ID, servesProblem, shortenSubject, splitCriterion, undecidedPairs, type CriterionNode } from "../planning/criteria.ts";
 import { prdCriteria, prdJobs } from "../reviewer/reviewer.ts";
 import { prdFiles } from "../build-job/product-jobs.ts";
 import { createHash } from "node:crypto";
@@ -194,7 +194,7 @@ function shape(value: unknown): { ok: true; proposal: Proposal } | Refused {
     if (!stringList(criteria)) return bad(`${id}'s criteria must be a list of strings`);
     if (!stringList(j["requires"])) return bad(`${id}'s requires must be a list of strings`);
     if (!stringList(j["anchors"])) return bad(`${id}'s anchors must be a list of strings`);
-    out.push({ id, title: j["title"], criteria, requires: j["requires"], anchors: j["anchors"] });
+    out.push({ id, title: j["title"], criteria: criteria.map(shortenSubject), requires: j["requires"], anchors: j["anchors"] });
   }
   return { ok: true, proposal: { repository: value["repository"], prd: { id: prd["id"], title: prd["title"] }, jobs: out } };
 }
@@ -455,17 +455,15 @@ function usesServes(proposal: Proposal): boolean {
 
 /** J-133 (ADR-0042 point 1): refuses a proposal whose criterion serves no line of the outcome's Done when, or one it lacks. */
 export function checkServes(proposal: Proposal, doneWhen: number): { ok: true } | Refused {
+  const wrong: string[] = [];
   for (const j of proposal.jobs) {
     for (const [i, line] of j.criteria.entries()) {
       if (CRITERION_ID.test(line.trim())) continue; // J-139: a live criterion pursued by its ID serves its own lines
-      let serves: number[] | undefined;
-      try { serves = splitCriterion(line).serves; } catch { serves = undefined; }
-      if (serves === undefined || serves.length === 0) return refuse(REFUSALS.badProposal, `${j.id}#${i + 1} names no outcome line it serves; end its tag with "serves N" (1 to ${doneWhen})`);
-      const bad = serves.find((n) => n < 1 || n > doneWhen);
-      if (bad !== undefined) return refuse(REFUSALS.badProposal, `${j.id}#${i + 1} serves line ${bad}, but the outcome has ${doneWhen} Done when line(s)`);
+      const why = servesProblem(line, doneWhen);
+      if (why !== undefined) wrong.push(`${j.id}#${i + 1} ${why}`);
     }
   }
-  return { ok: true };
+  return wrong.length === 0 ? { ok: true } : refuse(REFUSALS.badProposal, wrong.join("; "));
 }
 
 /** J-129 (ADR-0042 point 3): refuses a proposal whose new criterion leaves a same-subject pair with a live one undecided. */
