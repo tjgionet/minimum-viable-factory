@@ -80,7 +80,7 @@ test("the evidence sweep covers every product, and one product's failure does no
 test("a product repository started from the template has what the gate reads, and no code of its own", () => {
   const dir = new URL("product-template/", ROOT);
   const paths = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(dir.pathname.length)).filter((p) => !p.startsWith("node_modules/")).sort();
-  assert.deepEqual(paths, [".github/workflows/ci.yml", ".gitignore", "package-lock.json", "package.json", "playwright.config.ts", "tsconfig.json"]);
+  assert.deepEqual(paths, [".github/workflows/ci.yml", ".gitignore", "README.md", "package-lock.json", "package.json", "playwright.config.ts", "tsconfig.json"]);
   const files = paths.map((path) => ({ path, text: readFileSync(new URL(path, dir), "utf8") }));
   for (const check of ["no-secrets", "dependencies-pinned", "no-agentic-workflow", "type-check"]) {
     const r = MANDATE_CHECKS[check]!(files);
