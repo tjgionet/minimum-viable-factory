@@ -20,7 +20,7 @@ import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
 import type { MeteredCall } from "../run/run.ts";
 import type { GraphStore } from "../store/graph-store.ts";
 import { MAX_CRITERION, MAX_LIST } from "./product-owner.ts";
-import { splitCriterion } from "../planning/criteria.ts";
+import { servesProblem, shortenSubject } from "../planning/criteria.ts";
 import { doneWhenOf } from "../planning/prd.ts";
 
 /** The reason codes (ADR-0015). */
@@ -147,16 +147,14 @@ function sections(text: string): { ok: true; s: Sections } | { ok: false; detail
 }
 
 /** J-195: whether a criterion ends with a tag that names Done when lines the PRD has. */
-function servesALine(criterion: string, lines: number): boolean {
-  try { return splitCriterion(criterion).serves?.every((n) => n <= lines) ?? false; } catch { return false; }
-}
 
-const UNTIED = "names no outcome line it serves";
+/** How a refusal for a tag begins; it lists every one, as the reviser mends them in one more answer (J-206, J-208). */
+const TAGS_TO_MEND = "criteria whose tag must be mended: ";
 /** Whether a PRD's criteria name the Done when lines they serve (J-195). */
 function prdNamesLines(text: string): boolean {
   const s = sections(text);
   const lines = doneWhenOf(text).length;
-  return s.ok && [...s.s.jobs.values()].some((j) => j.criteria.some((c) => servesALine(c, lines)));
+  return s.ok && [...s.s.jobs.values()].some((j) => j.criteria.some((c) => servesProblem(c, lines) === undefined));
 }
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -179,6 +177,7 @@ export function checkRevision(before: string, after: string, ctx: { challenged: 
   const lines = doneWhenOf(before).length;
   const named = prdNamesLines(before);
   const revised: string[] = [];
+  const tags: string[] = [];
   for (const [id, old] of b.s.jobs) {
     const now = a.s.jobs.get(id)!;
     if (sameList(now.raw, old.raw)) continue;
@@ -191,11 +190,11 @@ export function checkRevision(before: string, after: string, ctx: { challenged: 
         return refuse(REVISE_REFUSALS.badCriterion, `each of ${id}'s criteria must be one line "- <criterion>" of at most ${MAX_CRITERION} characters`);
       }
     }
-    const untied = named ? now.criteria.find((c) => !servesALine(c, lines)) : undefined;
-    if (untied !== undefined) return refuse(REVISE_REFUSALS.badCriterion, `a criterion of ${id} ${UNTIED}; end its tag with "serves N" (1 to ${lines}): ${untied.slice(0, 120)}`);
+    if (named) for (const c of now.criteria) { const why = servesProblem(c, lines); if (why !== undefined) tags.push(`${id}, "${c.slice(0, 120)}" ${why}`); }
     if (sameList(now.criteria, old.criteria)) return refuse(REVISE_REFUSALS.unchangedCriteria, `${id}'s criteria are the same as before`);
     revised.push(id);
   }
+  if (tags.length > 0) return refuse(REVISE_REFUSALS.badCriterion, `${TAGS_TO_MEND}${tags.join("; ")}`);
   if (revised.length === 0) return refuse(REVISE_REFUSALS.unchangedCriteria, "the revision changes no job's criteria");
   return { ok: true, revised };
 }
@@ -263,7 +262,7 @@ export function parseRevision(output: string): { ok: true; jobs: { id: string; c
     if (typeof j["id"] !== "string" || !JOB_ID.test(j["id"])) return bad(`job ${n + 1}'s id must look like J-n`);
     const criteria = j["criteria"];
     if (!Array.isArray(criteria) || !criteria.every((c) => typeof c === "string")) return bad(`${j["id"]}'s criteria must be a list of strings`);
-    jobs.push({ id: j["id"], criteria: criteria as string[] });
+    jobs.push({ id: j["id"], criteria: (criteria as string[]).map(shortenSubject) });
   }
   return { ok: true, jobs };
 }
@@ -361,7 +360,7 @@ export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: R
   const output = await ask(rules, blocks);
   let checked = check(output);
   // J-206: a tag is a matter of form, so it gets one more answer; any other refusal stands.
-  if (!checked.ok && checked.detail.includes(UNTIED)) {
+  if (!checked.ok && checked.detail.startsWith(TAGS_TO_MEND)) {
     checked = check(await ask(`${rules}\nYour previous answer, shown below, was refused. Answer again, changed only to mend what the refusal names.`,
       [...blocks, { label: "your previous answer", content: output.slice(0, MAX_OUTPUT_BYTES) }, { label: "why it was refused", content: checked.detail }]));
   }
