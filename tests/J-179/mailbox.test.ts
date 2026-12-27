@@ -52,13 +52,13 @@ const GAME_MAIN: Record<string, string> = {
   "jobs/J-1.md": "### J-1 Deal the cards\nRequires: none. Anchors: `src/`.\nPursues: PRD-001-C1.\n",
 };
 const refusal = (n: number) => line({ op: "node", node: { id: `attempt-${n}`, graph: "exploration", kind: "refused-attempt", status: "open", payload: { jobId: "J-1", reason: "check_failed", detail: `test ${n} failed`, pr: `https://github.com/acme/game/pull/${n}`, at: `2026-12-2${n % 6}T10:00:00.000Z` } } });
-const run = (costUsd: number) => line({ op: "run", run: { runId: "1#tests", startedAt: "2026-12-26T10:00:00.000Z", endedAt: "2026-12-26T10:05:00.000Z", endedBy: "done", usage: { calls: 1, tokens: 1, costUsd }, caps: { calls: 50, tokens: 1000, costUsd: 3, deadline: "2026-12-26T11:00:00.000Z" } } });
+const run = (costUsd: number, needsUsd?: number) => line({ op: "run", run: { ...(needsUsd === undefined ? {} : { cap: "budget", needsUsd }), runId: "1#tests", startedAt: "2026-12-26T10:00:00.000Z", endedAt: "2026-12-26T10:05:00.000Z", endedBy: "done", usage: { calls: 1, tokens: 1, costUsd }, caps: { calls: 50, tokens: 1000, costUsd: 3, deadline: "2026-12-26T11:00:00.000Z" } } });
 
 /** One project's records: what its mandate's check said last, what it spent, how often J-1 was refused. */
-function records(o: { met?: boolean; spent?: number; refused?: number } = {}): Record<string, string> {
+function records(o: { met?: boolean; spent?: number; needs?: number; refused?: number } = {}): Record<string, string> {
   return {
     "nodes.jsonl": line({ op: "node", node: { id: "enterprise/ER-001-C1", graph: "exploration", kind: "test", status: "open" } }) + Array.from({ length: o.refused ?? 0 }, (_, i) => refusal(i + 1)).join(""),
-    "edges.jsonl": "", "runs.jsonl": run(o.spent ?? 1),
+    "edges.jsonl": "", "runs.jsonl": run(o.spent ?? 1, o.needs),
     "evidence.jsonl": line({ op: "evidence", evidence: { testNode: "enterprise/ER-001-C1", checkType: "static", runAt: "2026-12-25T10:00:00.000Z", passed: o.met !== false, commit: "abc1230", runLink: RUN, criteria: ["ER-001-C1"] } }),
   };
 }
@@ -66,10 +66,10 @@ type World = Parameters<typeof records>[0] & { budgets?: any[]; waivers?: any[];
 function source(w: World) {
   const failures: unknown[] = [];
   return { failures, source: {
-    list: async () => (w.broken ? ["acme/broken", GAME] : [GAME]), budgets: async () => w.budgets ?? [budget()], runCapUsd: 3,
+    list: async () => (w.broken ? ["acme/broken", GAME] : [GAME]), budgets: async () => w.budgets ?? [budget()],
     rules: async () => ({ mandates: [MANDATE], owners: OWNERS, waivers: w.waivers ?? [] }),
     open: (r: string) => ({ status: { stateFile: async (f: string) => { if (r !== GAME) throw new Error("down"); return records(w)[f]; }, actionsRuns: async () => [], productFile: async (f: string) => GAME_MAIN[f], hasTests: async () => false } }),
-    ...(w.chat === undefined ? {} : { chat: { spent: async () => w.chat! } as any }), failed: (e: unknown) => void failures.push(e),
+    ...(w.chat === undefined ? {} : { chat: { spent: async () => w.chat!, byRuns: async () => 0 } as any }), failed: (e: unknown) => void failures.push(e),
   } };
 }
 const read = (w: World = {}, now = NOW) => readMailbox(source(w).source, now);
@@ -87,10 +87,12 @@ test("an unmet mandate, a reached budget and a job waiting for the owner are eac
   assert.equal(mandate.evidence[0]!.url, RUN);
   assert.equal((await only({ met: false, waivers: [waiver({ expires: "2026-12-26" })] })).subject, "ER-001", "a waiver that has expired waives nothing");
 
-  const reached = await only({ spent: 7.5 });
+  assert.deepEqual((await read({ spent: 7.5 })).entries, [], "what is left can still be spent (J-194)");
+  assert.deepEqual((await read({ spent: 7.5, needs: 2.5 })).entries, [], "what the last run needed fits now");
+  const reached = await only({ spent: 7.5, needs: 2.51 });
   assert.deepEqual([reached.kind, reached.subject, reached.answers], ["budget", "2026-12", ["month", "extra"]]);
-  assert.match(`${reached.title} ${reached.blocked} ${reached.evidence[0]!.text}`, /reached.*\$3\.00.*\$7\.50 spent of \$10\.00/);
-  assert.match((await only({ spent: 1, chat: 6.5 })).evidence[0]!.text, /\$7\.50 spent of \$10\.00, \$6\.50 of it by the chat/);
+  assert.match(`${reached.title} ${reached.blocked} ${reached.evidence[0]!.text}`, /reached.*\$2\.51.*\$7\.50 spent of \$10\.00/);
+  assert.match((await only({ spent: 1, chat: 9 })).evidence[0]!.text, /\$10\.00 spent of \$10\.00, \$9\.00 of it by the chat/);
   assert.match((await only({ budgets: [] })).title, /No budget for 2026-12/);
 
   const job = await only({ refused: 6 });
@@ -108,7 +110,7 @@ test("a project that cannot be read is named, and does not hide the others", asy
 test("an entry's ID changes with what it rests on, and not when the same check fails again", async () => {
   const id = async (w: World) => (await only(w)).id;
   assert.equal(await id({ met: false }), await id({ met: false, spent: 2 }));
-  assert.notEqual(await id({ spent: 7.5 }), await id({ spent: 8 }));
+  assert.notEqual(await id({ spent: 10 }), await id({ spent: 11 }));
   assert.notEqual(await id({ refused: 6 }), await id({ refused: 7 }));
 });
 
@@ -201,13 +203,13 @@ test("an answer shows the exact change first, and reaches pusher only with that 
 });
 
 test("an answer to an entry that has changed, or without the owner's session, is refused", async () => {
-  const f = front({ spent: 7.5 });
-  const entry = (await only({ spent: 7.5 })).id;
+  const f = front({ spent: 10 });
+  const entry = (await only({ spent: 10 })).id;
   const body = { entry, answer: { answer: "extra", usd: 5 } };
   const { sha256 } = JSON.parse((await f.call("POST", "/answer", { body })).body);
-  f.world.now = { spent: 8 };
+  f.world.now = { spent: 11 };
   assert.deepEqual([(await f.call("POST", "/answer", { body: { ...body, sha256 } })).status, (await f.call("POST", "/answer", { body: { ...body, sha256 } })).reason], [409, A.entryChanged]);
-  f.world.now = { spent: 7.5 };
+  f.world.now = { spent: 10 };
   assert.equal((await f.call("POST", "/answer", { body: { ...body, sha256 }, cookies: [] })).status, 401);
   assert.equal((await f.call("POST", "/answer", { body: { ...body, sha256 }, cookies: [`${COOKIE_NAME}=${issueSession(KEY, 1, NOW)}`] })).status, 401);
   assert.equal((await f.call("POST", "/answer", { body: { ...body, sha256 }, type: "text/plain" })).status, 415);
@@ -329,7 +331,7 @@ test("a send-back on main reaches the product's records once, and only while the
   g.commitRecords(RECORDS_NOW, "the records as the factory left them");
   const files = () => g.recordsFiles()!;
   const status = { stateFile: async (f: string) => files()[`state/${f}`], actionsRuns: async () => [], productFile: async (f: string) => (f === "graph.md" ? GRAPH : f === PRD_PATH ? PRD_NOW : undefined), hasTests: async (j: string) => j === "J-1" };
-  const box = () => readMailbox({ list: async () => [PRODUCT], budgets: async () => [{ ...budget(), product: PRODUCT }], runCapUsd: 0.01, rules: async () => ({ mandates: [], owners: new Map(), waivers: [] }), open: () => ({ status }), failed: (e) => assert.fail(String(e)) }, T0);
+  const box = () => readMailbox({ list: async () => [PRODUCT], budgets: async () => [{ ...budget(), product: PRODUCT }], rules: async () => ({ mandates: [], owners: new Map(), waivers: [] }), open: () => ({ status }), failed: (e) => assert.fail(String(e)) }, T0);
   const waiting = (await box()).entries;
   assert.deepEqual(waiting.map((e) => [e.kind, e.subject]), ["J-2", "J-3", "J-4", "J-5", "J-6"].map((j) => ["job", j]));
   const j2 = waiting[0]!;
@@ -365,10 +367,10 @@ function teller(o: { fails?: number } = {}) {
 
 test("one email is sent per new entry, with a link to the console and nothing of the evidence", async () => {
   const t = teller();
-  const both = await read({ met: false, spent: 8 });
+  const both = await read({ met: false, spent: 10 });
   assert.equal(await t.tell(both), 2);
   assert.equal(await t.tell(both), 0);
-  assert.equal(await t.tell(await read({ met: false, spent: 9 })), 0, "the same question with new evidence");
+  assert.equal(await t.tell(await read({ met: false, spent: 11 })), 0, "the same question with new evidence");
   for (const m of t.mail) {
     assert.match(m.text, /https:\/\/console\.example\/\?view=manager/);
     assert.match(m.subject, /^[\x20-\x7e]{1,99}$/);
@@ -393,7 +395,7 @@ test("an email that could not be sent is sent next time, and two at once send on
 
 const ARN = "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-sonnet-4-6";
 const make = (o: any = {}) => (factoryConsole({
-  region: "us-east-1", accountId: "123456789012", modelIds: [ARN], frontReservedConcurrency: 2, pusher: { appId: 1 }, chatSpend: { runCapUsd: 3, agentSubject: "repo:acme@1/factory@2:environment:factory-agents" },
+  region: "us-east-1", accountId: "123456789012", modelIds: [ARN], frontReservedConcurrency: 2, pusher: { appId: 1 }, chatSpend: { agentSubject: "repo:acme@1/factory@2:environment:factory-agents" },
   front: { ownerId: OWNER_ID, clientId: "Iv1.x", repository: FACTORY, chatModelId: ARN, status: { repository: GAME, requiredChecks: ["integration"], ref: "factory-state", everyProject: true } }, ...o,
 } as any) as any).Resources;
 

@@ -1,5 +1,5 @@
 // J-501: Runs stop at their caps and resume (PRD-005, ADR-0012 rule 6, kit E7).
-// Each run is capped on model calls, tokens, cost, and time, all set by repository variables. A model call starts
+// Each run is capped on model calls, tokens and time (until J-194, ADR-0051, on dollars too), all set by repository variables. A model call starts
 // only if no cap is reached. At a cap the run stops, records which cap and the intent it was on, and changes nothing
 // else, so the frontier is intact and the next run continues from it.
 // The model here is a fixture: no test calls a real model.
@@ -15,7 +15,7 @@ import type { GraphStore } from "../../src/store/graph-store.ts";
 import { capsFromEnv, frontierIntents, runLoop, type Model, type RunCaps, type Work } from "../../src/run/run.ts";
 
 const START = new Date("2026-06-01T12:00:00Z");
-const ROOMY: RunCaps = { calls: 100, tokens: 1_000_000, costUsd: 100, deadline: new Date("2026-06-01T13:00:00Z") };
+const ROOMY: RunCaps = { calls: 100, tokens: 1_000_000, deadline: new Date("2026-06-01T13:00:00Z") };
 
 /** Two jobs, each with one intent and one test; intent A needs three model calls, intent B one. */
 async function fixture(store: GraphStore = new MemoryGraphStore()) {
@@ -80,10 +80,9 @@ test("the run records which cap stopped it, with its usage, and the next run can
   assert.deepEqual(record?.caps, { ...ROOMY, calls: 2 });
 });
 
-test("each cap stops the run before the next call: tokens, cost, and the deadline", async () => {
+test("each cap stops the run before the next call: tokens, and the deadline", async () => {
   for (const [cap, caps, model, clock] of [
     ["tokens", { ...ROOMY, tokens: 1500 }, fakeModel({ tokens: 1000, costUsd: 0 }), () => START],
-    ["cost", { ...ROOMY, costUsd: 0.015 }, fakeModel({ tokens: 1, costUsd: 0.01 }), () => START],
     ["deadline", { ...ROOMY, deadline: START }, fakeModel(), () => START],
   ] as const) {
     const store = await fixture();
@@ -135,9 +134,9 @@ test("the frontier is the open intents spawned for jobs not yet proven, in the o
   assert.deepEqual(await frontierIntents(store, ["integration"], START), []);
 });
 
-test("caps come from repository variables, and a run refuses to start without all four", () => {
-  const env = { FACTORY_CAP_CALLS: "40", FACTORY_CAP_TOKENS: "2000000", FACTORY_CAP_COST_USD: "5", FACTORY_CAP_MINUTES: "50" };
-  assert.deepEqual(capsFromEnv(env, START), { calls: 40, tokens: 2_000_000, costUsd: 5, deadline: new Date("2026-06-01T12:50:00Z") });
+test("caps come from repository variables, and a run refuses to start without all three", () => {
+  const env = { FACTORY_CAP_CALLS: "40", FACTORY_CAP_TOKENS: "2000000", FACTORY_CAP_MINUTES: "50" };
+  assert.deepEqual(capsFromEnv(env, START), { calls: 40, tokens: 2_000_000, deadline: new Date("2026-06-01T12:50:00Z") });
   for (const name of Object.keys(env)) {
     const missing = { ...env } as Record<string, string | undefined>;
     delete missing[name];

@@ -166,7 +166,7 @@ test("the meter counts each call and refuses one at any cap, before calling the 
     await m.call({ intentId: "i", prompt: "p" });
     assert.deepEqual(m.usage, { calls: 1, tokens: 100, costUsd: 0.01 });
   }
-  for (const c of [caps({ calls: 1 }), caps({ tokens: 100 }), caps({ costUsd: 0.01 }), caps({ deadline: T0 })]) {
+  for (const c of [caps({ calls: 1 }), caps({ tokens: 100 }), caps({ deadline: T0 })]) {
     let called = 0;
     const model = async (r: ModelRequest) => { called++; return fixedModel()(r); };
     const m = meteredCall(model, c, () => T0);
