@@ -20,7 +20,7 @@ async function job(s: MemoryGraphStore, id: string, priority: number, payload: R
 }
 
 /**
- * J1 (p2), J2 requires J1 (p1), J3 (p1), J4 requires J3 (p1), J5 proven, J6 challenged, J7 three failed attempts,
+ * J1 (p2), J2 requires J1 (p1), J3 (p1), J4 requires J3 (p1), J5 proven, J6 challenged, J7 six failed attempts,
  * J8 requires J5 (p3).
  */
 async function fixture() {
@@ -41,7 +41,7 @@ async function fixture() {
   await s.recordEvidence({ testNode: "T-J5", checkType: "integration", passed: true, runAt: NOW });
   await s.addNode({ id: "F-challenge", graph: "exploration", kind: "finding", title: "criteria miss a failure path" });
   await s.addEdge({ src: "F-challenge", dst: "J6", kind: "challenges" });
-  for (const n of [1, 2, 3]) {
+  for (const n of [1, 2, 3, 4, 5, 6]) {
     await s.addNode({ id: `I-J7-${n}`, graph: "exploration", kind: "intent", title: `attempt ${n}`, status: "failed" });
     await s.addEdge({ src: `I-J7-${n}`, dst: "J7", kind: "spawns" });
   }
@@ -85,9 +85,9 @@ test("a job leaves the frontier when challenged, and returns when the challenge 
   assert.deepEqual(await frontierJobs(s, REQ, NOW), ["J3", "J6", "J1", "J8"], "J6 ties J3 on depth and priority; the id breaks the tie");
 });
 
-test("a job with three failed attempts is off the frontier; two is not enough", async () => {
+test("a job with six failed attempts is off the frontier; five is not enough", async () => {
   const s = await fixture();
-  await s.setStatus("I-J7-3", "superseded");
+  await s.setStatus("I-J7-6", "superseded");
   assert.ok((await frontierJobs(s, REQ, NOW)).includes("J7"));
 });
 

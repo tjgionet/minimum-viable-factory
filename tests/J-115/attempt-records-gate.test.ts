@@ -1,5 +1,5 @@
 // J-115 (ADR-0033; kit E9 interim): the gate records each implementation it refuses for the agent's own work in the
-// product's records, through src/gate/product-records.ts like every records write. After three, the coordinator's
+// product's records, through src/gate/product-records.ts like every records write. After six (J-184), the coordinator's
 // frontier no longer picks the job; the owner's send-back through the Product records workflow (send-back) puts it
 // back. When the gate refuses an implementation, job-apply-cli records it.
 //   src/gate/attempt-records.ts attemptRecords(gateAppOptions).refused({ repository, job, reason, detail, pr? })
@@ -25,15 +25,15 @@ const OWNER = FACTORY.split("/")[0]!;
 const next = async (g: ReturnType<typeof github>) => (await nextProductJob(JOBS, T0, reader(g.recordsFiles())))?.job.id;
 const refusal = (n: number) => ({ repository: PRODUCT, job: "J-1", reason: "check_failed", detail: `check test ended failure (${n})`, pr: `https://github.com/${PRODUCT}/pull/${40 + n}` });
 
-test("three refusals recorded by the gate take the job off the frontier; the owner's send-back puts it back", async () => {
+test("six refusals recorded by the gate take the job off the frontier; the owner's send-back puts it back", async () => {
   const g = github();
   assert.equal(await next(g), "J-1");
-  for (const n of [1, 2, 3]) {
+  for (const n of [1, 2, 3, 4, 5, 6]) {
     const r = await attemptRecords(appOptions(g)).refused(refusal(n));
     assert.ok(r.ok, JSON.stringify(r));
   }
   const nodes = g.recordsFiles()!["state/nodes.jsonl"]!.split("\n").filter((l) => l.includes(REFUSED_ATTEMPT));
-  assert.equal(nodes.length, 3);
+  assert.equal(nodes.length, 6);
   assert.equal(await next(g), undefined, "J-1 is escalated, and J-2 and J-3 require it");
 
   const sent = await challengeRecords(appOptions(g)).sendBack({ repository: PRODUCT, job: "J-1", by: OWNER, reason: "fixed the J-1 test in #62" });
