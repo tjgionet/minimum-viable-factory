@@ -4,6 +4,7 @@ import { TEMPLATE_REPOSITORY } from "../config.ts";
 import { monthBudget, type BudgetApproval } from "../run/month-budget.ts";
 import { replayState } from "../store/records.ts";
 import type { Step, StepId } from "../run/project-steps.ts";
+import type { ChatLedger } from "./chat-budget.ts";
 import type { StatusSource } from "./status.ts";
 
 export type View = "owner" | "manager" | "new";
@@ -21,15 +22,16 @@ export function projectsNav(view: View, p: { repository: string; all: readonly s
     (p.listed ? "" : `<p>The list of projects is unavailable: it could not be read. Try again.</p>`);
 }
 
-export type Spending = { repository: string; budget: number | undefined; spent: number; left: number } | { repository: string; unavailable: true };
+export type Spending = { repository: string; budget: number | undefined; /** By its runs and its chat (J-181). */ spent: number; chat?: number; left: number } | { repository: string; unavailable: true };
 
-/** A project's month. Only its runs are read. One that cannot be read says so and does not hide the others. */
-export async function spendingOf(o: { repository: string; source: StatusSource; budgets: readonly BudgetApproval[] | undefined; now: Date; failed: (e: unknown) => void }): Promise<Spending> {
+/** A project's month. Only its runs, and what its chat has spent, are read. One that cannot be read says so and does not hide the others. */
+export async function spendingOf(o: { repository: string; source: StatusSource; budgets: readonly BudgetApproval[] | undefined; now: Date; failed: (e: unknown) => void; chat?: ChatLedger }): Promise<Spending> {
   if (o.budgets === undefined) return { repository: o.repository, unavailable: true };
   try {
     const store = await replayState(async (f) => (f === "runs.jsonl" ? o.source.stateFile(f) : undefined));
-    const { budget, spent, left } = monthBudget({ product: o.repository, budgets: o.budgets, runs: await store.listRuns(), now: o.now });
-    return { repository: o.repository, budget, spent, left };
+    const chat = await o.chat?.spent(o.repository, o.now.toISOString().slice(0, 7));
+    const { budget, spent, left } = monthBudget({ product: o.repository, budgets: o.budgets, runs: await store.listRuns(), ...(chat === undefined ? {} : { chatUsd: chat }), now: o.now });
+    return { repository: o.repository, budget, spent, ...(chat === undefined ? {} : { chat }), left };
   } catch (e) {
     o.failed(e);
     return { repository: o.repository, unavailable: true };
@@ -42,11 +44,11 @@ export function renderSpending(rows: readonly Spending[], now: Date): string {
     if ("unavailable" in r) return `<tr data-project="${escape(r.repository)}" data-unavailable="true">${name}<td colspan="3">Unavailable: its records or the budgets could not be read.</td></tr>`;
     const budget = r.budget === undefined ? "none" : r.budget.toFixed(2);
     const left = r.budget === undefined ? "none" : r.left.toFixed(2);
-    return `<tr data-project="${escape(r.repository)}" data-budget-usd="${budget}" data-spent-usd="${r.spent.toFixed(2)}" data-left-usd="${left}">${name}` +
-      `<td>${r.budget === undefined ? "No budget: no paid run starts" : `$${budget}`}</td><td>$${r.spent.toFixed(2)}</td><td>${r.budget === undefined ? "" : `$${left}`}</td></tr>`;
+    return `<tr data-project="${escape(r.repository)}" data-budget-usd="${budget}" data-spent-usd="${r.spent.toFixed(2)}" data-left-usd="${left}"${r.chat === undefined ? "" : ` data-chat-usd="${r.chat.toFixed(2)}"`}>${name}` +
+      `<td>${r.budget === undefined ? "No budget: no paid run starts" : `$${budget}`}</td><td>$${r.spent.toFixed(2)}${r.chat ? ` ($${r.chat.toFixed(2)} by the chat)` : ""}</td><td>${r.budget === undefined ? "" : `$${left}`}</td></tr>`;
   };
   return `<section id="spending"><h2>Spending in ${now.toISOString().slice(0, 7)} (UTC)</h2><table><thead><tr>` +
-    ["Project", "Budget", "Spent by the factory's runs", "Left"].map((h) => `<th scope="col">${h}</th>`).join("") +
+    ["Project", "Budget", "Spent by the factory's runs and the chat", "Left"].map((h) => `<th scope="col">${h}</th>`).join("") +
     `</tr></thead><tbody>${rows.map(row).join("")}</tbody></table></section>`;
 }
 

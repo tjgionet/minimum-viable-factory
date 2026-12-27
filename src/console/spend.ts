@@ -59,7 +59,7 @@ export function capReached(): Error {
 }
 
 /** The model, with each call reserved against the day's cap first and logged after. */
-export function meteredModel(o: { model: Model; meter: Meter; draftId: string; now: () => Date; log: Log }): Model {
+export function meteredModel(o: { model: Model; meter: Meter; draftId: string; now: () => Date; log: Log; /** Told what each call cost, or undefined when it reported no usage (J-181). */ called?: (usd: number | undefined) => void }): Model {
   return async function* (input: ModelInput): AsyncIterable<StreamEvent> {
     costUsd(input.modelId, 0, 0); // an unpriced model is refused before it is called
     const day = dayOf(o.now());
@@ -69,6 +69,7 @@ export function meteredModel(o: { model: Model; meter: Meter; draftId: string; n
     let outputTokens = 0;
     let cacheReadTokens = 0;
     let cacheWriteTokens = 0;
+    let reported = false;
     let stopReason = "";
     let error: string | undefined;
     try {
@@ -79,6 +80,7 @@ export function meteredModel(o: { model: Model; meter: Meter; draftId: string; n
         if (e.messageStop) stopReason = String(e.messageStop.stopReason ?? "");
         const usage = e.metadata?.usage;
         if (usage) {
+          reported = true;
           inputTokens = Number(usage.inputTokens ?? 0);
           outputTokens = Number(usage.outputTokens ?? 0);
           // With caching on, inputTokens excludes the tokens read from or written to the cache (ADR-0034).
@@ -91,6 +93,9 @@ export function meteredModel(o: { model: Model; meter: Meter; draftId: string; n
       error = e instanceof Error ? e.name : "unknown";
       throw e;
     } finally {
+      // The chat's cache points ask for 1 hour (chat.ts), so its writes are priced at the 1-hour price.
+      const usd = costUsd(input.modelId, inputTokens, outputTokens, { readTokens: cacheReadTokens, writeTokens: cacheWriteTokens, ttl: "1h" });
+      o.called?.(reported ? usd : undefined);
       await o.meter.record(day, inputTokens + cacheReadTokens + cacheWriteTokens + outputTokens);
       o.log(JSON.stringify({
         fn: "front",
@@ -103,8 +108,7 @@ export function meteredModel(o: { model: Model; meter: Meter; draftId: string; n
         outputTokens,
         cacheReadTokens,
         cacheWriteTokens,
-        // The chat's cache points ask for 1 hour (chat.ts), so its writes are priced at the 1-hour price.
-        costUsd: costUsd(input.modelId, inputTokens, outputTokens, { readTokens: cacheReadTokens, writeTokens: cacheWriteTokens, ttl: "1h" }),
+        costUsd: usd,
         stopReason,
         ...(error === undefined ? {} : { error }),
       }));

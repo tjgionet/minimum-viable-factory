@@ -13,6 +13,10 @@ import { bedrockModel } from "./chat.ts";
 import { githubApi } from "./github-app.ts";
 import { STATE_TTL_SECONDS } from "./session.ts";
 import { DAILY_CAPS, type Meter } from "./spend.ts";
+import { chatLedger } from "./chat-ledger.ts";
+import type { ChatBudget } from "./chat-budget.ts";
+import { unrecordedRunsUsd } from "../run/chat-spend.ts";
+import { replayState } from "../store/records.ts";
 
 export interface Runtime {
   awslambda: any;
@@ -171,7 +175,29 @@ export function makeHandler(rt: Runtime) {
     }
   }
 
+  // J-181 (ADR-0048 point 5): the chat spends from its project's month. The factory's repository is public, so which paid
+  // runs are under way is read without a credential.
+  let budget: ChatBudget | undefined;
+  if (env["CHAT_SPEND_TABLE"] !== undefined && projects !== undefined) {
+    const p = projects;
+    const capUsd = Number(need(env, "RUN_CAP_USD"));
+    budget = {
+      ledger: chatLedger({ ddb, db, table: env["CHAT_SPEND_TABLE"] }),
+      budgets: () => p.budgets(),
+      async runs(project) {
+        const source = p.open(project).status;
+        return (await replayState(async (f) => (f === "runs.jsonl" ? source.stateFile(f) : undefined))).listRuns();
+      },
+      async unrecordedUsd(now) {
+        const res = await rt.fetch(`https://api.github.com/repos/${config.repository}/actions/runs?event=workflow_dispatch&per_page=100`, { method: "GET", headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" } });
+        if (!res.ok) throw new Error(`GitHub answered ${res.status} for the runs`);
+        return unrecordedRunsUsd(((await res.json()) as { workflow_runs?: unknown }).workflow_runs, capUsd, now);
+      },
+    };
+  }
+
   const handle = frontApp({
+    ...(budget === undefined ? {} : { budget }),
     ...(approve === undefined ? {} : { approve }),
     ...(startProject === undefined ? {} : { startProject }),
     ...(status === undefined ? {} : { status }),

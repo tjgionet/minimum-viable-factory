@@ -1,4 +1,4 @@
-// J-176, J-178 (ADR-0048): what a project may spend in a month, and whether a paid run may start. It reads no file, so the
+// J-176, J-178, J-181 (ADR-0048): what a project may spend in a month, and whether a paid run may start. It reads no file, so the
 // console can carry it. Tests: tests/J-176, tests/J-178.
 import type { RunRecord } from "../store/graph-store.ts";
 
@@ -38,8 +38,8 @@ export function parseBudgets(text: string): BudgetApproval[] {
 
 const monthOf = (d: Date) => d.toISOString().slice(0, 7);
 
-/** The project's month: its approved budget (undefined if none), what its recorded runs spent, and what is left. */
-export function monthBudget(o: { product: string; budgets: readonly BudgetApproval[]; runs: readonly RunRecord[]; earlier?: readonly RunRecord[]; now: Date }): { month: string; budget: number | undefined; spent: number; left: number } {
+/** The project's month: its approved budget (undefined if none), what its recorded runs and its chat (J-181) spent, and what is left. */
+export function monthBudget(o: { product: string; budgets: readonly BudgetApproval[]; runs: readonly RunRecord[]; earlier?: readonly RunRecord[]; chatUsd?: number; now: Date }): { month: string; budget: number | undefined; spent: number; left: number } {
   const month = monthOf(o.now);
   const own = o.budgets.filter((b) => b.product.toLowerCase() === o.product.toLowerCase());
   const inForce = own.filter((b): b is MonthlyBudget => "monthlyUsd" in b && b.from <= month)
@@ -48,11 +48,11 @@ export function monthBudget(o: { product: string; budgets: readonly BudgetApprov
   const runs = new Map([...o.runs, ...(o.earlier ?? [])].map((r) => [r.runId, r]));
   const cost = (r: RunRecord) => (r.usage.unpricedCalls ?? 0) > 0 ? Math.max(r.usage.costUsd, r.caps.costUsd) : r.usage.costUsd;
   const budget = inForce === undefined && extras.length === 0 ? undefined : money(extras.reduce((n, b) => n + b.extraUsd, inForce?.monthlyUsd ?? 0));
-  const spent = money([...runs.values()].filter((r) => monthOf(r.startedAt) === month).reduce((n, r) => n + cost(r), 0));
+  const spent = money([...runs.values()].filter((r) => monthOf(r.startedAt) === month).reduce((n, r) => n + cost(r), o.chatUsd ?? 0));
   return { month, budget, spent, left: money((budget ?? 0) - spent) };
 }
 
-export function startWithinBudget(o: { product: string; budgets: readonly BudgetApproval[]; runs: readonly RunRecord[]; earlier?: readonly RunRecord[]; capUsd: number; now: Date }): { month: string; budget: number; spent: number; left: number } {
+export function startWithinBudget(o: { product: string; budgets: readonly BudgetApproval[]; runs: readonly RunRecord[]; earlier?: readonly RunRecord[]; chatUsd?: number; capUsd: number; now: Date }): { month: string; budget: number; spent: number; left: number } {
   const { month, budget, spent, left } = monthBudget(o);
   if (budget === undefined) throw new BudgetReached(`${o.product} has no approved budget for ${month}, so no paid run starts (ADR-0048)`);
   if (o.capUsd > left) {
