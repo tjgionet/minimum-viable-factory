@@ -17,6 +17,7 @@ export interface ModelInput {
   system: { text: string }[];
   messages: Message[];
   toolConfig: { tools: typeof CHAT_TOOLS };
+  inferenceConfig?: { maxTokens: number };
 }
 export type StreamEvent = Record<string, any>;
 export type Model = (input: ModelInput) => AsyncIterable<StreamEvent>;
@@ -46,6 +47,8 @@ export const CHAT_TOOLS = [
 
 /** The most model calls one owner message may cause, tool rounds included. */
 export const MAX_MODEL_CALLS = 4;
+/** The most one call may reply (J-181): room for a whole outcome, and a bound on what a message may cost. */
+export const MAX_OUTPUT_TOKENS = 8_000;
 
 const SYSTEM =
   "You are the product owner agent of a software factory. You help the owner shape one outcome: who it is for, " +
@@ -71,6 +74,10 @@ function withCachePoints(messages: Message[]): Message[] {
 
 /** J-178: the conversation is about the project the owner chose, so its repository is not a question. */
 const aboutProject = (project: string) => `\n\nThe owner has chosen the project ${project}. Every outcome here is for it: write "Repository: ${project}" and do not ask for the repository.`;
+
+/** J-181: the size of a message's first call, in bytes, instructions and earlier turns included. */
+export const firstCallBytes = (o: { conversation: readonly Turn[]; text: string; project: string }): number =>
+  Buffer.byteLength(JSON.stringify([SYSTEM + aboutProject(o.project), o.conversation, o.text, CHAT_TOOLS]));
 
 const refuse = (log: Log, reason: string, extra: Record<string, unknown> = {}) =>
   log(JSON.stringify({ fn: "front", outcome: "refused", reason, ...extra }));
@@ -103,7 +110,7 @@ export async function chat(o: {
     let said = "";
     const tools = new Map<number, { toolUseId: string; name: string; json: string }>();
     let stopReason = "";
-    for await (const e of o.model({ modelId: o.modelId, system: [{ text: o.project === undefined ? SYSTEM : SYSTEM + aboutProject(o.project) }], messages: withCachePoints(messages), toolConfig: { tools: CHAT_TOOLS } })) {
+    for await (const e of o.model({ modelId: o.modelId, system: [{ text: o.project === undefined ? SYSTEM : SYSTEM + aboutProject(o.project) }], messages: withCachePoints(messages), toolConfig: { tools: CHAT_TOOLS }, inferenceConfig: { maxTokens: MAX_OUTPUT_TOKENS } })) {
       const start = e.contentBlockStart?.start?.toolUse;
       if (start) tools.set(e.contentBlockStart.contentBlockIndex, { toolUseId: start.toolUseId, name: start.name, json: "" });
       const delta = e.contentBlockDelta?.delta;

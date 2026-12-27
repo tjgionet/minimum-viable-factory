@@ -34,9 +34,5 @@ The owner (2026-12-26): "We will move to project based accounting", and "when yo
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
 - ADR-0048-C1 A project's paid run starts only within the monthly budget the owner set for it [test: tests/J-176/project-budget.test.ts "a run starts when its whole cap fits what is left of the month, and not when it does not"]
-
-## Concepts
-
-Guidance until its rules are written as criteria with tests (ADR-0045 point 6, J-143).
-
-- ADR-0048-K1 The console's chat spends from its project's budget
+- ADR-0048-C2 The console's chat spends from its project's budget, and a message that may not fit is refused before any model call [test: tests/J-181/chat-budget.test.ts "a message is refused before any model call, and says why, with no project, no budget, or too little left"]
+- ADR-0048-C3 A paid run counts what the chat has spent, and does not start if it cannot read it [test: tests/J-181/chat-budget.test.ts "a paid run counts what the chat has spent, and does not start if it cannot read it"]

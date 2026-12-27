@@ -8,7 +8,8 @@
 import { randomBytes } from "node:crypto";
 import { COOKIE_NAME, STATE_COOKIE_NAME, completeSignIn, guard, startSignIn, type GitHubApi } from "./session.ts";
 import { newFileDiff, sha256Hex } from "./diff.ts";
-import { chat, type DraftStore, type Model } from "./chat.ts";
+import { chat, firstCallBytes, type DraftStore, type Model } from "./chat.ts";
+import { startMessage, type ChatBudget, type Held } from "./chat-budget.ts";
 import { runButton } from "./run-link.ts";
 import { SPEND_CAP_REACHED, capReached, dayOf, meteredModel, type Meter } from "./spend.ts";
 import { renderStatus, statusFromRecords, statusUnavailable, type FactoryStatus, type StatusSource } from "./status.ts";
@@ -39,6 +40,8 @@ export interface FrontDeps {
   log: Log;
   /** The day's spend cap (J-707). The deployed front always has one. */
   meter?: Meter;
+  /** The project's month, which the chat spends from (J-181). The deployed front always has one. */
+  budget?: ChatBudget;
   /** Passes an approval to pusher (J-703). Without it, approval is not set up. */
   approve?(request: { session: string; draftId: string; sha256: string }): Promise<{ ok: boolean; pr?: string; reason?: string }>;
   /** The product repository whose records the page shows (J-705). Without it, the status is not set up. */
@@ -309,7 +312,7 @@ export function frontApp(d: FrontDeps) {
       if (view === "manager") {
         const budgets = await d.projects!.budgets().catch((e) => { failed("budgets_failed", e); return undefined; });
         const rows = await Promise.all(project!.all.map((r) => spendingOf({
-          repository: r, source: project!.listed ? d.projects!.open(r).status : project!.status, budgets, now, failed: (e) => failed("spending_failed", e),
+          repository: r, source: project!.listed ? d.projects!.open(r).status : project!.status, budgets, now, failed: (e) => failed("spending_failed", e), ...(d.budget === undefined ? {} : { chat: d.budget.ledger }),
         })));
         return send(open, 200, htmlPage(nonce, nav!.nav + renderSpending(rows, now) + renderSetup(await setupLeft(project!)), PROJECT_SCRIPT), pageHeaders(nonce));
       }
@@ -361,7 +364,7 @@ export function frontApp(d: FrontDeps) {
       const saved = draftId === undefined ? undefined : await d.drafts.get(draftId);
       if (draftId !== undefined && saved === undefined) return send(open, 404, "No such draft.");
       const named = (req as Record<string, unknown>)["project"];
-      if (d.projects !== undefined && typeof named !== "string") return send(open, 400, "Choose a project first.");
+      if ((d.projects !== undefined || d.budget !== undefined) && typeof named !== "string") return send(open, 400, "Choose a project first.");
       const project = await choose(named);
       if (project === null) return send(open, 404, "No such project.");
       if (project !== undefined && saved !== undefined && saved.project?.toLowerCase() !== project.repository.toLowerCase()) {
@@ -374,8 +377,20 @@ export function frontApp(d: FrontDeps) {
         return send(open, 429, capReached().message);
       }
 
+      // J-181 (ADR-0048 point 5): the most this message may cost is set aside in its project's month first.
+      let held: Held | undefined;
+      if (d.budget !== undefined) {
+        if (project === undefined || d.meter === undefined) return send(open, 503, "The chat's budget is not set up.");
+        const start = await startMessage(d.budget, { project: project.repository, modelId: d.config.modelId, now, inputBytes: firstCallBytes({ conversation: saved?.conversation ?? [], text, project: project.repository }) });
+        if (!start.ok) {
+          d.log(JSON.stringify({ fn: "front", outcome: "refused", reason: start.reason, ...(start.error === undefined ? {} : { error: start.error instanceof Error ? start.error.name : "unknown" }) }));
+          return send(open, start.reason === "budget_unreadable" ? 503 : 402, start.message);
+        }
+        held = start.held;
+      }
+
       const id = draftId ?? d.newId();
-      const model = d.meter === undefined ? d.model : meteredModel({ model: d.model, meter: d.meter, draftId: id, now: d.now, log: d.log });
+      const model = d.meter === undefined ? d.model : meteredModel({ model: d.model, meter: d.meter, draftId: id, now: d.now, log: d.log, ...(held === undefined ? {} : { called: held.called }) });
       const w = open({ statusCode: 200, headers: { "content-type": "text/plain; charset=utf-8", ...NO_STORE, "x-draft-id": id } });
       try {
         const args: Parameters<typeof chat>[0] = {
@@ -388,11 +403,14 @@ export function frontApp(d: FrontDeps) {
         if (e instanceof Error && e.name === SPEND_CAP_REACHED) {
           d.log(JSON.stringify({ fn: "front", outcome: "refused", reason: "spend_cap" }));
           await w.write(`\n[${e.message}]`);
-          return w.end();
+          return await w.end();
         }
         // The status is already sent; say so in the reply, and log the error's name only.
         d.log(JSON.stringify({ fn: "front", outcome: "error", reason: "chat_failed", error: e instanceof Error ? e.name : "unknown" }));
         await w.write("\n[The reply stopped: the model call failed. Try again.]");
+      } finally {
+        // If this fails, the whole amount stays counted: the total is never understated.
+        await held?.settle().catch((e) => failed("chat_spend_failed", e));
       }
       return w.end();
     }

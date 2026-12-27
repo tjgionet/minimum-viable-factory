@@ -108,6 +108,8 @@ if (stackName === "FactoryArtifacts") {
       },
     }),
     ...(appId === undefined ? {} : { pusher: { appId: Number(appId) } }),
+    // J-181: the chat spends from its project's budget, whatever project the page shows.
+    ...(status?.everyProject === true ? { chatSpend: { runCapUsd: Number(flags.one("run-cap-usd")), agentSubject: readSubject() } } : {}),
   });
   if (given.length === 0) console.log("front will refuse every request: the four front flags were not given.");
   if (appId === undefined) console.log("pusher will refuse every request: --github-app-id was not given.");

@@ -33,6 +33,13 @@ export interface ConsoleConfig {
      */
     status?: { repository: string; requiredChecks: readonly CheckType[]; ref?: string; /** The page shows any of the factory's projects, this one first (J-178). */ everyProject?: boolean };
   };
+  /** What the chat spends of each project's month (J-181, ADR-0048 point 5). Needs front.status.everyProject. */
+  chatSpend?: {
+    /** The most one paid job may cost (the repository variable FACTORY_CAP_COST_USD). */
+    runCapUsd: number;
+    /** The one subject whose jobs may read the amount: the paid runs' (infra/out/subject.json). */
+    agentSubject: string;
+  };
   /** pusher's code and the console GitHub App it opens pull requests with (J-703). Needs `front`. */
   pusher?: {
     /** The console GitHub App's numeric ID (not secret). */
@@ -59,6 +66,7 @@ import { fileURLToPath } from "node:url";
 import { bundle } from "../bundle.ts";
 import { runPageUrl } from "../../src/console/run-link.ts";
 import { CHECK_TYPES } from "../../src/console/status.ts";
+import { CHAT_SPEND_TABLE } from "../../src/run/chat-spend.ts";
 import type { CheckType } from "../../src/store/graph-store.ts";
 
 const LOG_RETENTION_DAYS = 90;
@@ -103,6 +111,11 @@ function validate(c: ConsoleConfig): void {
         throw new Error(`front.status.ref must be a branch name, got "${st.ref}"`);
       }
     }
+  }
+  if (c.chatSpend !== undefined) {
+    if (c.front?.status?.everyProject !== true) throw new Error("chatSpend needs front.status.everyProject: the chat spends from a project's budget");
+    if (!Number.isFinite(c.chatSpend.runCapUsd) || c.chatSpend.runCapUsd <= 0) throw new Error(`chatSpend.runCapUsd must be a positive amount, got ${c.chatSpend.runCapUsd}`);
+    if (!/^repo:[^*?]+:environment:factory-agents$/.test(c.chatSpend.agentSubject)) throw new Error("chatSpend.agentSubject must be the exact factory-agents subject, with no wildcard");
   }
   if (c.pusher !== undefined) {
     if (c.front === undefined) throw new Error("pusher needs front's config: the owner and the repository");
@@ -195,6 +208,41 @@ export function factoryConsole(c: ConsoleConfig): Template {
     },
   };
 
+  // J-181: what the chat has spent, one item per project and month. The paid runs read it with a role that can do only
+  // that: the agents' own role can call models and nothing else (ADR-0012 point 2).
+  if (c.chatSpend !== undefined) {
+    r.ChatSpendTable = {
+      Type: "AWS::DynamoDB::Table",
+      DeletionPolicy: "Retain",
+      UpdateReplacePolicy: "Retain",
+      Properties: {
+        TableName: CHAT_SPEND_TABLE,
+        BillingMode: "PAY_PER_REQUEST",
+        AttributeDefinitions: [{ AttributeName: "id", AttributeType: "S" }],
+        KeySchema: [{ AttributeName: "id", KeyType: "HASH" }],
+        PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true },
+        SSESpecification: { SSEEnabled: true },
+      },
+    };
+    r.ChatSpendReaderRole = {
+      Type: "AWS::IAM::Role",
+      Properties: {
+        RoleName: "factory-chat-spend-reader",
+        MaxSessionDuration: 3600,
+        AssumeRolePolicyDocument: {
+          Version: "2012-10-17",
+          Statement: [{
+            Effect: "Allow",
+            Principal: { Federated: `arn:aws:iam::${c.accountId}:oidc-provider/token.actions.githubusercontent.com` },
+            Action: "sts:AssumeRoleWithWebIdentity",
+            Condition: { StringEquals: { "token.actions.githubusercontent.com:sub": c.chatSpend.agentSubject, "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" } },
+          }],
+        },
+        Policies: policy("read-chat-spend", [{ Effect: "Allow", Action: "dynamodb:GetItem", Resource: arn("ChatSpendTable") }]),
+      },
+    };
+  }
+
   r.FrontLogGroup = { Type: "AWS::Logs::LogGroup", Properties: { RetentionInDays: LOG_RETENTION_DAYS } };
   r.PusherLogGroup = { Type: "AWS::Logs::LogGroup", Properties: { RetentionInDays: LOG_RETENTION_DAYS } };
 
@@ -212,6 +260,7 @@ export function factoryConsole(c: ConsoleConfig): Template {
         },
         { Effect: "Allow", Action: "lambda:InvokeFunction", Resource: arn("PusherFunction") },
         { Effect: "Allow", Action: "secretsmanager:GetSecretValue", Resource: [{ Ref: "GitHubAppClientSecret" }, { Ref: "SessionSigningKey" }] },
+        ...(c.chatSpend === undefined ? [] : [{ Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:UpdateItem"], Resource: arn("ChatSpendTable") }]),
         writeLogs("FrontLogGroup"),
       ]),
     },
@@ -288,6 +337,7 @@ export function factoryConsole(c: ConsoleConfig): Template {
                   ...(c.front.status.ref === undefined ? {} : { STATUS_REF: c.front.status.ref }),
                   ...(c.front.status.everyProject === true ? { EVERY_PROJECT: "1" } : {}),
                 }),
+                ...(c.chatSpend === undefined ? {} : { CHAT_SPEND_TABLE: { Ref: "ChatSpendTable" }, RUN_CAP_USD: String(c.chatSpend.runCapUsd) }),
               }),
         },
       },
