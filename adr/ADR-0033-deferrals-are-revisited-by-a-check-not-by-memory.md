@@ -61,4 +61,3 @@ The rule was right; nothing enforced it. The owner's direction (2026-12-21) is t
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
 - ADR-0033-C1 Deferrals are revisited by a check [test: tests/J-114/deferrals.test.ts "a deferral revisited at 30 proven jobs passes at 39 and fails at 40"]
-- ADR-0033-C2 A job refused three times is escalated, not retried [test: tests/J-115/attempt-records-gate.test.ts "three refusals recorded by the gate take the job off the frontier; the owner's send-back puts it back"]
