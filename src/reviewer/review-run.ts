@@ -125,6 +125,7 @@ export async function reviewForOutcome(o: {
   const prdText = await o.readFile(repository, prd);
   if (prdText === undefined) return refused(REVIEW_RUN_REFUSALS.notProposed, `${repository} has no ${prd}`);
   let jobs = prdJobs(prdText);
+  let others: ReviewedJob[] = [];
   // J-140 follow-up: a new-shape job's criteria are those it pursues, from the PRDs' criteria lists.
   if (jobs.some((j) => j.pursues && j.criteria.length === 0)) {
     const texts: (string | undefined)[] = [prdText];
@@ -147,6 +148,7 @@ export async function reviewForOutcome(o: {
     const holds = await reviewHolds(store, jobs.map((j) => j.id), tested);
     skipped = [...holds.held].map(([job, reason]) => ({ job, reason }));
     waiting = holds.waiting;
+    others = jobs.filter((j) => holds.held.has(j.id));
     jobs = jobs.filter((j) => !holds.held.has(j.id));
   } catch (e) {
     return refused(REVIEW_RUN_REFUSALS.badProductGraph, (e as Error).message);
@@ -157,7 +159,7 @@ export async function reviewForOutcome(o: {
 
   try {
     const r = await reviewCriteria({
-      intentId: `review:${o.outcomeFile}`, outcome: { file: o.outcomeFile, text }, jobs, call: meter.call,
+      intentId: `review:${o.outcomeFile}`, outcome: { file: o.outcomeFile, text }, jobs, others, call: meter.call,
       ...(o.planning ? { planning: await o.planning(repository) } : {}),
       ...(o.constraints !== undefined ? { constraints: o.constraints } : {}),
     });

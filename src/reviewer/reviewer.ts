@@ -96,6 +96,8 @@ export interface ReviewOptions {
   /** The approved outcome the jobs are for, as read from this repository's outcomes/. */
   outcome: { file: string; text: string };
   jobs: readonly ReviewedJob[];
+  /** The outcome's jobs not under review (J-199): shown by title, never challenged. */
+  others?: readonly Pick<ReviewedJob, "id" | "title">[];
   /** The run's metered model call (src/run/run.ts): it refuses a call at a cap with CapReached. */
   call: MeteredCall;
   marker?: string;
@@ -118,6 +120,12 @@ export const REVIEWER_CONSTRAINT_RULES = [
   "any criterion that breaks one: name the constraint's ID in missing, and how the criterion breaks it in why.",
 ].join("\n");
 
+/** J-199 (ADR-0029): lesson from Pong's lost review (run 52066735374), which called covered behaviour missing. */
+export const REVIEWER_OTHER_JOBS_RULES = [
+  "The outcome's other jobs are listed below by title. They are not under review: raise no challenge on them, and",
+  "what one of them covers is not missing from the jobs you review.",
+].join("\n");
+
 /** Asks the model once to read the jobs' criteria against the outcome, and returns its checked challenges. */
 export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; challenges: Challenge[] } | ReviewRefused> {
   try {
@@ -127,13 +135,15 @@ export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; chal
   }
   if (o.jobs.length === 0) return refuse(REVIEW_REFUSALS.noJobs, "there are no jobs to review");
   const jobs = o.jobs.map((j) => ({ id: j.id, title: j.title, criteria: j.criteria }));
+  const others = (o.others ?? []).map((j) => ({ id: j.id, title: j.title }));
   const marker = o.marker ?? newMarker();
   const blocks = [
     { label: `the outcome ${o.outcome.file}`, content: o.outcome.text },
     { label: "the jobs and their acceptance criteria", content: JSON.stringify(jobs, null, 2) },
+    ...(others.length > 0 ? [{ label: "the outcome's other jobs, not under review", content: JSON.stringify(others, null, 2) }] : []),
     ...(o.constraints !== undefined ? [constraintsBlock(o.constraints)] : []),
   ];
-  const instructions = o.constraints !== undefined ? `${REVIEWER_INSTRUCTIONS}\n${REVIEWER_CONSTRAINT_RULES}` : REVIEWER_INSTRUCTIONS;
+  const instructions = [REVIEWER_INSTRUCTIONS, ...(others.length > 0 ? [REVIEWER_OTHER_JOBS_RULES] : []), ...(o.constraints !== undefined ? [REVIEWER_CONSTRAINT_RULES] : [])].join("\n");
   if (o.planning === undefined) {
     const response = await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, blocks, marker) });
     return checkReview(response.output, jobs.map((j) => j.id));
