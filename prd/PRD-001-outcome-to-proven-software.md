@@ -479,6 +479,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found 2026-12-28 by searching by hand for more of J-210's fault. The reviewer is given the first 40,000 characters of `graph.md`, which is past 56,000: the newest jobs and the whole table of decisions are cut, and nothing says so. A pull request's diff and each decision are cut the same way.
 - Test: for a change that names a job or a decision, the reviewer is shown that row of `graph.md` wherever it stands; whatever is left out of `graph.md`, the diff or a decision is named to the reviewer and in its comment.
 
+### J-214 The owner's reason for more attempts reaches the builder (ADR-0025, ADR-0050)
+- Found 2026-12-28. Pong's J-8 used its six attempts and the owner sent it back saying what to do instead. Only the reviser is given such a reason, so the builder would have been paid to try again without it.
+- Test: the brief of the agent that writes the code carries the reason of the owner's latest send-back that followed a refused attempt, on every attempt until the job is delivered, marked as content; a reason given before any attempt, or for another job, is not carried.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
