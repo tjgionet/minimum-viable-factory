@@ -61,5 +61,5 @@ if (!result.ok) {
 const r = result.report;
 const line = (m: { repository: string; path: string; line: number; reason: string }) => `- ${m.repository} ${m.path}:${m.line}: ${m.reason}`;
 say([`### Search for more like: ${r.title}`, "", `Searched ${r.searched.map((p) => `${p.repository} (${p.files} files)`).join(", ")} for:`, ...r.patterns.map((p) => `- \`${p.pattern}\`: ${p.why}`), "",
-  `${r.kept.length} kept:`, ...r.kept.map(line), "", `${r.setAside.length} set aside:`, ...r.setAside.map(line), ...(r.notShown.length > 0 ? ["", `${r.notShown.length} found but not looked at: ${r.notShown.join(", ")}`] : []), "", usage].join("\n"));
+  `${r.kept.length} kept:`, ...r.kept.map(line), "", `${r.setAside.length} set aside:`, ...r.setAside.map(line), ...(r.notShown.length > 0 ? ["", `Found but not looked at: ${r.notShown.join(", ")}`] : []), "", usage].join("\n"));
 if (env["GITHUB_OUTPUT"]) appendFileSync(env["GITHUB_OUTPUT"], `search=${Buffer.from(JSON.stringify(r)).toString("base64")}\n`);

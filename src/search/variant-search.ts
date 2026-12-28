@@ -1,10 +1,10 @@
 // J-212 (ADR-0052 point 2; kit SPEC section 5, variant search, E10): given one fault, an agent describes its pattern, code
-// searches every place for it, and the agent sorts what code found. Two metered calls at most; the second only if
-// something was found. It writes nothing: the report goes to the gate. Tests: tests/J-212.
+// searches every place for it, and the agent sorts what code found. Two metered calls, the second only if something was
+// found, and a third only for matches the second left out (J-223). It writes nothing: the report goes to the gate. Tests: tests/J-212.
 import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
 import type { MeteredCall } from "../run/run.ts";
 
-export const SEARCH_CAPS = Object.freeze({ patterns: 5, shown: 60, line: 300, reason: 500, fault: 60_000 });
+export const SEARCH_CAPS = Object.freeze({ patterns: 5, shown: 60, named: 100, line: 300, reason: 500, fault: 60_000 });
 export const SEARCH_REFUSALS = { badOutput: "bad_output", noPattern: "no_pattern" } as const;
 
 export interface Match { repository: string; path: string; line: number; text: string }
@@ -18,7 +18,7 @@ export interface SearchReport {
   patterns: { pattern: string; why: string }[];
   kept: Sorted[];
   setAside: Sorted[];
-  /** Places found but past what one search shows, never silently dropped. */
+  /** Places found but past what one search shows: the first by name, and how many more there are (J-223). */
   notShown: string[];
 }
 
@@ -83,29 +83,41 @@ export async function searchVariants(o: {
   const first = await ask("patterns", []);
   if (first === undefined) return refuse(SEARCH_REFUSALS.badOutput, "the answer is not a search");
   const patterns: SearchReport["patterns"] = [];
-  const found = new Map<string, Match>();
+  const lists: Match[][] = [];
   for (const p of first.patterns.slice(0, SEARCH_CAPS.patterns)) {
     if (typeof p?.pattern !== "string" || typeof p?.why !== "string" || p.pattern === "" || p.pattern !== oneLine(p.pattern, SEARCH_CAPS.line)) continue;
     const matches = await o.grep(p.pattern);
     if (matches === undefined) continue;
     patterns.push({ pattern: p.pattern, why: oneLine(p.why, SEARCH_CAPS.reason) });
-    for (const m of matches) {
-      const key = `${m.repository}:${m.path}:${m.line}`;
-      if (!found.has(key)) found.set(key, { ...m, text: oneLine(m.text, SEARCH_CAPS.line) });
-    }
+    lists.push(matches);
   }
   if (patterns.length === 0) return refuse(SEARCH_REFUSALS.noPattern, "the agent gave no pattern that can be searched for");
 
+  // The pattern that matches least comes first: one that matches thousands of lines must not crowd out the others.
+  const found = new Map<string, Match>();
+  for (const m of lists.sort((a, b) => a.length - b.length).flat()) {
+    const key = `${m.repository}:${m.path}:${m.line}`;
+    if (!found.has(key)) found.set(key, { ...m, text: oneLine(m.text, SEARCH_CAPS.line) });
+  }
   const all = [...found.values()], shown = all.slice(0, SEARCH_CAPS.shown);
   const kept: Sorted[] = [], setAside: Sorted[] = [];
   if (shown.length > 0) {
     const blocks = await Promise.all(shown.map(async (m, i) => `${i + 1}. ${m.repository} ${m.path}:${m.line}\n${await o.around(m)}`));
-    const second = await ask("sort", [{ label: "the lines the patterns matched", content: blocks.join("\n\n") }]);
-    if (second === undefined) return refuse(SEARCH_REFUSALS.badOutput, "the answer does not sort the matches");
-    const by = new Map(second.matches.map((x) => [x?.number, x]));
-    const whole = second.matches.length === shown.length && shown.every((_, i) => typeof by.get(i + 1)?.keep === "boolean" && typeof by.get(i + 1).reason === "string" && by.get(i + 1).reason.trim() !== "");
-    if (!whole) return refuse(SEARCH_REFUSALS.badOutput, `the answer does not say of each of the ${shown.length} matches, once, whether it is kept and why`);
-    shown.forEach((m, i) => (by.get(i + 1).keep ? kept : setAside).push({ ...m, reason: oneLine(by.get(i + 1).reason, SEARCH_CAPS.reason) }));
+    const by = new Map<number, { keep: boolean; reason: string }>();
+    let left = shown.map((_, i) => i + 1);
+    for (const step of ["sort", "sort-rest"]) {
+      const sorted = await ask(step, [{ label: step === "sort" ? "the lines the patterns matched" : "the matched lines your answer left out; answer for these numbers", content: left.map((n) => blocks[n - 1]).join("\n\n") }]);
+      if (sorted === undefined) return refuse(SEARCH_REFUSALS.badOutput, "the answer does not sort the matches");
+      for (const n of left) {
+        const said = sorted.matches.filter((x) => x?.number === n);
+        if (said.length === 1 && typeof said[0].keep === "boolean" && typeof said[0].reason === "string" && said[0].reason.trim() !== "") by.set(n, said[0]);
+      }
+      left = left.filter((n) => !by.has(n));
+      if (left.length === 0) break;
+    }
+    if (left.length > 0) return refuse(SEARCH_REFUSALS.badOutput, `asked twice, the answer does not say of ${left.length} of the ${shown.length} matches, once, whether it is kept and why`);
+    shown.forEach((m, i) => (by.get(i + 1)!.keep ? kept : setAside).push({ ...m, reason: oneLine(by.get(i + 1)!.reason, SEARCH_CAPS.reason) }));
   }
-  return { ok: true, report: { fault: o.fault, title: oneLine(o.title, 300), searched: o.places.map((p) => ({ ...p })), patterns, kept, setAside, notShown: all.slice(SEARCH_CAPS.shown).map((m) => `${m.repository} ${m.path}:${m.line}`) } };
+  const rest = all.slice(SEARCH_CAPS.shown).map((m) => `${m.repository} ${m.path}:${m.line}`), named = rest.slice(0, SEARCH_CAPS.named);
+  return { ok: true, report: { fault: o.fault, title: oneLine(o.title, 300), searched: o.places.map((p) => ({ ...p })), patterns, kept, setAside, notShown: rest.length > named.length ? [...named, `and ${rest.length - named.length} more`] : rest } };
 }

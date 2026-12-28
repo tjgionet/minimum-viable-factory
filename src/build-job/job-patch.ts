@@ -179,8 +179,20 @@ export function decodeReads(text: string): string[] {
   return v as string[];
 }
 
+/** J-223: Linux starts no program with a longer variable, and the gate's job gets the patch as one. */
+export const MAX_HANDED_OVER = 120_000;
+/** What a packed patch begins with in base64; a JSON object never does. */
+const PACKED = "H4sI";
+// Taken when it is needed, like the parser above.
+const zlib = () => process.getBuiltinModule("node:zlib");
+
+/** One base64 line, packed if it would be too long to hand over. */
 export function encodeJobPatch(patch: JobPatch): string {
-  return Buffer.from(JSON.stringify(patch), "utf8").toString("base64");
+  const json = Buffer.from(JSON.stringify(patch), "utf8"), plain = json.toString("base64");
+  if (plain.length <= MAX_HANDED_OVER) return plain;
+  const packed = zlib().gzipSync(json).toString("base64");
+  if (packed.length > MAX_HANDED_OVER) throw new Error(`the patch is ${json.length} bytes, too long to hand over to the gate`);
+  return packed;
 }
 
 /** Reads a patch handed over by an agent job. Anything not exactly a JobPatch is refused. */
@@ -188,7 +200,8 @@ export function decodeJobPatch(text: string): JobPatch {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text)) throw new Error("the patch is not one base64 line");
   let v: any;
   try {
-    v = JSON.parse(Buffer.from(text, "base64").toString("utf8"));
+    const bytes = Buffer.from(text, "base64");
+    v = JSON.parse((text.startsWith(PACKED) ? zlib().gunzipSync(bytes, { maxOutputLength: 4 * MAX_PATCH_BYTES }) : bytes).toString("utf8"));
   } catch {
     throw new Error("the patch is not JSON");
   }
