@@ -506,6 +506,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found 2026-12-28. The owner: "speed and time are my limiting factors". Projects waited for each other, and Pong's J-11 and J-13, which do not need each other, were built one after the other.
 - Test: every project with something to do is worked on at the same time, and up to three jobs of one project whose requirements are delivered; a job that makes main fail is built alone; every step and job has a run record of its own.
 
+### J-221 Code that nothing uses is given back (ADR-0005)
+- Found 2026-12-28 with Pong: J-13 put what an obstacle hit does in a file that only its unit tests loaded. Every check passed, it merged and counted as proven, and in the live game the ball went straight through the obstacles ([run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/52343281905)).
+- Test: a new source file that no code of the product reaches, whatever the tests load, is named to the agent that wrote it, which may still hand over a change that uses it, and is refused if it does not; one that is imported, loaded by a page or started by a command is not.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
