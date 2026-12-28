@@ -218,6 +218,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0051](adr/ADR-0051-a-projects-budget-is-its-only-limit-in-dollars.md) | Each project has a monthly budget, and it is the only limit in dollars | Accepted |
 | [ADR-0052](adr/ADR-0052-a-fault-leads-to-follow-up-work-and-a-search-for-more-like-it.md) | A fault leads to follow-up work, and to a search for more like it | Accepted |
 | [ADR-0053](adr/ADR-0053-an-approved-outcome-starts-its-own-runs.md) | An approved outcome starts its own runs | Accepted |
+| [ADR-0054](adr/ADR-0054-independent-work-runs-at-the-same-time-and-merges-one-at-a-time.md) | Independent work runs at the same time, and merges one job at a time | Accepted |
 
 Edges: ADR-0014 limits `pusher` to opening pull requests.
 

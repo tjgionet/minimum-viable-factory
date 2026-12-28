@@ -17,7 +17,7 @@ A run started only if US$3 was left, so the last US$3 of a month was never spent
 1. **A project is a product repository.** The owner sets what it may spend in a calendar month (UTC). It spends nothing without that. What is left at the end of a month does not carry over. Only the owner changes the amount, for good or for one month.
 2. **Each model call is held to what is left, before it is made.** The most it may cost is set aside first, and a call that does not fit is not made. The run then stops and says what it needed. A run has no limit in dollars of its own. Its limits on calls, tokens and minutes stay (ADR-0012): they stop a run that goes wrong before it spends the month.
 3. **One record of the month, which the runs and the chat share.** When a call ends, what it cost takes the place of what was set aside. A call whose cost is unknown counts as the most it could have cost, so the total is never understated. A run counts in the month it started.
-4. **One paid run at a time.** The budget no longer needs it. Two runs would still work on the same records and the same product.
+4. **How much runs at once is another decision:** [ADR-0054](ADR-0054-independent-work-runs-at-the-same-time-and-merges-one-at-a-time.md). A call's money is set aside before it is made, so the budget holds however many runs there are.
 5. **The console's chat spends from the same budget.** A conversation is about one project. A message is refused before any model call when the most it may cost does not fit what is left.
 6. **A paid run may read that record and add to it, and nothing more.** It does so with a role for that one table. The role that calls models still can do nothing else. If the record cannot be read or written, no call is made.
 

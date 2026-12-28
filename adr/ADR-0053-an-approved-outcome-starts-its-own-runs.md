@@ -29,7 +29,7 @@ What holds the spending is no longer who starts a run. It is the project's month
 ## Consequences
 
 - A project can use its whole month's budget with no one watching. A smaller budget is how the owner limits that.
-- A fault of the factory can spend money again and again before someone looks. A job's six tries (ADR-0050), one paid run at a time, and each run's own limits (ADR-0051) bound it.
+- A fault of the factory can spend money again and again before someone looks. A job's six tries (ADR-0050), the limit on work at the same time (ADR-0054), and each run's own limits (ADR-0051) bound it.
 
 ## Concepts
 

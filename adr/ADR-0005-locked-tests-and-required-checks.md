@@ -13,7 +13,7 @@ The kit requires tests to be written from the PRD before implementation, and tha
 
 ## Decision
 
-1. For each job, tests are written first, by a testing intent. The gate merges them to `main` only after the reviewer has checked them for missing behaviors (E1). No person approves them. From then on they are locked.
+1. For each job, tests are written first, by a testing intent. The gate accepts them only after the reviewer has checked them for missing behaviors (E1). No person approves them. From then on they are locked. They reach `main` as [ADR-0054](ADR-0054-independent-work-runs-at-the-same-time-and-merges-one-at-a-time.md) says.
 2. Protected paths are tests, enterprise requirements, workflows, verification config, and state. An implementation patch touching any of them is refused.
 3. Required check types for version 1: at least one integration or end-to-end test against real dependencies, static analysis, strict type checking, and review. Stub scanning, coverage, and mutation are advisory (PRD-001).
 4. A canary ships with the factory: a stub that returns a hardcoded value for a job with real tests. The gate must refuse it, and the canary runs on every change to the gate (V3).
