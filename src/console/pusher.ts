@@ -7,6 +7,7 @@ import { parseOutcome } from "../outcomes/parse.ts";
 import { BUDGETS_PATH, projectChange, PROJECT_REFUSALS, withProject, type ProjectRequest } from "./project.ts";
 import { ANSWER_REFUSALS, answerChange, withAnswer, type Answer, type AnswerChange, type Question } from "./answer.ts";
 import type { BudgetApproval } from "../run/month-budget.ts";
+import { nextVersion } from "./version.ts";
 import { newFileDiff as diffOf, sha256Hex as hashOf } from "./diff.ts";
 
 /** The hash and the diff the owner is shown (src/console/diff.ts), as pusher checks them. */
@@ -26,6 +27,7 @@ export const REFUSALS = {
   notAnOutcome: "not_an_outcome",
   noRepository: "no_repository",
   alreadyExists: "already_exists",
+  nameTaken: "name_taken",
   alreadyOpen: "already_open",
 } as const;
 export type Refusal = (typeof REFUSALS)[keyof typeof REFUSALS];
@@ -81,10 +83,10 @@ async function anotherWaits(github: GitHubProjectWrite, file: string): Promise<b
 }
 
 /** Opens one pull request adding exactly the approved file, on the draft's own branch. */
-export async function openOutcomePr(o: { draftId: string; sha256: string; path: string; content: string; title: string; github: GitHubWrite }):
+export async function openOutcomePr(o: { draftId: string; sha256: string; path: string; content: string; title: string; github: GitHubWrite; /** J-192: a later version's branch, since the draft's own is used once. */ branch?: string }):
   Promise<{ ok: true; pr: string } | { ok: false; reason: Refusal }> {
   if (await o.github.fileExists(o.path)) return { ok: false, reason: REFUSALS.alreadyExists };
-  const branch = `outcome/${o.draftId}`;
+  const branch = o.branch ?? `outcome/${o.draftId}`;
   const base = await o.github.mainSha();
   try {
     await o.github.createBranch(branch, base);
@@ -152,7 +154,7 @@ export async function openProjectPr(o: { entry: BudgetApproval; sha256: string; 
 
 type Log = (line: string) => void;
 
-/** pusher's handler: front's approval handler invokes it with { session, draftId, sha256 }. */
+/** pusher's handler: front's approval handler invokes it with { session, draftId, sha256, path }, the file as the owner was shown it. */
 export function pusherApp(d: {
   signingKey(): Promise<string>; ownerId: number; repository: string;
   drafts: { get(id: string): Promise<DraftLike | undefined> };
@@ -190,6 +192,16 @@ export function pusherApp(d: {
     }
     const checked = checkDraft(await d.drafts.get(draftId), sha256, d.repository);
     if (!checked.ok) return record(checked);
-    return record(await openOutcomePr({ draftId, sha256, path: checked.path, content: checked.content, title: checked.title, github: await d.github() }));
+    let path = checked.path;
+    if (d.projects !== undefined) {
+      const github = await d.projects();
+      const next = await nextVersion(path, checked.content, async (p) => (await github.readMain(p))?.text);
+      if ("reason" in next) return record({ ok: false, reason: next.reason });
+      // The owner approved the file they were shown, its name included.
+      if ((event.path ?? path) !== next.path) return record({ ok: false, reason: REFUSALS.changedAfterApproval });
+      path = next.path;
+    }
+    const version = path === checked.path ? "" : /-v[0-9]+(?=\.md$)/.exec(path)![0];
+    return record(await openOutcomePr({ draftId, sha256, path, content: checked.content, title: checked.title, branch: `outcome/${draftId}${version}`, github: await d.github() }));
   };
 }
