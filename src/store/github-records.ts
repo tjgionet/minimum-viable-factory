@@ -129,6 +129,8 @@ export interface AppendOptions<T> {
   message: string;
   /** How many times to compute the change again when another writer moved the branch first. */
   attempts?: number;
+  /** Waits before asking GitHub again (J-215). */
+  wait?(ms: number): Promise<void>;
   /**
    * J-404: other files to commit under state/ with the change, given its result (a run's trace content, for one):
    * plain files, never replayed into the store. With no record written and no file, nothing is committed.
@@ -137,10 +139,29 @@ export interface AppendOptions<T> {
 }
 
 /**
+ * J-215: asks again when GitHub fails at what changes no record: a read, or a new tree or commit, which nothing points to
+ * until the branch moves. GitHub has also refused (422) a sound new tree that it then took. Moving the branch may have
+ * landed, so it is asked once.
+ */
+function askAgain(call: RepoCall, wait: (ms: number) => Promise<void>): RepoCall {
+  return async (path, init) => {
+    const method = init?.method ?? "GET";
+    const tree = method === "POST" && path === "/git/trees";
+    const safe = method === "GET" || tree || (method === "POST" && path === "/git/commits");
+    for (let asked = 1; ; asked++) {
+      const res = await call(path, init);
+      if (!safe || asked >= 3 || !(res.status >= 500 || (tree && res.status === 422))) return res;
+      await wait(2000 * asked);
+    }
+  };
+}
+
+/**
  * Appends what `change` writes to the records, as one commit on RECORDS_BRANCH whose parent is the head it read.
  * Retries from the new head when another writer moved the branch first; never overwrites.
  */
-export async function appendRecords<T>(call: RepoCall, o: AppendOptions<T>): Promise<{ result: T; commit?: string; records: StateRecord[] }> {
+export async function appendRecords<T>(repo: RepoCall, o: AppendOptions<T>): Promise<{ result: T; commit?: string; records: StateRecord[] }> {
+  const call = askAgain(repo, o.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))));
   const attempts = o.attempts ?? 5;
   for (let attempt = 0; attempt < attempts; attempt++) {
     const snap = await readRecords(call);
