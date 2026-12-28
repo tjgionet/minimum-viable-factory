@@ -353,7 +353,7 @@ export async function proposeStage(o: {
   repository: string;
   factoryRepository: string;
   snapshot: ProductSnapshot;
-  /** For the implementation stage: the job the tests stage chose. It must still be the top of the frontier. */
+  /** The job to build, which must be on the frontier (J-220); without it, the top one. */
   job?: string;
   model: Model;
   caps: RunCaps;
@@ -377,15 +377,13 @@ export async function proposeStage(o: {
   }
   let next;
   try {
-    next = await nextProductJob(jobs, o.now(), o.snapshot.records);
+    next = await nextProductJob(jobs, o.now(), o.snapshot.records, undefined, o.job);
   } catch (e) {
     return refused(BUILD_REFUSALS.badProductGraph, `the product's records: ${(e as Error).message}`);
   }
+  if (next === undefined && o.job !== undefined) return refused(BUILD_REFUSALS.notOnFrontier, `${o.job} is not on ${o.repository}'s frontier`);
   if (next === undefined) return refused(BUILD_REFUSALS.noFrontier, `${o.repository} has no job on its frontier`);
   const job = next.job;
-  if (o.job !== undefined && o.job !== job.id) {
-    return refused(BUILD_REFUSALS.notOnFrontier, `${o.job} is not the top of ${o.repository}'s frontier; ${job.id} is`);
-  }
 
   const testsExist = o.snapshot.paths.some((p) => p.startsWith(`tests/${job.id}/`));
   if (o.stage === "tests" && testsExist) {

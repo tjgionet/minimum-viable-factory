@@ -43,9 +43,9 @@ on:
         required: false
         type: string
 
-# One paid run at a time.
+# J-220 (ADR-0054): one run at a time for one outcome, or, to dismiss a finding, for one project.
 concurrency:
-  group: paid-run
+  group: paid-run-${{ inputs.outcome || inputs.product }}
   cancel-in-progress: false
 
 permissions:

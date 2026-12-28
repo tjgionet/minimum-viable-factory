@@ -3,6 +3,7 @@
 // is compared by hash, in order: what the agent was given (its brief and every model request), and what it did (every
 // model reply and every tool call the harness answered). Model replies cannot be regenerated: a replay confirms that the
 // stored reply is the one the trace recorded. Tests: tests/J-404.
+import { STEP_PATTERN } from "../store/run-id.ts";
 import { createHash } from "node:crypto";
 import type { IntentTrace, RunRecord } from "../store/graph-store.ts";
 import { decodeRunRecord } from "./run-ledger.ts";
@@ -58,7 +59,7 @@ export function replayRun(run: RunRecord, content: RunContent | undefined): Inte
 
 /** The records file a run's content is stored in, under state/traces/: its workflow run, attempt and role. */
 export function traceFileName(runId: string): string {
-  const m = /\/actions\/runs\/([0-9]+)\/attempts\/([0-9]+)#([a-z-]+(?:\.[1-9][0-9]{0,2})?)$/.exec(runId);
+  const m = new RegExp(`/actions/runs/([0-9]+)/attempts/([0-9]+)#([a-z-]+${STEP_PATTERN})$`).exec(runId);
   if (!m) throw new Error(`not a run ID: ${runId}`);
   return `${m[1]}-${m[2]}-${m[3]}.json`;
 }

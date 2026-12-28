@@ -1,10 +1,14 @@
 # J-193 (ADR-0053): one step of the factory's run: decide it, then do it with the workflow the owner can also start alone.
-# Called by factory.yml, one at a time. Its own jobs do nothing but call.
+# Called by factory-project.yml, one at a time. It builds up to three jobs at the same time (J-220, ADR-0054). Its own jobs do
+# nothing but call.
 name: Factory, one step
 
 on:
   workflow_call:
     inputs:
+      product:
+        required: true
+        type: string
       round:
         required: true
         type: string
@@ -21,6 +25,7 @@ jobs:
       actions: read
     uses: ./.github/workflows/factory-next.yml
     with:
+      product: ${{ inputs.product }}
       round: ${{ inputs.round }}
 
   plan:
@@ -62,14 +67,19 @@ jobs:
   build:
     if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.next.outputs.step == 'build'
     needs: next
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.next.outputs.jobs) }}
     permissions:
       contents: read
       id-token: write
       actions: read
     uses: ./.github/workflows/build-job.yml
     with:
-      product: ${{ needs.next.outputs.product }}
-      round: ${{ inputs.round }}
+      product: ${{ inputs.product }}
+      job: ${{ matrix.job }}
+      round: "${{ inputs.round }}.${{ matrix.job }}"
 
   search:
     if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.next.outputs.step == 'search'
@@ -80,5 +90,5 @@ jobs:
       actions: read
     uses: ./.github/workflows/variant-search.yml
     with:
-      product: ${{ needs.next.outputs.product }}
+      product: ${{ inputs.product }}
       round: ${{ inputs.round }}

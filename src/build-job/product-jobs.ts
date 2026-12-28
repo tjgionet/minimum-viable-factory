@@ -5,10 +5,10 @@ import type { ReadState } from "../store/records.ts";
 import { PRODUCT_CHECKS, productStore, type ProductJob } from "./product-store.ts";
 export * from "./product-store.ts";
 
-/** The top job on the product's frontier and its brief, assembled by the coordinator; undefined if none. */
-export async function nextProductJob(jobs: readonly ProductJob[], now: Date, records?: ReadState, capChars = 16_000): Promise<{ job: ProductJob; brief: Brief } | undefined> {
+/** The top job on the product's frontier, or the one asked for if it is there, and its brief, assembled by the coordinator; undefined if none. */
+export async function nextProductJob(jobs: readonly ProductJob[], now: Date, records?: ReadState, capChars = 16_000, only?: string): Promise<{ job: ProductJob; brief: Brief } | undefined> {
   const store = await productStore(jobs, records);
-  const next = await dispatchNext(store, PRODUCT_CHECKS, now);
+  const next = await dispatchNext(store, PRODUCT_CHECKS, now, only);
   if (next === undefined) return undefined;
   const brief = await buildBrief(store, next.intentId, { changedSince: () => true, capChars });
   return { job: jobs.find((j) => j.id === next.jobId)!, brief };

@@ -3,7 +3,7 @@
 // every call (a failed call's reported usage too, or the call as unpriced, as the meter does), and writes the run
 // record to the job's outputs after every call, so a run that crashes still hands its cost to the gate. The gate's
 // ledger step records it (src/gate/run-record-cli.ts); src/measure/outcomes.ts computes cost per proven job from it.
-import { ROUND } from "../store/run-id.ts";
+import { ROUND, STEP_PATTERN } from "../store/run-id.ts";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { CapReached, ModelCallError, type Model, type RunCaps } from "./run.ts";
 import type { MonthMeter } from "./month-meter.ts";
@@ -22,6 +22,8 @@ export interface Ledger {
   /** The run's end: done ("frontier-empty"), refused ("no-progress"), at a cap, or an error. Writes the final record. */
   finish(endedBy: EndedBy, o?: { cap?: RunRecord["cap"]; intentId?: string; error?: string }): RunRecord;
 }
+
+const RUN_ID = new RegExp(`^https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/actions/runs/[0-9]+/attempts/[0-9]+#[a-z-]+${STEP_PATTERN}$`);
 
 export function runLedger(o: { model: Model; runId: string; caps: RunCaps; now: () => Date; write: (record: string) => void; modelId?: string;
   /** J-404: the run's content (src/run/trace.ts RunContent, as JSON), after every call, for the trace artifact. */
@@ -116,7 +118,7 @@ export function decodeRunRecord(text: string): RunRecord {
   if (typeof v !== "object" || v === null) throw new Error("the run record is not an object");
   const allowed = new Set(["runId", "startedAt", "endedAt", "endedBy", "cap", "intentId", "usage", "caps", "error", "traces", "needsUsd", "counted"]);
   if (Object.keys(v).some((k) => !allowed.has(k))) throw new Error("the run record has fields it may not have");
-  if (typeof v.runId !== "string" || !/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/actions\/runs\/[0-9]+\/attempts\/[0-9]+#[a-z-]+(\.[1-9][0-9]{0,2})?$/.test(v.runId)) throw new Error("the run record's runId is not a workflow run");
+  if (typeof v.runId !== "string" || !RUN_ID.test(v.runId)) throw new Error("the run record's runId is not a workflow run");
   if (!date(v.startedAt) || !date(v.endedAt)) throw new Error("the run record's times are not dates");
   if (!ENDINGS.includes(v.endedBy)) throw new Error("the run record's end is not one the kit names");
   if (v.cap !== undefined && !(CAPS as readonly string[]).includes(v.cap)) throw new Error("the run record's cap is not a cap");

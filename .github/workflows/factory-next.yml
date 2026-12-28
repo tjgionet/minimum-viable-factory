@@ -1,18 +1,23 @@
-# J-193 (ADR-0053): decides the factory's next step (src/coordinator/next-step-cli.ts). Called by factory.yml and
-# factory-step.yml. It calls no model and writes nothing; it signs in to AWS to read what each project's month has spent.
+# J-193 (ADR-0053): decides a project's next step (src/coordinator/next-step-cli.ts). Called by factory-step.yml, and by
+# factory.yml, with no project, to find the projects that have one. It calls no model and writes nothing; it signs in to AWS to read what each project's month has spent.
 name: Factory, next step
 
 on:
   workflow_call:
     inputs:
+      product:
+        required: true
+        type: string
       round:
         required: true
         type: string
     outputs:
       step:
         value: ${{ jobs.next.outputs.step }}
-      product:
-        value: ${{ jobs.next.outputs.product }}
+      projects:
+        value: ${{ jobs.next.outputs.projects }}
+      jobs:
+        value: ${{ jobs.next.outputs.jobs }}
       outcome:
         value: ${{ jobs.next.outputs.outcome }}
 
@@ -31,7 +36,8 @@ jobs:
       actions: read
     outputs:
       step: ${{ steps.next.outputs.step }}
-      product: ${{ steps.next.outputs.product }}
+      projects: ${{ steps.next.outputs.projects }}
+      jobs: ${{ steps.next.outputs.jobs }}
       outcome: ${{ steps.next.outputs.outcome }}
     env:
       AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
@@ -39,6 +45,7 @@ jobs:
       AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
       AWS_ROLE_SESSION_NAME: factory-${{ github.run_id }}
       ROUND: ${{ inputs.round }}
+      PRODUCT: ${{ inputs.product }}
       RECORDS_READ_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

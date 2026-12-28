@@ -1,6 +1,6 @@
-// node src/coordinator/next-step-cli.ts   (ROUND, empty for the look that decides whether a run of the factory has anything to do)
-// J-193 (ADR-0053): chooses the factory's next step, over every project with a budget, in the budgets' order, and hands it
-// on as the step outputs step, product and outcome; step is empty when there is none. It calls no model and writes nothing.
+// node src/coordinator/next-step-cli.ts   (ROUND and PRODUCT, both empty for the look that decides which projects have anything to do)
+// J-193 (ADR-0053): chooses a project's next step, and hands it on as the step outputs step, outcome and, to build, jobs; step
+// is empty when there is none. J-220 (ADR-0054): the look hands on every project that has one, and each goes on by itself. It calls no model and writes nothing.
 // It starts nothing for a project that the owner stopped, whose month is used up, or whose step has just left everything as
 // it was. Once main has moved on, this run ends, and the next one goes on from there.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -17,7 +17,7 @@ import { isStopped, parseRunsDecisions, RUNS_PATH, type RunsDecision } from "../
 import { githubApiCall, readRecords } from "../store/github-records.ts";
 import { MemoryGraphStore } from "../store/memory.ts";
 import { testedAs } from "../gate/same-tree.ts";
-import { nextStep } from "./next-step.ts";
+import { jobsToBuild, nextStep } from "./next-step.ts";
 
 const env = process.env;
 const need = (name: string) => {
@@ -25,7 +25,8 @@ const need = (name: string) => {
   if (v === undefined || v.trim() === "") throw new Error(`${name} is not set`);
   return v.trim();
 };
-const factory = need("GITHUB_REPOSITORY"), token = need("RECORDS_READ_TOKEN"), round = env["ROUND"] ?? "";
+const factory = need("GITHUB_REPOSITORY"), token = need("RECORDS_READ_TOKEN"), round = env["ROUND"] ?? "", only = env["PRODUCT"]?.trim() ?? "";
+if ((round === "") !== (only === "")) throw new Error("a step is of one project, and the look is of all");
 const lines: string[] = [];
 const say = (text: string) => { console.log(text); lines.push(`- ${text}`); };
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -43,12 +44,12 @@ const fileAt = async (repository: string, sha: string, path: string): Promise<st
 };
 const ARTIFACT = "factory-step";
 interface Chosen { step: string; tried: string[] }
-const finish = (c: Chosen, o: { product?: string; outcome?: string } = {}): never => {
+const finish = (c: Chosen, o: { outcome?: string; jobs?: string[] } = {}): never => {
   if (round !== "") {
     mkdirSync(ARTIFACT, { recursive: true });
     writeFileSync(`${ARTIFACT}/step.json`, JSON.stringify(c));
   }
-  if (env["GITHUB_OUTPUT"]) appendFileSync(env["GITHUB_OUTPUT"], `step=${c.step}\nproduct=${o.product ?? ""}\noutcome=${o.outcome ?? ""}\n`);
+  if (env["GITHUB_OUTPUT"]) appendFileSync(env["GITHUB_OUTPUT"], `step=${c.step}\noutcome=${o.outcome ?? ""}\njobs=${JSON.stringify(o.jobs ?? [])}\n`);
   if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### The factory's next step\n\n${lines.join("\n")}\n`);
   process.exit(0);
 };
@@ -57,8 +58,13 @@ const finish = (c: Chosen, o: { product?: string; outcome?: string } = {}): neve
 let before: Chosen = { step: "first", tried: [] };
 if (round !== "") {
   const run = need("GITHUB_RUN_ID");
-  const named = ((await api(`${factory}/actions/runs/${run}/artifacts?per_page=100`)).artifacts as { name: string; created_at: string }[])
-    .filter((a) => /^factory-step\.[0-9]+$/.test(a.name)).sort((a, b) => a.created_at.localeCompare(b.created_at)).at(-1);
+  // This project's steps: ".<project>.<step>". A step whose choice failed left none, so the one before it is asked for.
+  const [, project, step] = /^\.([0-9]+)\.([0-9]+)$/.exec(round) ?? [];
+  if (project === undefined) throw new Error("ROUND is not a project's step");
+  let named: { name: string } | undefined;
+  for (let n = Number(step) - 1; n > 0 && named === undefined; n--) {
+    named = ((await api(`${factory}/actions/runs/${run}/artifacts?name=factory-step.${project}.${n}&per_page=1`)).artifacts as { name: string }[])[0];
+  }
   if (named !== undefined) {
     const a = await readRunArtifact({ fetch: globalThis.fetch as any, runLink: `https://github.com/${factory}/actions/runs/${run}`, artifact: named.name, names: ["step.json"], token });
     if (!a.ok) throw new Error(`the last step could not be read: ${a.detail}`);
@@ -88,10 +94,12 @@ const outcomes = git("log", "--reverse", "--diff-filter=A", "--format=", "--name
 const budgets = readBudgets(BUDGETS_FILE);
 const decided = existsSync(FOLLOW_UPS_PATH) ? parseFollowUps(readFileSync(FOLLOW_UPS_PATH, "utf8")) : [];
 
+const waiting: string[] = [];
 for (const product of new Map(budgets.map((b) => [b.product.toLowerCase(), b.product])).values()) {
+  if (only !== "" && product.toLowerCase() !== only.toLowerCase()) continue;
   if (stops.some((s) => isStopped(s, product))) { say(`${product}: the owner stopped its runs.`); continue; }
   try {
-    const main = await settled(product);
+    const main = await settled(product, only === "");
     const now = new Date();
     const snap = await readRecords(githubApiCall(globalThis.fetch as any, product, token));
     const read = (path: string) => (main === undefined ? Promise.resolve(undefined) : fileAt(product, main, path));
@@ -112,29 +120,34 @@ for (const product of new Map(budgets.map((b) => [b.product.toLowerCase(), b.pro
     const latest = runs.filter((r) => r.startedAt.toISOString().startsWith(month)).sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime()).at(-1);
     if (latest?.cap === "budget" && left < (latest.needsUsd ?? 0)) { say(`${product}: $${left.toFixed(2)} is left this month, less than its next call may cost.`); continue; }
 
-    const next = await nextStep({
-      product, graph, prd: (p) => texts.get(p), store, tested: async (j) => tests.has(j), decided, now,
+    const state = {
+      product, graph, prd: (p: string) => texts.get(p), store, tested: async (j: string) => tests.has(j), decided, now,
       outcomes: outcomes.filter((o) => o.repository === product.toLowerCase()).map((o) => o.file),
-    });
+    };
+    const next = await nextStep(state);
     if ("none" in next) { say(`${product}: ${next.none}.`); continue; }
     const key = createHash("sha256").update(JSON.stringify([product, next, main, snap.head])).digest("hex");
     if (before.tried.includes(key)) { say(`${product}: ${next.step} was just run and changed nothing. The next run tries again.`); continue; }
-    say(`${product}: ${next.step}${next.outcome === undefined ? "" : ` ${next.outcome}`}, with $${left.toFixed(2)} left this month.`);
-    finish({ step: next.step, tried: [...before.tried, key] }, { product, ...(next.outcome === undefined ? {} : { outcome: next.outcome }) });
+    const jobs = next.step === "build" ? await jobsToBuild(state) : [];
+    say(`${product}: ${[next.step, next.outcome, jobs.join(", ")].filter((x) => x).join(" ")}, with $${left.toFixed(2)} left this month.`);
+    if (only === "") { waiting.push(product); continue; }
+    finish({ step: next.step, tried: [...before.tried, key] }, { jobs, ...(next.outcome === undefined ? {} : { outcome: next.outcome }) });
   } catch (e) {
     if (e instanceof BudgetReached) say(`${e.message}.`);
     else say(`${product}: could not be read, so nothing is started for it: ${(e as Error).message}`);
   }
 }
+if (only === "" && env["GITHUB_OUTPUT"]) appendFileSync(env["GITHUB_OUTPUT"], `projects=${JSON.stringify(waiting.map((product, i) => ({ product, n: i + 1 })))}\n`);
 finish({ step: "", tried: before.tried });
 
-/** The project's main, once its checks have ended: a job is not built on a main that is still being tested. */
-async function settled(product: string): Promise<string | undefined> {
+/** The project's main, once its checks have ended: a job is not built on a main that is still being tested. The look does not wait: each project does. */
+async function settled(product: string, look: boolean): Promise<string | undefined> {
   for (let i = 0; ; i++) {
     const res = await fetch(`https://api.github.com/repos/${product}/commits/main`, { headers: { accept: "application/vnd.github+json", "user-agent": "factory", authorization: `Bearer ${token}` } });
     if (res.status === 404 || res.status === 409 || res.status === 422) return undefined;
     if (!res.ok) throw new Error(`GitHub answered ${res.status} for its main`);
     const sha = ((await res.json()) as { sha: string }).sha;
+    if (look) return sha;
     const runs = (await api(`${product}/commits/${sha}/check-runs?per_page=100`)).check_runs as { status: string }[];
     if (runs.every((r) => r.status === "completed")) return sha;
     // J-217: or once it is known to hold exactly what a pull request's checks passed on.

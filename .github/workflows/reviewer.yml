@@ -25,9 +25,9 @@ on:
         required: true
         type: string
 
-# One paid run at a time.
+# J-220 (ADR-0054): one run at a time for one outcome. The factory plans, reviews and revises a project's jobs one after another.
 concurrency:
-  group: paid-run
+  group: paid-run-${{ inputs.outcome }}
   cancel-in-progress: false
 
 env:
