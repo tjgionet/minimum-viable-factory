@@ -302,7 +302,7 @@ export function frontApp(d: FrontDeps) {
       const given = (typeof asked["answer"] === "object" && asked["answer"] !== null ? asked["answer"] : {}) as Record<string, unknown>;
       const mailbox = await d.mailbox(now).catch((e) => { failed("mailbox_failed", e); return undefined; });
       if (mailbox === undefined) return refuse(502, "mailbox_unavailable");
-      const entry = mailbox.entries.find((e) => e.id === asked["entry"]);
+      const entry = [...mailbox.entries, ...(mailbox.controls ?? [])].find((e) => e.id === asked["entry"]);
       if (entry === undefined) return refuse(409, ANSWER_REFUSALS.entryChanged);
       const question = questionOf(entry);
       const answer: Answer = { answer: given["answer"], usd: given["usd"], reason: given["reason"], expires: given["expires"] };

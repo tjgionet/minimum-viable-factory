@@ -3,6 +3,7 @@
 // job, separated by spaces; RUN_REPOSITORIES: the product, as each agent job named it, the first given is used), in the product's records, each once. Runs in factory-gate
 // with the gate's AWS credentials, which can read the gate app's key and nothing else; the key is never printed.
 // A run record that is not this workflow run's is refused. Nothing to record is not an error.
+import { runRole } from "../store/run-id.ts";
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
@@ -30,7 +31,7 @@ for (const r of runs) if (!isThisWorkflowRun(r.runId, env)) throw new Error(`${r
 // the trace records; it never takes a version from the agent job. A role or model it cannot version leaves the trace
 // without one, so the trace is incomplete and a finding says so.
 for (const r of runs) {
-  const role = r.runId.split("#")[1] ?? "";
+  const role = runRole(r.runId) ?? "";
   if (r.traces) r.traces = r.traces.map((t) => {
     const { agentVersion: _ignored, ...rest } = t;
     void _ignored;
@@ -40,6 +41,8 @@ for (const r of runs) {
 // J-404 (ADR-0008 point 2): each agent job's trace artifact holds the content behind its trace's hashes. The gate reads
 // them with the workflow's own token (actions: read), keeps a run's content only if it is this run's, and replays it
 // against the trace: what does not match is said, and still stored, so the records show what the agent job handed over.
+// J-193: a run of the factory holds many steps' artifacts; only this step's are read.
+const round = env["ROUND"] ?? "";
 const contents = new Map<string, RunContent>();
 const replays: string[] = [];
 {
@@ -49,7 +52,7 @@ const replays: string[] = [];
     const res = await fetch(`https://api.github.com/repos/${env["GITHUB_REPOSITORY"] ?? ""}/actions/runs/${env["GITHUB_RUN_ID"] ?? ""}/artifacts?per_page=100`, {
       headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-gate", ...(token ? { authorization: `Bearer ${token}` } : {}) },
     });
-    const names = res.ok ? ((await res.json()) as { artifacts?: { name?: unknown }[] }).artifacts?.map((a) => String(a.name)).filter((n) => /^trace-[a-z-]+$/.test(n)) ?? [] : [];
+    const names = res.ok ? ((await res.json()) as { artifacts?: { name?: unknown }[] }).artifacts?.map((a) => String(a.name)).filter((n) => n.endsWith(round) && /^trace-[a-z-]+$/.test(n.slice(0, n.length - round.length))) ?? [] : [];
     if (!res.ok) replays.push(`trace artifacts not listed (${res.status})`);
     for (const artifact of names) {
       const a = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact, names: ["trace.json"], ...(token ? { token } : {}) });

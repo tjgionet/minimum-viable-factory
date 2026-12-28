@@ -1,6 +1,5 @@
 # J-103 (PRD-001; ADR-0005, ADR-0007, ADR-0022, ADR-0012): the reviewer reads the criteria of one outcome's jobs,
-# in its product's own graph, against the outcome and its personas, and reports what they leave out. Started only by
-# the owner, for one outcome in outcomes/ on main whose jobs the product owner has written to the product.
+# in its product's own graph, against the outcome and its personas, and reports what they leave out. Started by the owner or the factory's own run (ADR-0053), for one outcome in outcomes/ on main whose jobs the product owner has written to the product.
 #   review (factory-agents): the reviewer's one model call, through the agents' role and the run's caps. Its output
 #     is checked by code, shown in the step summary, and handed on as a review patch. It writes nothing.
 #   record (factory-gate): the gate decodes the review patch strictly, checks it again against the product's main,
@@ -16,11 +15,24 @@ on:
         description: "The approved outcome whose jobs to review, for example outcomes/tic-tac-toe.md"
         required: true
         type: string
+  # J-193 (ADR-0053): one step of the factory's own run, still the owner's: every job checks who it runs for.
+  workflow_call:
+    inputs:
+      outcome:
+        required: true
+        type: string
+      round:
+        required: true
+        type: string
 
 # One paid run at a time (ADR-0051 point 4).
 concurrency:
   group: paid-run
   cancel-in-progress: false
+
+env:
+  # Which step of the factory's run this is; empty when the owner started it alone.
+  ROUND: ${{ inputs.round }}
 
 permissions:
   contents: read
@@ -79,7 +91,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: trace-${{ github.job }}
+          name: trace-${{ github.job }}${{ env.ROUND }}
           path: ${{ runner.temp }}/trace-content/
           if-no-files-found: ignore
           retention-days: 7

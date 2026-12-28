@@ -1,0 +1,84 @@
+# J-193 (ADR-0053): one step of the factory's run: decide it, then do it with the workflow the owner can also start alone.
+# Called by factory.yml, one at a time. Its own jobs do nothing but call.
+name: Factory, one step
+
+on:
+  workflow_call:
+    inputs:
+      round:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  next:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/factory-next.yml
+    with:
+      round: ${{ inputs.round }}
+
+  plan:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.next.outputs.step == 'plan'
+    needs: next
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/product-owner.yml
+    with:
+      outcome: ${{ needs.next.outputs.outcome }}
+      round: ${{ inputs.round }}
+
+  review:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.next.outputs.step == 'review'
+    needs: next
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/reviewer.yml
+    with:
+      outcome: ${{ needs.next.outputs.outcome }}
+      round: ${{ inputs.round }}
+
+  revise:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.next.outputs.step == 'revise'
+    needs: next
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/product-owner-revise.yml
+    with:
+      outcome: ${{ needs.next.outputs.outcome }}
+      round: ${{ inputs.round }}
+
+  build:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.next.outputs.step == 'build'
+    needs: next
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/build-job.yml
+    with:
+      product: ${{ needs.next.outputs.product }}
+      round: ${{ inputs.round }}
+
+  search:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.next.outputs.step == 'search'
+    needs: next
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/variant-search.yml
+    with:
+      product: ${{ needs.next.outputs.product }}
+      round: ${{ inputs.round }}
