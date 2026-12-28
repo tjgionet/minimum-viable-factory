@@ -6,7 +6,8 @@
 //   src/coordinator/stalled.ts     stalledSteps(store): the steps paid for STALL_RUNS times with nothing recorded
 //   src/run/runs-control.ts        enterprise/runs.json: the owner's stop and start, the last one in force
 //   src/console                    a stop button for each project; POST /answer takes it like any answer
-//   .github/workflows/factory.yml  on a schedule; its steps run one at a time, each for the owner
+//   .github/workflows/factory.yml  on a schedule; a project's steps run one at a time, each for the owner (J-220, ADR-0054:
+//     projects run at the same time, and so do up to three jobs of one step)
 // No network. Locked once merged (ADR-0005).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -137,13 +138,14 @@ test("the factory runs on a schedule, one step at a time, and every job of every
   const main = wf("factory");
   assert.match(main, /schedule:\n\s+- cron: /);
   assert.match(main, /workflow_dispatch:/);
-  assert.match(main, /max-parallel: 1\n/);
-  assert.match(main, /fail-fast: false\n/);
-  assert.match(main, /group: factory\n/, "the paid workflows' own group would wait for itself");
+  const project = wf("factory-project");
+  assert.match(project, /max-parallel: 1\n/);
+  assert.match(project, /fail-fast: false\n/);
+  assert.match(project, /group: factory-\$\{\{ inputs\.product \}\}\n/, "the paid workflows' own group would wait for itself");
   const step = wf("factory-step");
   const called = [...step.matchAll(/uses: \.\/\.github\/workflows\/([a-z-]+)\.yml/g)].map((m) => m[1]!);
   assert.deepEqual(called, ["factory-next", "product-owner", "reviewer", "product-owner-revise", "build-job", "variant-search"]);
-  for (const f of ["factory", "factory-step", ...called]) {
+  for (const f of ["factory", "factory-project", "factory-step", ...called]) {
     const text = wf(f);
     assert.deepEqual(checkWorkflowText(`${f}.yml`, text), [], f);
     assert.doesNotMatch(text, /secrets\.|: write-all|(contents|actions|pull-requests|issues): write/, `${f} holds no write access and no secret`);
@@ -153,7 +155,7 @@ test("the factory runs on a schedule, one step at a time, and every job of every
   }
   for (const f of called.slice(1)) {
     const text = wf(f);
-    assert.match(text, /group: paid-run\n/, `${f}: one paid run at a time`);
+    assert.match(text, /group: paid-run-\$\{\{ inputs\./, `${f}: one paid run at a time for the same work`);
     assert.match(text, /workflow_call:\n/);
     assert.match(text, /ROUND: \$\{\{ inputs\.round \}\}/);
   }
