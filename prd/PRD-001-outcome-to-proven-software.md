@@ -491,6 +491,9 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found 2026-12-28. Three attempts in a row at Pong's J-8 made one mistake that the owner's reason did not speak of. A job with attempts left cannot be sent back, so the only ways on were to pay for the rest of them or to stop.
 - Test: the owner's advice is in the next attempt's brief in place of the reason before it, and gives no more attempts; only the owner gives it, with a reason, and only for a job that was refused and has attempts left.
 
+### J-217 What a pull request tested is not waited for again on main (ADR-0032)
+- Found 2026-12-28. After Pong's J-8 merged, the factory waited 2.5 of the job's 7.5 minutes for main to test the files that its pull request had just tested.
+- Test: a merge that holds exactly the files its pull request's checks passed on is recorded at once from that run; in every other case main's own checks are waited for.
 ### J-218 An empty test file is not taken as a job's tests (ADR-0005, ADR-0039)
 - Found 2026-12-28. The test writer of Pong's J-11 described twelve tests and handed over an empty file ([pong #48](https://github.com/tjgionet/pong/pull/48)). It merged, the code was written and paid for, and only then did the gate see that the tests had passed before it. The gate also kept judging the first commit of a job's tests, so a job whose tests were replaced could never merge.
 - Test: a test file with nothing in it is sent back to the test writer in the same run, and refused by the gate before it merges; tests that are replaced before the job's code are judged where they were replaced.
