@@ -1,0 +1,168 @@
+# J-212 (ADR-0052, ADR-0051, ADR-0022): one search for more of one fault, over this factory, the files each new project
+# starts with, and every project with a budget. Started only by the owner, for the project whose month pays for it.
+#   search (factory-agents): at most two model calls: one describes the fault's pattern, code searches for it, and one sorts
+#     what was found. It writes nothing. With no fault left to search for it makes no call.
+#   record-search (factory-gate): the gate checks the report whole and records what was searched and found. It calls no
+#     model. Each match kept is a follow-up that waits for the owner.
+# Nothing secret is in GitHub: AWS credentials come from GitHub OIDC and expire within the hour.
+name: Search for similar faults
+
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: "The project whose records show the fault, and whose month pays, for example tjgionet/tictactoe"
+        required: true
+        type: string
+      fault:
+        description: "A follow-up's ID, or the factory job that mended the fault, for example J-210. Empty: the newest not searched for yet"
+        required: false
+        type: string
+
+# One paid run at a time (ADR-0051 point 4).
+concurrency:
+  group: paid-run
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  search:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: factory-agents
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      search: ${{ steps.search.outputs.search }}
+      run: ${{ steps.search.outputs.run }}
+      run_repository: ${{ steps.search.outputs.run_repository }}
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
+      CHAT_SPEND_ROLE_ARN: ${{ vars.FACTORY_CHAT_SPEND_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: searcher-${{ github.run_id }}
+      FACTORY_MODEL_ID: ${{ vars.FACTORY_MODEL_ID }}
+      FACTORY_CAP_CALLS: ${{ vars.FACTORY_CAP_CALLS }}
+      FACTORY_CAP_TOKENS: ${{ vars.FACTORY_CAP_TOKENS }}
+      FACTORY_CAP_MINUTES: ${{ vars.FACTORY_CAP_MINUTES }}
+      RECORDS_READ_TOKEN: ${{ github.token }}
+      PRODUCT: ${{ inputs.product }}
+      SEARCH_FOR: ${{ inputs.fault }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # A factory job's fault is told by the change that mended it.
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Search for more of one fault
+        id: search
+        run: node src/search/search-cli.ts
+      - name: Hand the trace's content to the ledger job (J-404, ADR-0008 point 2)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trace-${{ github.job }}
+          path: ${{ runner.temp }}/trace-content/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  record-search:
+    if: ${{ !cancelled() && github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.search.outputs.search != '' }}
+    needs: search
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      PRODUCT: ${{ inputs.product }}
+      SEARCH: ${{ needs.search.outputs.search }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Record the search in the product's records
+        run: node src/gate/variant-records-cli.ts
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  ledger:
+    # J-124: the search's run record, whatever its end, goes to the product's records (kit runs).
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && !cancelled()
+    needs: search
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      # J-404: the workflow's own token, to read this run's trace artifacts.
+      GITHUB_TOKEN: ${{ github.token }}
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      RUNS: ${{ needs.search.outputs.run }}
+      RUN_REPOSITORIES: ${{ needs.search.outputs.run_repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Record the search's run record in the product's records
+        run: node src/gate/run-record-cli.ts
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"

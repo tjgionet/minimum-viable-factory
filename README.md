@@ -53,7 +53,8 @@ The kit says a control may be off only with a recorded reason and owner (H2). Ev
 
 | Deviation | Kit | Recorded in |
 |---|---|---|
-| Version 1 leaves eleven controls for later: parallel workers, follow-up rules, coverage-driven ranking, ensembles, variant search, retrieval scope, duplicate merging, batched escalations, mutation testing as a required check, agent evaluation sets, and static analysis and proof review for product jobs. | E2, E5, E6, E8, E9, E10, E11, E13, V1, V4, V5, V7 | [PRD-001](prd/PRD-001-outcome-to-proven-software.md) |
+| Version 1 leaves nine controls for later: parallel workers, coverage-driven ranking, ensembles, retrieval scope, duplicate merging, batched escalations, mutation testing as a required check, agent evaluation sets, and static analysis and proof review for product jobs. | E5, E6, E8, E9, E11, E13, V1, V4, V5, V7 | [PRD-001](prd/PRD-001-outcome-to-proven-software.md) |
+| A search for similar faults is started by the owner, not by the fault itself, until paid runs may start on their own (J-193). | E10 | [ADR-0022](adr/ADR-0022-each-product-has-its-own-repository.md) |
 | When parallel workers are built, the next step is chosen once per wave, not after every result, and follow-up work starts at the next wave. Result-to-dispatch time is measured to show the cost. | E2 | [PRD-001](prd/PRD-001-outcome-to-proven-software.md) |
 
 ## Setting it up

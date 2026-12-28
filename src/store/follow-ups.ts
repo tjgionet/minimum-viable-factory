@@ -6,11 +6,12 @@ import { createHash } from "node:crypto";
 import type { GraphNode, GraphStore, RunRecord } from "./graph-store.ts";
 import { REFUSED_ATTEMPT } from "./attempts.ts";
 import { REGRESSION_FINDING } from "./regressions.ts";
+import { variantSearches } from "./variant-searches.ts";
 
 /** The day the owner asked for follow-ups was 2026-12-28; what Pong showed the day before is the first they cover. */
 export const FOLLOW_UPS_FROM = "2026-12-27";
 
-export type FollowUpRule = "same-failure" | "run-stopped" | "test-was-wrong" | "no-longer-proven";
+export type FollowUpRule = "same-failure" | "run-stopped" | "test-was-wrong" | "no-longer-proven" | "similar-fault";
 export interface FollowUp {
   id: string;
   rule: FollowUpRule;
@@ -19,6 +20,8 @@ export interface FollowUp {
   /** The records, by ID, or the runs that made it. */
   triggers: string[];
   evidence: { text: string; url?: string }[];
+  /** The fault it is like, for one a search found (J-212): a follow-up's ID, or a factory job's as src/search/fault.ts makes it. */
+  variantOf?: string;
   /** When its cause was first seen. */
   at: string;
 }
@@ -118,10 +121,28 @@ async function noLongerProven(store: GraphStore, nodes: readonly GraphNode[]): P
   })));
 }
 
+/** Each place a search kept: the same line found again, by any search, is the same follow-up. */
+async function similarFaults(store: GraphStore): Promise<Found[]> {
+  const byPlace = new Map<string, Found>();
+  for (const s of (await variantSearches(store)).sort((a, b) => a.at.localeCompare(b.at))) {
+    for (const m of s.kept) {
+      const cause = `${m.repository} ${m.path} ${m.text}`;
+      const had = byPlace.get(cause);
+      if (had !== undefined) { had.triggers.push(s.id); continue; }
+      const commit = s.searched.find((p) => p.repository === m.repository)!.commit;
+      byPlace.set(cause, {
+        rule: "similar-fault", cause, variantOf: s.fault, at: s.at, triggers: [s.id], title: `Like "${s.title}": ${m.repository} ${m.path}:${m.line}`,
+        evidence: [{ text: m.reason }, { text: `Line ${m.line}: ${m.text}`, url: `https://github.com/${m.repository}/blob/${commit}/${m.path.split("/").map(encodeURIComponent).join("/")}#L${m.line}` }],
+      });
+    }
+  }
+  return [...byPlace.values()];
+}
+
 /** Every follow-up the project's records call for, decided or not, oldest first. */
 export async function followUps(store: GraphStore): Promise<FollowUp[]> {
   const nodes = await store.listNodes({ graph: "exploration" });
-  return [...sameFailure(nodes), ...runStopped(await store.listRuns()), ...testWasWrong(nodes), ...(await noLongerProven(store, nodes))]
+  return [...sameFailure(nodes), ...runStopped(await store.listRuns()), ...testWasWrong(nodes), ...(await noLongerProven(store, nodes)), ...(await similarFaults(store))]
     .filter((f) => f.at === "" || f.at >= FOLLOW_UPS_FROM)
     .map((f) => ({ id: createHash("sha256").update(JSON.stringify([f.rule, f.cause])).digest("hex").slice(0, 32), ...f }))
     .sort((a, b) => Number(a.at === "") - Number(b.at === "") || a.at.localeCompare(b.at));

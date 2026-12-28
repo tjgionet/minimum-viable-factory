@@ -2,6 +2,7 @@
 // (J-124) feeds the tracer each model request and its answer, so the trace rides on the run record the agent job
 // already hands the gate; the gate sets each trace's agent version itself (J-107) and records an incomplete trace as a
 // finding, linked to the run and the intent (ADR-0008 point 3). Tests: tests/J-403.
+import { SEARCHER_INSTRUCTIONS, SEARCHER_TOOL } from "../search/variant-search.ts";
 import { createHash, randomUUID } from "node:crypto";
 import type { GraphStore, IntentTrace, RunRecord, TraceCall } from "../store/graph-store.ts";
 import type { ModelRequest, ModelResponse } from "./run.ts";
@@ -95,6 +96,7 @@ export function traceAgentVersion(role: string, modelId: string): string {
   if (role === "implementation") return roleVersion("implementer", modelId);
   if (role === "design-reviewer") return agentVersion({ role, modelId, instructions: DESIGN_REVIEWER_INSTRUCTIONS, tool: DESIGN_TOOL });
   if (role === "reporter") return agentVersion({ role, modelId, instructions: REPORTER_INSTRUCTIONS, tool: REPORTER_TOOL });
+  if (role === "searcher") return agentVersion({ role, modelId, instructions: SEARCHER_INSTRUCTIONS, tool: SEARCHER_TOOL });
   return roleVersion(role as never, modelId);
 }
 
