@@ -1,0 +1,27 @@
+# J-196 (ADR-0049): applies what the owner answered in the console at once, without waiting for the schedules of its two halves:
+# the gate merges the approved change once its checks pass, then what is on main reaches the products' records. The console
+# links here, and only the owner can start it.
+name: Apply answers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  merge:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+    uses: ./.github/workflows/gate-outcomes.yml
+
+  apply:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    needs: merge
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/send-backs.yml

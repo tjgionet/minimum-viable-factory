@@ -12,7 +12,7 @@ import { mandateStatus } from "../proof/tree.ts";
 import { monthBudget, type BudgetApproval } from "../run/month-budget.ts";
 import { lastDecision, parseRunsDecisions, type RunsDecision } from "../run/runs-control.ts";
 import { stalledSteps } from "../coordinator/stalled.ts";
-import { waitingJobs } from "../reviewer/waiting.ts";
+import { openFindings, waitingJobs, type Finding } from "../reviewer/waiting.ts";
 
 export interface Entry extends Question {
   /** Which question it is, whatever its evidence: the owner is told of each once. */
@@ -22,7 +22,9 @@ export interface Entry extends Question {
   evidence: { text: string; url?: string }[];
   answers: readonly AnswerKind[];
 }
-export interface Mailbox { entries: Entry[]; /** Projects that could not be read. */ unread: string[]; /** J-193: each project's automatic runs, for the owner to stop or start. Nothing waits for these. */ controls?: Entry[] }
+/** J-196: one project's findings, for the owner to answer in one go. */
+export interface Together { project: string; findings: (Finding & { title: string })[] }
+export interface Mailbox { entries: Entry[]; /** Only when there are any. */ together?: Together[]; /** Projects that could not be read. */ unread: string[]; /** J-193: each project's automatic runs, for the owner to stop or start. Nothing waits for these. */ controls?: Entry[] }
 
 /** The factory's mandates, who may waive each, and the waivers there are. */
 export interface Rules { mandates: EnterpriseMandate[]; owners: Map<string, string>; waivers: MandateWaiver[]; /** J-211: the follow-ups decided already. */ followUps?: FollowUpDecision[]; /** J-193: whose automatic runs the owner stopped. */ runs?: RunsDecision[] }
@@ -46,6 +48,7 @@ function entry(q: Omit<Question, "id">, rests: unknown, o: Pick<Entry, "title" |
 export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox> {
   const [projects, budgets, rules] = await Promise.all([s.list(), s.budgets(), s.rules()]);
   const unread: string[] = [];
+  const together: Together[] = [];
   const found = await Promise.all(projects.map(async (project): Promise<Entry[]> => {
     try {
       const source = s.open(project).status;
@@ -87,7 +90,9 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
       }
 
       const jobs = (await store.listNodes({ graph: "prd", kind: "job" })).filter((j) => j.payload?.["history"] !== true);
-      for (const w of await waitingJobs(store, jobs.map((j) => j.id), async (job) => (await source.hasTests?.(job)) === true)) {
+      const ids = jobs.map((j) => j.id), tested = async (job: string) => (await source.hasTests?.(job)) === true;
+      const findings = await openFindings(store, ids, tested);
+      for (const w of await waitingJobs(store, ids, tested)) {
         out.push(entry({ kind: "job", project, subject: w.job, waiting: w.id }, w.id, {
           title: `${w.job} waits for you: ${jobs.find((j) => j.id === w.job)?.title ?? ""}`,
           blocked: w.why === "used-its-attempts" ? "No agent tries it again until you send it back with what to do differently." : "It is not built until you send it back for one more round, with a reason.",
@@ -110,6 +115,7 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
           evidence: s.runs.map((r) => ({ text: "A run that recorded nothing.", url: r.split("#")[0]! })),
         }));
       }
+      if (findings.length > 0) together.push({ project, findings: findings.map((f) => ({ ...f, title: jobs.find((j) => j.id === f.job)?.title ?? "" })) });
       return out;
     } catch (e) {
       s.failed(e);
@@ -124,7 +130,8 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
       evidence: d === undefined ? [] : [{ text: `${d.on}: ${d.reason}` }],
     }), answers: [stopped ? "start" : "stop"] as const };
   });
-  return { entries: found.flat(), unread: unread.sort(), ...(controls === undefined ? {} : { controls }) };
+  together.sort((a, b) => projects.indexOf(a.project) - projects.indexOf(b.project));
+  return { entries: found.flat(), unread: unread.sort(), ...(together.length === 0 ? {} : { together }), ...(controls === undefined ? {} : { controls }) };
 }
 
 /** Reads the factory's mandates and waivers from its public main, with no credential. A file is read again only when it changes. */
