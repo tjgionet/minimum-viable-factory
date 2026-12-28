@@ -18,6 +18,8 @@ export const REQUEUE_LIMIT = 5;
 export const ATTEMPT_LIMIT = REQUEUE_LIMIT + 1;
 // The owner's send-back record (src/reviewer/rounds.ts SEND_BACK_RECORD), named here so the store does not import the reviewer.
 const SEND_BACK_RECORD = "send-back";
+/** J-216: what the owner tells a job's next attempts while it has some left. It does not start the count again. */
+export const ADVICE_RECORD = "advice";
 
 /** fact: what the attempt learned, from CI's own report (J-117, ADR-0035), when the gate could gather it. */
 export interface RefusedAttempt { id: string; reason: string; detail: string; pr?: string; at: string; fact?: AttemptFact }
@@ -62,15 +64,15 @@ export async function refusedAttempts(store: GraphStore, job: string): Promise<R
 }
 
 /**
- * What the owner said when sending a job back for more attempts (J-214): the reason of the latest send-back since the job's
- * last delivery that followed a refused attempt. One from before any attempt was about the criteria, and the reviser had it.
+ * What the owner last told a job's attempts: the reason of the latest send-back (J-214) or advice (J-216) since the job's last
+ * delivery that followed a refused attempt. One from before any attempt was about the criteria, and the reviser had it.
  */
 export async function attemptsReason(store: GraphStore, job: string): Promise<string | undefined> {
   const since = (await lastDelivered(store, job)) ?? "";
   const of = (await store.listNodes({ graph: "exploration" })).map((n) => ({ kind: n.kind, p: n.payload ?? {} }))
     .filter(({ p }) => p["jobId"] === job && str(p["at"]) && p["at"] > since).map(({ kind, p }) => ({ kind, at: String(p["at"]), reason: p["reason"] }));
   const refused = of.filter((n) => n.kind === REFUSED_ATTEMPT).map((n) => n.at);
-  const last = of.filter((n) => n.kind === SEND_BACK_RECORD).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).at(-1);
+  const last = of.filter((n) => n.kind === SEND_BACK_RECORD || n.kind === ADVICE_RECORD).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).at(-1);
   return last !== undefined && str(last.reason) && refused.some((at) => at < last.at) ? last.reason : undefined;
 }
 

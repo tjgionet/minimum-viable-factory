@@ -301,7 +301,7 @@ function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; sna
         content: factText(o.previous, o.earlier ?? []),
       }] : []),
       ...(o.ownerReason !== undefined ? [{
-        label: "the product's owner. What the owner said when sending this job back for more attempts: do it this way, within the criteria and the locked tests",
+        label: "the product's owner. What the owner said when sending this job back for more attempts, or since: do it this way, within the criteria and the locked tests",
         content: o.ownerReason,
       }] : []),
       ...files.map((p) => fileItem(p, sizes.get(p)!)),
