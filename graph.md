@@ -162,7 +162,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-210 | The next attempt sees what the last one changed | J-117 | ADR-0035 | delivered ([\#547](https://github.com/tjgionet/minimum-viable-factory/pull/547), [\#548](https://github.com/tjgionet/minimum-viable-factory/pull/548)) |
 | J-211 | A fault becomes follow-up work by rule | J-111, J-117, J-179 | ADR-0052 | open |
 | J-212 | A fault leads to a search for more like it | J-211, J-194 | ADR-0052, ADR-0051 | open |
-| J-213 | The consistency reviewer is told what it was not shown | J-145 | ADR-0046 | open |
+| J-213 | The consistency reviewer is told what it was not shown | J-145 | ADR-0046 | delivered ([\#551](https://github.com/tjgionet/minimum-viable-factory/pull/551), [\#552](https://github.com/tjgionet/minimum-viable-factory/pull/552)) |
 | J-106 | A first real outcome is met end to end | J-101, J-102, J-103, J-104, J-105 | all | delivered (tictactoe v1 to v8; accepted by the owner, 2026-12-24) |
 
 The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (PRD-001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.

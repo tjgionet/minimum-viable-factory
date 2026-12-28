@@ -59,14 +59,18 @@ export function overCap(runsToday: number, cap: number): boolean {
 }
 
 /** The comment on the pull request. */
-export function commentBody(findings: readonly Finding[], o: { skipped?: string } = {}): string {
+export function commentBody(findings: readonly Finding[], o: { skipped?: string; leftOut?: readonly string[] } = {}): string {
   if (o.skipped) return `**Consistency review (ADR-0046):** skipped: ${o.skipped}. The code-checked consistency step still ran.`;
-  if (findings.length === 0) return "**Consistency review (ADR-0046):** no inconsistency found.";
+  // J-213: what the reviewer was not shown, as code: a path in the change may hold anything.
+  const all = (o.leftOut ?? []).join("\n").replace(/[`\r]/g, "'");
+  const left = all.length > 10_000 ? `${all.slice(0, 10_000)}\n… and more: this list is cut` : all;
+  const notShown = left === "" ? [] : ["", "Not shown to the reviewer, for length:", "```", left, "```"];
+  if (findings.length === 0) return ["**Consistency review (ADR-0046):** no inconsistency found.", ...notShown].join("\n");
   const held = holds(findings);
   const line = (f: Finding) => `- \`${f.file}${f.line !== null ? `:${f.line}` : ""}\`${f.case ? ` **(${f.case})**` : ""}: ${f.finding}`;
   return [
     `**Consistency review (ADR-0046):** ${findings.length} finding(s).`,
     held.length > 0 ? `${held.length} of them holds this pull request for the owner (one of the four cases); the owner dismisses by re-running the review with \`dismiss: true\`, or a fix lands.` : "None holds it.",
-    "", ...findings.map(line),
+    "", ...findings.map(line), ...notShown,
   ].join("\n");
 }
