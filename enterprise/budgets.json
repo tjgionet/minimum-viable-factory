@@ -14,5 +14,13 @@
     "approvedBy": "owner",
     "reason": "Set in the console when the month's budget was reached.",
     "on": "2026-12-27"
+  },
+  {
+    "product": "tjgionet/pong",
+    "extraUsd": 5,
+    "month": "2026-12",
+    "approvedBy": "owner",
+    "reason": "The owner, in the build session: increase the budget to 15 and continue.",
+    "on": "2026-12-28"
   }
 ]
