@@ -483,6 +483,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found 2026-12-28. Pong's J-8 used its six attempts and the owner sent it back saying what to do instead. Only the reviser is given such a reason, so the builder would have been paid to try again without it.
 - Test: the brief of the agent that writes the code carries the reason of the owner's latest send-back that followed a refused attempt, on every attempt until the job is delivered, marked as content; a reason given before any attempt, or for another job, is not carried.
 
+### J-215 A passing fault at GitHub does not lose a record (ADR-0004, ADR-0022)
+- Found 2026-12-28. Twice in one day a paid attempt's run record was not written, because GitHub answered 422 and then 500 when asked to make the new tree, and it was asked once.
+- Test: a read, a new tree or a new commit that GitHub fails is asked for again, three times in all, and the record is written; moving the branch is never asked twice; a plain refusal is not asked again.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
