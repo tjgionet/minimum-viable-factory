@@ -498,6 +498,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found 2026-12-28. The test writer of Pong's J-11 described twelve tests and handed over an empty file ([pong #48](https://github.com/tjgionet/pong/pull/48)). It merged, the code was written and paid for, and only then did the gate see that the tests had passed before it. The gate also kept judging the first commit of a job's tests, so a job whose tests were replaced could never merge.
 - Test: a test file with nothing in it is sent back to the test writer in the same run, and refused by the gate before it merges; tests that are replaced before the job's code are judged where they were replaced.
 
+### J-219 A job's tests and code reach main in one merge (ADR-0054)
+- Found 2026-12-28. A job's tests reached main before its code, so main was red until the code came, and no other job could be built beside it.
+- Test: accepted tests stay off main, locked, and arrive with the job's code in one merge, after every check has passed on exactly what main then holds; a job that no longer fits a main that moved is built again, and that is not one of its tries.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
