@@ -18,6 +18,7 @@ import { meteredCall } from "../product-owner/propose-run.ts";
 import { nextProductJob, parseProductJobs, productCriteriaOf, productStore, type ProductJob } from "./product-jobs.ts";
 import { attemptsReason, jobFacts } from "../store/attempts.ts";
 import { EARLIER_ATTEMPTS, factText, oneLineStrategy, sameStrategy, testsHash, type AttemptFact } from "../gate/attempt-fact.ts";
+import { notUsed, unusedFiles } from "./unused.ts";
 import { blankTest, checkJobPatch, JOB_PATCH_REFUSALS, plainPath, type JobPatch, type JobPatchRefusal, type Stage } from "./job-patch.ts";
 
 /** The product's main branch at one commit, as the agent job reads it. */
@@ -42,6 +43,7 @@ export const BUILD_REFUSALS = {
   capReached: "cap_reached",
   noProposal: "no_proposal",
   repeatedStrategy: "repeated_strategy",
+  notUsed: "not_used",
 } as const;
 export type BuildRefusal = JobPatchRefusal | (typeof BUILD_REFUSALS)[keyof typeof BUILD_REFUSALS];
 
@@ -427,8 +429,11 @@ export async function proposeStage(o: {
   // J-218: why files handed over are not taken, and what the agent is told; it has its turns left to do better.
   const notTaken = (text: string): string | undefined => {
     if (repeats(text) !== undefined) return "Not written: that approach was already tried and did not work. Choose a different one.";
-    const p = o.stage === "tests" ? parseFilesOutput(text) : undefined;
-    const blank = p?.ok === true ? blankTest(p.files) : undefined;
+    const p = parseFilesOutput(text);
+    // J-221: new code that only tests load does nothing for the person who uses the product.
+    const unused = p.ok && o.stage === "implementation" ? unusedFiles(o.snapshot, p.files) : [];
+    if (unused.length > 0) return `Not written: ${notUsed(unused)} Hand over the whole change again, with the files that use it.`;
+    const blank = p.ok && o.stage === "tests" ? blankTest(p.files) : undefined;
     return blank === undefined ? undefined : `Not written: ${blank} is empty. Give the whole text of every file, with its tests.`;
   };
 
@@ -462,6 +467,8 @@ export async function proposeStage(o: {
   if (output === undefined) return { ...refused(BUILD_REFUSALS.noProposal, `the builder proposed no files in ${BUILD_TURNS} turns`), ...read() };
   const parsed = parseFilesOutput(output);
   if (!parsed.ok) return { ...refused(BUILD_REFUSALS.badOutput, parsed.detail), ...read() };
+  const unused = o.stage === "implementation" ? unusedFiles(o.snapshot, parsed.files) : [];
+  if (unused.length > 0) return { ...refused(BUILD_REFUSALS.notUsed, notUsed(unused)), ...read() };
   const repeated = repeats(output);
   if (repeated !== undefined) return { ...refused(BUILD_REFUSALS.repeatedStrategy, `the approach was already tried: ${repeated}`), ...read() };
   const patch: JobPatch = {
