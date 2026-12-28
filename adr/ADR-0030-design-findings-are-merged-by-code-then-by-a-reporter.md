@@ -26,7 +26,7 @@ The kit's answer is section 5: "Findings with the same anchor, check type, and e
    Code keeps the earliest finding in each group and links the rest to it with `supersedes`. The reporter proposes; code decides. The reporter never writes, rewords, dismisses or ranks a finding.
 4. **The kept finding names every job its group covered.** The owner sees one finding that lists its jobs, and nothing is lost: each merged finding stays in the records, linked to the one kept.
 5. **The owner still decides each kept finding:** dismiss it with a reason, or turn it into new work. A merge is not a dismissal. If the owner thinks two findings were wrongly merged, they can dismiss the kept one and ask for a new review.
-6. **The owner starts it,** as a step of the Design reviewer workflow after it records a review. Its spend counts against that run's caps.
+6. **It runs** as a step of the Design reviewer workflow after it records a review. Its spend counts against that run's caps.
 
 ## Alternatives
 

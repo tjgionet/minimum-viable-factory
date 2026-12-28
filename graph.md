@@ -147,7 +147,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-190 | The chat reviews an outcome with the owner before it is approved | J-702, J-178 | ADR-0029, ADR-0014 | delivered ([\#519](https://github.com/tjgionet/minimum-viable-factory/pull/519), [\#520](https://github.com/tjgionet/minimum-viable-factory/pull/520)) |
 | J-191 | A project's requirements are in view from its start | J-130, J-183, J-178 | ADR-0044, ADR-0016 | delivered ([\#519](https://github.com/tjgionet/minimum-viable-factory/pull/519), [\#521](https://github.com/tjgionet/minimum-viable-factory/pull/521), [\#522](https://github.com/tjgionet/minimum-viable-factory/pull/522), [\#523](https://github.com/tjgionet/minimum-viable-factory/pull/523)) |
 | J-192 | A change to an approved outcome is made in the console, from the same conversation | J-703, J-190 | ADR-0014 | open |
-| J-193 | An approved outcome is planned, reviewed and built without the owner starting each run | J-176, J-179, J-181 | ADR-0002, ADR-0012, ADR-0014, ADR-0022, ADR-0051 | open |
+| J-193 | An approved outcome is planned, reviewed and built without the owner starting each run | J-176, J-179, J-181 | ADR-0002, ADR-0012, ADR-0014, ADR-0022, ADR-0051, ADR-0053 | open |
 | J-194 | A project's budget is its only limit in dollars | J-176, J-181 | ADR-0012, ADR-0051 | delivered ([\#541](https://github.com/tjgionet/minimum-viable-factory/pull/541), [\#542](https://github.com/tjgionet/minimum-viable-factory/pull/542)) |
 | J-195 | A new project's first outcome can be planned and built | J-133, J-153, J-180 | ADR-0045 | delivered ([\#526](https://github.com/tjgionet/minimum-viable-factory/pull/526), [\#527](https://github.com/tjgionet/minimum-viable-factory/pull/527)) |
 | J-196 | Everything that waits for the owner can be answered in the console, together | J-179, J-195 | ADR-0049, ADR-0025 | open |
@@ -171,7 +171,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 
 | ADR | Decision | Status |
 |---|---|---|
-| [ADR-0002](adr/ADR-0002-github-actions-owner-only.md) | Runs on GitHub Actions in this repository, started only by its owner | Accepted |
+| [ADR-0002](adr/ADR-0002-github-actions-owner-only.md) | Runs on GitHub Actions in this repository, and no stranger can start one | Accepted |
 | [ADR-0004](adr/ADR-0004-agents-push-branches-gate-merges.md) | Agents push branches; only the gate merges to main | Accepted |
 | [ADR-0005](adr/ADR-0005-locked-tests-and-required-checks.md) | Tests are locked by path; required checks for version 1 | Accepted |
 | [ADR-0007](adr/ADR-0007-untrusted-input-and-tool-allowlist.md) | Outside content is data, and every tool an agent can use is allowlisted | Accepted |
@@ -212,6 +212,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0050](adr/ADR-0050-unproven-work-comes-back-each-time-another-way.md) | Unproven work comes back up to five times, each time another way | Accepted |
 | [ADR-0051](adr/ADR-0051-a-projects-budget-is-its-only-limit-in-dollars.md) | Each project has a monthly budget, and it is the only limit in dollars | Accepted |
 | [ADR-0052](adr/ADR-0052-a-fault-leads-to-follow-up-work-and-a-search-for-more-like-it.md) | A fault leads to follow-up work, and to a search for more like it | Accepted |
+| [ADR-0053](adr/ADR-0053-an-approved-outcome-starts-its-own-runs.md) | An approved outcome starts its own runs | Accepted |
 
 Edges: ADR-0014 limits `pusher` to opening pull requests.
 
