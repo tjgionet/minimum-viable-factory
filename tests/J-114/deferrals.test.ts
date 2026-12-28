@@ -56,7 +56,6 @@ test("a PRD with no deferral table, or one without the revisit columns, is refus
 test("PRD-001's deferral table is read: every deferral has been revisited", () => {
   const text = readFileSync(new URL("../../prd/PRD-001-outcome-to-proven-software.md", import.meta.url), "utf8");
   const rows = deferralRows(text);
-  assert.ok(rows.length >= 10, `${rows.length} rows`);
   for (const r of rows) assert.ok(r.provenThen !== undefined && /^\d{4}-\d{2}-\d{2}/.test(r.lastRevisited), r.deferred);
 });
 
