@@ -23,7 +23,7 @@ function git(cwd: string, args: string[]): string {
  * Clones the repository's main into a new private folder and reads it. `url` is for tests; by default it is the
  * repository on github.com. The folder is removed by dispose().
  */
-export function gitSnapshot(repository: string, o: { url?: string } = {}): ProductSnapshot & { dispose(): void } {
+export function gitSnapshot(repository: string, o: { url?: string; /** J-219: accepted tests that are not on main yet, by job; read at their commit. */ held?: readonly { job: string; commit: string }[] } = {}): ProductSnapshot & { dispose(): void } {
   if (!REPOSITORY.test(repository)) throw new Error(`${JSON.stringify(repository)} is not owner/name`);
   const dir = mkdtempSync(join(tmpdir(), "product-"));
   try {
@@ -36,6 +36,15 @@ export function gitSnapshot(repository: string, o: { url?: string } = {}): Produ
     for (const line of git(repo, ["ls-tree", "-r", "-z", sha]).split("\0")) {
       const m = /^100[0-9]{3} blob ([0-9a-f]{40})\t(.+)$/s.exec(line);
       if (m) blobs.set(m[2]!, m[1]!);
+    }
+    for (const h of o.held ?? []) {
+      if (!/^[0-9a-f]{40}$/.test(h.commit) || !/^J-[0-9]{1,6}$/.test(h.job)) throw new Error("held tests are not a job and a commit");
+      if (paths.some((p) => p.startsWith(`tests/${h.job}/`))) continue; // tests on main come before them
+      git(repo, ["-c", "credential.helper=", "fetch", "--quiet", "--depth", "1", "--no-tags", "origin", h.commit]);
+      for (const line of git(repo, ["ls-tree", "-r", "-z", h.commit, "--", `tests/${h.job}/`]).split("\0")) {
+        const m = /^100[0-9]{3} blob ([0-9a-f]{40})\t(.+)$/s.exec(line);
+        if (m) { blobs.set(m[2]!, m[1]!); paths.push(m[2]!); }
+      }
     }
     return {
       sha,

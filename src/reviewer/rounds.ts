@@ -14,6 +14,7 @@
 //   - a job that has used its re-queues is waiting for the owner too (J-115): a send-back resets its count
 //     of refused attempts (src/store/attempts.ts).
 // Tests: tests/J-103/rounds.test.ts.
+import { heldTests } from "../store/held-tests.ts";
 import { randomUUID } from "node:crypto";
 import type { GraphStore } from "../store/graph-store.ts";
 import { ADVICE_RECORD, isEscalated, refusedAttempts } from "../store/attempts.ts";
@@ -114,16 +115,17 @@ async function hasEvidence(store: GraphStore, jobId: string): Promise<boolean> {
 
 /**
  * Why each of the given jobs is held from review and revision, if it is: tested (its tests are on the product's
- * main), has_evidence, waiting_for_owner (rounds used, criteria challenges open) or rounds_used. Jobs not in the map
+ * main, or accepted and waiting for their code), has_evidence, waiting_for_owner (rounds used, criteria challenges open) or rounds_used. Jobs not in the map
  * may be reviewed. `waiting` lists the open criteria challenges of the jobs waiting for the owner.
  */
 export async function reviewHolds(store: GraphStore, jobIds: readonly string[], tested: ReadonlySet<string>):
   Promise<{ held: Map<string, Hold>; waiting: WaitingChallenge[] }> {
   const rounds = await countRounds(store, jobIds);
   const held = new Map<string, Hold>();
+  const accepted = await heldTests(store);
   const waiting: WaitingChallenge[] = [];
   for (const job of jobIds) {
-    if (tested.has(job)) { held.set(job, HOLDS.tested); continue; }
+    if (tested.has(job) || accepted.has(job)) { held.set(job, HOLDS.tested); continue; }
     if (await hasEvidence(store, job)) { held.set(job, HOLDS.hasEvidence); continue; }
     if (!rounds.get(job)!.used) continue;
     const open = await openCriteria(store, job);

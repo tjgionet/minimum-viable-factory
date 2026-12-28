@@ -26,7 +26,13 @@ type ReadReports = (runLink: string, artifact: "test-report") => Promise<{ ok: t
  * tests that were changed since, before any code of the job, are judged where they were changed: once they failed, they
  * detect the missing work.
  */
-export async function earlyPassCheck(o: { call: Call; job: string; readReports: ReadReports }): Promise<EarlyPass> {
+export async function earlyPassCheck(o: { call: Call; job: string; readReports: ReadReports; /** J-219: where the job's tests are, when they are not on main yet. */ heldAt?: string }): Promise<EarlyPass> {
+  if (o.heldAt !== undefined) {
+    const checks = await readCheckRuns(o.call, o.heldAt);
+    if (!checks.ok) return { status: "pending", detail: checks.detail };
+    const at = await judge(o, o.heldAt, checks.runs.find((r) => r.name === "test"));
+    return at.status === "clear" ? { status: "clear", detail: at.detail } : at;
+  }
   const commitsRes = await o.call(`/commits?path=${encodeURIComponent(`tests/${o.job}`)}&sha=main&per_page=100`);
   if (!commitsRes.ok) return { status: "pending", detail: `GitHub refused listing the commits of tests/${o.job} (${commitsRes.status})` };
   const commits = (await commitsRes.json()) as { sha: string }[];

@@ -18,8 +18,9 @@ import { jobWriter, JOB_WRITER_REFUSALS } from "./job-writer.ts";
 import { applyAndMerge } from "./product-apply.ts";
 import { jobEvidence } from "./job-evidence.ts";
 import { recordWorkLine } from "./agent-work-records.ts";
-import { attemptRecords, attemptFactFromGitHub, closeRefusedPull } from "./attempt-records.ts";
-import type { AttemptFact } from "./attempt-fact.ts";
+import { attemptRecords, attemptFactFromGitHub, closePull, closeRefusedPull } from "./attempt-records.ts";
+import { testsHash, type AttemptFact } from "./attempt-fact.ts";
+import { heldTests, recordClash } from "../store/held-tests.ts";
 import { readRunArtifact } from "../reviewer/screenshots.ts";
 import { COUNTED_REFUSALS } from "../store/attempts.ts";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
@@ -42,6 +43,11 @@ if (r.status !== 0) throw new Error(`reading ${GATE_SECRET_ID} failed: ${(r.stde
 const privateKey = r.stdout;
 
 const app = { fetch: globalThis.fetch as any, appId, privateKey, factoryRepository: need("GITHUB_REPOSITORY"), now: () => new Date() };
+/** The job's accepted tests, while they wait for its code. */
+const held = patch.stage !== "implementation" ? undefined : await (async () => {
+  const records = productRecords(app);
+  return (await heldTests(await records.store(await records.open(patch.repository)))).get(patch.job);
+})();
 // J-122 (ADR-0039): before it merges code, the gate checks that the job's tests failed where they were added. The
 // reports are read with the workflow's own token, as for evidence; the last detection is kept to record it.
 let earlyPass: Extract<EarlyPass, { status: "detected" }> | undefined;
@@ -50,7 +56,7 @@ const writer = jobWriter({
   earlyPass: async (job, call) => {
     const token = env["GITHUB_TOKEN"]?.trim();
     const ep = await earlyPassCheck({
-      call, job,
+      call, job, ...(held === undefined ? {} : { heldAt: held.commit }),
       readReports: async (runLink, artifact) => {
         const a = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact, names: ["unit.txt", "playwright.json"], ...(token ? { token } : {}) });
         return a.ok ? a : { ok: false, detail: `${a.reason}: ${a.detail}`.slice(0, 300) };
@@ -59,6 +65,8 @@ const writer = jobWriter({
     if (ep.status === "detected") earlyPass = ep;
     return ep;
   },
+  // J-219 (ADR-0054): the job's tests and code reach main in one merge, tested on what main then holds.
+  whole: { updated: (prUrl) => opened!(prUrl) },
 });
 // J-153: a job's code merges only with a green `proof` on its pull request, posted here as soon as it is open; the
 // writer then waits for every check, this one with them. The verdict leaves out the criteria the job pursues
@@ -88,7 +96,8 @@ const result = await applyAndMerge({
   ...(opened ? { opened } : {}),
 });
 const what = `${patch.job} ${patch.stage}`;
-const line = result.status === "merged" ? `Merged ${what}: ${result.pr} as ${result.sha}.`
+const line = result.status === "merged" && patch.stage === "tests" ? `Accepted ${what}: ${result.pr} at ${result.sha}. They reach main with the job's code.`
+  : result.status === "merged" ? `Merged ${what}: ${result.pr} as ${result.sha}.`
   : result.status === "pending" ? `Opened ${what}: ${result.pr}; not merged: ${result.detail}.`
   : `Refused ${what}${result.reason ? ` (${result.reason})` : ""}: ${result.detail}${result.pr ? ` (${result.pr})` : ""}`;
 console.log(line);
@@ -105,7 +114,7 @@ if (result.status !== "merged") {
       const NAMES = { "test-report": ["unit.txt", "playwright.json"], "typecheck-report": ["typecheck.txt"] } as const;
       try {
         fact = await attemptFactFromGitHub(app, {
-          repository: patch.repository, pr: result.pr, patch,
+          repository: patch.repository, pr: result.pr, patch, ...(held === undefined ? {} : { testsAt: held.commit }),
           readReports: async (runLink, artifact) => {
             const a = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact, names: NAMES[artifact], ...(token ? { token } : {}) });
             return a.ok ? a : { ok: false, detail: `${a.reason}: ${a.detail}`.slice(0, 1000) };
@@ -132,6 +141,16 @@ if (result.status !== "merged") {
         closed = `Could not close the refused pull request ${result.pr}: ${(e as Error).message}.`;
       }
       console.log(closed);
+    }
+  }
+  if (result.status === "refused" && result.reason === JOB_WRITER_REFUSALS.clash) {
+    // It is built again on the main that moved. Recorded, so that how often it happens can be seen (ADR-0054).
+    const records = productRecords(app);
+    await records.append(await records.open(patch.repository), `${patch.job}: built again, main moved`, (store) =>
+      recordClash(store, { job: patch.job, detail: result.detail, ...(result.pr ? { pr: result.pr } : {}), at: new Date() }));
+    if (result.pr) {
+      const c = await closePull(app, { repository: patch.repository, pr: result.pr, body: `Not merged: ${result.detail}. The job is built again on the new main, and this is not one of its tries (ADR-0054).` });
+      console.log(c.ok ? `Closed ${result.pr}.` : `Left ${result.pr} open: ${c.detail}`);
     }
   }
   if (result.status === "refused" && result.reason === JOB_WRITER_REFUSALS.testsPassBeforeCode && earlyPass) {
@@ -179,10 +198,11 @@ if (patch.stage === "tests") {
   try {
     const records = productRecords(app);
     const ctx = await records.open(patch.repository);
-    const done = await records.append(ctx, `${patch.job}: tests delivered`, (store) => recordDelivery(store, { stage: "tests", job: patch.job, pr: result.pr!, mergedAt: new Date() }));
+    const done = await records.append(ctx, `${patch.job}: tests delivered`, (store) => recordDelivery(store, { stage: "tests", job: patch.job, pr: result.pr, mergedAt: new Date(), held: { commit: result.sha, sha256: testsHash(patch.files) } }));
     console.log(`Recorded ${patch.job}'s tests delivery${done.commit ? ` (records commit ${done.commit})` : ""}.`);
   } catch (e) {
-    console.log(`Did not record ${patch.job}'s tests delivery: ${(e as Error).message}.`);
+    // Nothing but this record says the tests were accepted.
+    throw new Error(`${patch.job}'s tests were not recorded as accepted: ${(e as Error).message}`);
   }
 }
 
@@ -194,5 +214,9 @@ if (patch.stage === "implementation") {
     : `Merged, but did not record ${patch.job}'s evidence (${ev.reason}): ${ev.detail}. Record it with the records workflow's evidence action, pull request ${pr}.`;
   console.log(said);
   if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${said}\n`);
+  if (held !== undefined) {
+    const c = await closePull(app, { repository: patch.repository, pr: held.pr, body: `These tests reached main with the job's code, in ${result.pr}.` });
+    if (!c.ok) console.log(`Left ${held.pr} open: ${c.detail}`);
+  }
   if (!ev.ok) process.exit(1);
 }
