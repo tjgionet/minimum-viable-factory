@@ -3,6 +3,7 @@
 // every call (a failed call's reported usage too, or the call as unpriced, as the meter does), and writes the run
 // record to the job's outputs after every call, so a run that crashes still hands its cost to the gate. The gate's
 // ledger step records it (src/gate/run-record-cli.ts); src/measure/outcomes.ts computes cost per proven job from it.
+import { ROUND } from "../store/run-id.ts";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { CapReached, ModelCallError, type Model, type RunCaps } from "./run.ts";
 import type { MonthMeter } from "./month-meter.ts";
@@ -115,7 +116,7 @@ export function decodeRunRecord(text: string): RunRecord {
   if (typeof v !== "object" || v === null) throw new Error("the run record is not an object");
   const allowed = new Set(["runId", "startedAt", "endedAt", "endedBy", "cap", "intentId", "usage", "caps", "error", "traces", "needsUsd", "counted"]);
   if (Object.keys(v).some((k) => !allowed.has(k))) throw new Error("the run record has fields it may not have");
-  if (typeof v.runId !== "string" || !/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/actions\/runs\/[0-9]+\/attempts\/[0-9]+#[a-z-]+$/.test(v.runId)) throw new Error("the run record's runId is not a workflow run");
+  if (typeof v.runId !== "string" || !/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/actions\/runs\/[0-9]+\/attempts\/[0-9]+#[a-z-]+(\.[1-9][0-9]{0,2})?$/.test(v.runId)) throw new Error("the run record's runId is not a workflow run");
   if (!date(v.startedAt) || !date(v.endedAt)) throw new Error("the run record's times are not dates");
   if (!ENDINGS.includes(v.endedBy)) throw new Error("the run record's end is not one the kit names");
   if (v.cap !== undefined && !(CAPS as readonly string[]).includes(v.cap)) throw new Error("the run record's cap is not a cap");
@@ -166,10 +167,11 @@ function decodeTraces(x: unknown): IntentTrace[] {
   });
 }
 
-/** The run's ID: its workflow run, attempt and the agent job's role, as a link. */
+/** The run's ID: its workflow run, attempt and the agent job's role, as a link, and which step of the factory's run it is (ROUND). */
 export function workflowRunId(env: Record<string, string | undefined>, role: string): string {
-  const repo = env["GITHUB_REPOSITORY"] ?? "";
-  return `https://github.com/${repo}/actions/runs/${env["GITHUB_RUN_ID"] ?? "0"}/attempts/${env["GITHUB_RUN_ATTEMPT"] ?? "1"}#${role}`;
+  const repo = env["GITHUB_REPOSITORY"] ?? "", round = env["ROUND"] ?? "";
+  if (!ROUND.test(round)) throw new Error("ROUND is not a step of the factory's run");
+  return `https://github.com/${repo}/actions/runs/${env["GITHUB_RUN_ID"] ?? "0"}/attempts/${env["GITHUB_RUN_ATTEMPT"] ?? "1"}#${role}${round}`;
 }
 
 /**

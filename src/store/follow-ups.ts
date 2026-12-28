@@ -2,6 +2,7 @@
 // as follow-up work, by rules written as code. Computed each time from records that are only ever added to, so one cause
 // is one follow-up without writing any. The owner accepts or dismisses each (enterprise/follow-ups.json). A new rule
 // is the owner's to accept. Tests: tests/J-211.
+import { runRole } from "./run-id.ts";
 import { createHash } from "node:crypto";
 import type { GraphNode, GraphStore, RunRecord } from "./graph-store.ts";
 import { REFUSED_ATTEMPT } from "./attempts.ts";
@@ -77,7 +78,7 @@ function runStopped(runs: readonly RunRecord[]): Found[] {
   const byCause = new Map<string, RunRecord[]>();
   for (const r of [...runs].sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())) {
     if (r.endedBy === "frontier-empty" || r.cap === "budget") continue;
-    const role = r.runId.split("#")[1] ?? "run";
+    const role = runRole(r.runId) ?? "run";
     // Numbers and hashes change from run to run; the words are the cause. With no words, nothing says two are the same.
     const words = r.error?.replace(/[0-9a-f]*[0-9][0-9a-f]*/gi, "#") ?? (r.cap === undefined ? r.runId : r.cap);
     const cause = `${role} ${r.endedBy} ${words}`;
@@ -86,7 +87,7 @@ function runStopped(runs: readonly RunRecord[]): Found[] {
   const how = (r: RunRecord) => (r.endedBy === "cap" ? `reached its limit on ${r.cap ?? "its work"}` : r.endedBy === "no-progress" ? "ended with its work refused" : "failed");
   return [...byCause].map(([cause, rs]) => ({
     rule: "run-stopped" as const, cause, at: rs[0]!.startedAt.toISOString(), triggers: rs.map((r) => r.runId),
-    title: `The ${rs[0]!.runId.split("#")[1] ?? "agent"} run ${how(rs[0]!)}${rs.length > 1 ? `, ${rs.length} times` : ""}`,
+    title: `The ${runRole(rs[0]!.runId) ?? "agent"} run ${how(rs[0]!)}${rs.length > 1 ? `, ${rs.length} times` : ""}`,
     evidence: rs.map((r) => ({ text: `${day(r.startedAt.toISOString())}: ${r.error ?? "The record does not say why; the run does."}`, url: r.runId.split("#")[0]! })),
   }));
 }

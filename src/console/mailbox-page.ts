@@ -1,7 +1,7 @@
 // J-179 (ADR-0049 points 2 and 3): the mailbox on the factory manager's page. Each entry has its evidence, what is blocked and
 // the answers allowed; its script shows the exact change, and sends its hash back when the owner confirms. Tests: tests/J-179.
 import type { AnswerKind } from "./answer.ts";
-import type { Mailbox } from "./mailbox.ts";
+import type { Entry, Mailbox } from "./mailbox.ts";
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -11,6 +11,8 @@ const ANSWER: Record<AnswerKind, { button: string; fields: string }> = {
   extra: { button: "Add to this month", fields: `<label>This month only, in dollars <input name="usd" type="number" min="0.01" step="0.01" required></label>` },
   "send-back": { button: "Send it back", fields: `<label>With this <input name="reason" maxlength="1000" size="60" required></label>` },
   accept: { button: "Accept it as work", fields: `<label>Because <input name="reason" maxlength="1000" size="50" required></label>` },
+  stop: { button: "Stop its runs", fields: `<label>Because <input name="reason" maxlength="1000" size="50" required></label>` },
+  start: { button: "Start its runs again", fields: `<label>Because <input name="reason" maxlength="1000" size="50" required></label>` },
   dismiss: { button: "Dismiss it", fields: `<label>Because <input name="reason" maxlength="1000" size="50" required></label>` },
 };
 
@@ -18,12 +20,15 @@ export function renderMailbox(m: Mailbox | undefined): string {
   const open = `<section id="mailbox"><h2>Waiting for you</h2>`;
   if (m === undefined) return `${open}<p>Unavailable: what waits for you could not be read. Try again.</p></section>`;
   const link = (url: string) => (/^https:\/\/github\.com\//.test(url) ? ` <a href="${escape(url)}" target="_blank" rel="noopener noreferrer">See it on GitHub</a>` : "");
-  return open + (m.entries.length === 0 && m.unread.length === 0 ? "<p>Nothing.</p>" : "") +
-    m.unread.map((p) => `<p data-unread="${escape(p)}">${escape(p)} could not be read, so what waits there is not shown. Try again.</p>`).join("") +
-    m.entries.map((e) => `<article data-entry="${e.id}" data-kind="${e.kind}" data-project="${escape(e.project)}"><h3>${escape(e.project)}: ${escape(e.title)}</h3><p>${escape(e.blocked)}</p>` +
+  const article = (e: Entry) =>
+    `<article data-entry="${e.id}" data-kind="${e.kind}" data-project="${escape(e.project)}"><h3>${escape(e.project)}: ${escape(e.title)}</h3><p>${escape(e.blocked)}</p>` +
       `<ul>${e.evidence.map((v) => `<li>${escape(v.text)}${v.url === undefined ? "" : link(v.url)}</li>`).join("")}</ul>` +
       e.answers.map((a) => `<form data-answer="${a}">${ANSWER[a].fields} <button type="submit">${ANSWER[a].button}</button></form>`).join("") +
-      `<div data-change hidden><p>This will be added to <span data-path></span>:</p><pre></pre><button type="button">Confirm</button></div><p data-said aria-live="polite"></p></article>`).join("") + `</section>`;
+      `<div data-change hidden><p>This will be added to <span data-path></span>:</p><pre></pre><button type="button">Confirm</button></div><p data-said aria-live="polite"></p></article>`;
+  return open + (m.entries.length === 0 && m.unread.length === 0 ? "<p>Nothing.</p>" : "") +
+    m.unread.map((p) => `<p data-unread="${escape(p)}">${escape(p)} could not be read, so what waits there is not shown. Try again.</p>`).join("") +
+    m.entries.map(article).join("") + `</section>` +
+    (m.controls === undefined || m.controls.length === 0 ? "" : `<section id="runs"><h2>Automatic runs</h2>${m.controls.map(article).join("")}</section>`);
 }
 
 export const MAILBOX_SCRIPT = `

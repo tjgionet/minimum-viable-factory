@@ -1,0 +1,74 @@
+# J-193 (ADR-0053): decides the factory's next step (src/coordinator/next-step-cli.ts). Called by factory.yml and
+# factory-step.yml. It calls no model and writes nothing; it signs in to AWS to read what each project's month has spent.
+name: Factory, next step
+
+on:
+  workflow_call:
+    inputs:
+      round:
+        required: true
+        type: string
+    outputs:
+      step:
+        value: ${{ jobs.next.outputs.step }}
+      product:
+        value: ${{ jobs.next.outputs.product }}
+      outcome:
+        value: ${{ jobs.next.outputs.outcome }}
+
+permissions:
+  contents: read
+
+jobs:
+  next:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: factory-agents
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    outputs:
+      step: ${{ steps.next.outputs.step }}
+      product: ${{ steps.next.outputs.product }}
+      outcome: ${{ steps.next.outputs.outcome }}
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
+      CHAT_SPEND_ROLE_ARN: ${{ vars.FACTORY_CHAT_SPEND_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: factory-${{ github.run_id }}
+      ROUND: ${{ inputs.round }}
+      RECORDS_READ_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # The order outcomes were approved in is told by the history.
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Decide the next step
+        id: next
+        run: node src/coordinator/next-step-cli.ts
+      - name: Keep the decision for the step after it
+        if: env.ROUND != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: factory-step${{ env.ROUND }}
+          path: factory-step/
+          retention-days: 7
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"

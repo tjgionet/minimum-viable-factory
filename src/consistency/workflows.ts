@@ -26,8 +26,8 @@ export const PUBLIC_TRIGGERS: ReadonlySet<string> = new Set([
   "branch_protection_rule", "create", "delete", "release",
 ]);
 
-/** The only events a privileged workflow may run on. */
-export const OWNER_TRIGGERS: ReadonlySet<string> = new Set(["schedule", "workflow_dispatch", "push"]);
+/** The only events a privileged workflow may run on. Another repository may call one of these workflows, but then runs it as itself: the guard stops it. */
+export const OWNER_TRIGGERS: ReadonlySet<string> = new Set(["schedule", "workflow_dispatch", "push", "workflow_call"]);
 
 type Permissions = "unknown" | Map<string, string> | string;
 
@@ -164,6 +164,8 @@ function mayWrite(perms: Permissions | undefined): boolean {
   return writesRepository(perms);
 }
 
+const LOCAL_WORKFLOW = /^\.\/\.github\/workflows\/[a-z0-9-]+\.yml$/;
+
 function credentialProblems(file: string, jobs: Job[], top: Permissions | undefined, topSecrets: boolean): Problem[] {
   const out: Problem[] = [];
   if (idTokenWrite(top)) {
@@ -181,6 +183,9 @@ function credentialProblems(file: string, jobs: Job[], top: Permissions | undefi
     if (reachesModel && mayWrite(effective)) {
       out.push({ file, rule: "model-job-can-write", message: `job ${j.name} can reach a model and may write; a model job must declare permissions that grant no write, and leave writing to the gate (ADR-0004)` });
     }
+    // J-193: a job that calls a workflow of this repository only passes on what that one's jobs, checked in their own file, may ask for.
+    const calls = unquote(directKeys(j.body).find((k) => k.key === "uses")?.value ?? "");
+    if (LOCAL_WORKFLOW.test(calls)) continue;
     if (idTokenWrite(j.permissions) && !AWS_ENVIRONMENTS.has(j.environment ?? "")) {
       out.push({ file, rule: "id-token-scope", message: `job ${j.name} requests AWS credentials outside the ${AGENT_ENVIRONMENT} and ${GATE_ENVIRONMENT} environments (ADR-0012, ADR-0023)` });
     }

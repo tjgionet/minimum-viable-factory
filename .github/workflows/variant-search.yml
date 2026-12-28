@@ -1,5 +1,5 @@
 # J-212 (ADR-0052, ADR-0051, ADR-0022): one search for more of one fault, over this factory, the files each new project
-# starts with, and every project with a budget. Started only by the owner, for the project whose month pays for it.
+# starts with, and every project with a budget. Started by the owner or the factory's own run (ADR-0053), for the project whose month pays for it.
 #   search (factory-agents): at most two model calls: one describes the fault's pattern, code searches for it, and one sorts
 #     what was found. It writes nothing. With no fault left to search for it makes no call.
 #   record-search (factory-gate): the gate checks the report whole and records what was searched and found. It calls no
@@ -18,11 +18,27 @@ on:
         description: "A follow-up's ID, or the factory job that mended the fault, for example J-210. Empty: the newest not searched for yet"
         required: false
         type: string
+  # J-193 (ADR-0053): one step of the factory's own run, still the owner's: every job checks who it runs for.
+  workflow_call:
+    inputs:
+      product:
+        required: true
+        type: string
+      fault:
+        required: false
+        type: string
+      round:
+        required: true
+        type: string
 
 # One paid run at a time (ADR-0051 point 4).
 concurrency:
   group: paid-run
   cancel-in-progress: false
+
+env:
+  # Which step of the factory's run this is; empty when the owner started it alone.
+  ROUND: ${{ inputs.round }}
 
 permissions:
   contents: read
@@ -79,7 +95,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: trace-${{ github.job }}
+          name: trace-${{ github.job }}${{ env.ROUND }}
           path: ${{ runner.temp }}/trace-content/
           if-no-files-found: ignore
           retention-days: 7

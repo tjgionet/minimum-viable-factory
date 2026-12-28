@@ -1,5 +1,5 @@
 # J-106 slice (PRD-001 J-104, J-106; ADR-0004, ADR-0005, ADR-0012, ADR-0022, ADR-0023): one frontier job of a
-# product is built, tests first, then code, through the gate. Started only by the owner, for one product repository.
+# product is built, tests first, then code, through the gate. Started by the owner or the factory's own run (ADR-0053), for one product repository.
 #   tests (factory-agents): picks the top job of the product's frontier, and makes the testing agent's one model
 #     call. Skipped, with no call, if the job's tests are already on the product's main. It writes nothing.
 #   merge-tests (factory-gate): checks the tests patch again, opens it as a pull request in the product repository,
@@ -19,11 +19,24 @@ on:
         description: "The product repository, owner/name, for example tjgionet/tictactoe"
         required: true
         type: string
+  # J-193 (ADR-0053): one step of the factory's own run, still the owner's: every job checks who it runs for.
+  workflow_call:
+    inputs:
+      product:
+        required: true
+        type: string
+      round:
+        required: true
+        type: string
 
 # One paid run at a time (ADR-0051 point 4).
 concurrency:
   group: paid-run
   cancel-in-progress: false
+
+env:
+  # Which step of the factory's run this is; empty when the owner started it alone.
+  ROUND: ${{ inputs.round }}
 
 permissions:
   contents: read
@@ -85,7 +98,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: trace-${{ github.job }}
+          name: trace-${{ github.job }}${{ env.ROUND }}
           path: ${{ runner.temp }}/trace-content/
           if-no-files-found: ignore
           retention-days: 7
@@ -191,7 +204,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: trace-${{ github.job }}
+          name: trace-${{ github.job }}${{ env.ROUND }}
           path: ${{ runner.temp }}/trace-content/
           if-no-files-found: ignore
           retention-days: 7

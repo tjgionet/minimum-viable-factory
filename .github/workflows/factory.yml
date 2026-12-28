@@ -1,0 +1,45 @@
+# J-193 (ADR-0053): the factory works by itself on what the owner approved. It looks for the next step of any project with
+# a budget and does the steps one after another. It ends when there is none: all is built, what is left waits for the
+# owner, a budget is used up, or the owner stopped it (enterprise/runs.json). Runs on a schedule, or when the owner starts it.
+# Every job of every step runs for the owner, and the paid ones are the same workflows the owner can start alone.
+name: Factory
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "7,37 * * * *"
+
+concurrency:
+  group: factory
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/factory-next.yml
+    with:
+      round: ""
+
+  steps:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.look.outputs.step != ''
+    needs: look
+    strategy:
+      max-parallel: 1
+      # A step that fails, such as code the gate refused, does not end the run: what comes next is decided from the records.
+      fail-fast: false
+      matrix:
+        round: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/factory-step.yml
+    with:
+      round: ".${{ matrix.round }}"

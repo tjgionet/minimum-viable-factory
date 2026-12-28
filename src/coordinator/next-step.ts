@@ -1,0 +1,85 @@
+// J-193 (ADR-0053): what one project needs next, decided by code from its records and its main: an outcome planned, its
+// jobs reviewed, what the review challenged revised, a job built, or a fault searched for. Nothing here calls a model or
+// writes. What waits for the owner is never started. Tests: tests/J-193.
+import type { FollowUpDecision } from "../console/answer.ts";
+import { PRODUCT_CHECKS } from "../build-job/product-jobs.ts";
+import { alreadyProposed } from "../product-owner/propose-run.ts";
+import { openCriteriaChallenges } from "../product-owner/revise.ts";
+import { prdPathFor } from "../reviewer/review-run.ts";
+import { prdJobs } from "../reviewer/reviewer.ts";
+import { REVIEW_RECORD, SEND_BACK_RECORD, reviewHolds } from "../reviewer/rounds.ts";
+import { nextFault } from "../search/fault.ts";
+import { agentWork } from "../store/agent-work.ts";
+import { deliveredJobIds } from "../store/deliveries.ts";
+import type { GraphStore } from "../store/graph-store.ts";
+import { frontierJobs } from "./frontier.ts";
+import { stalledSteps, type StepKind } from "./stalled.ts";
+
+export interface Step { step: StepKind; outcome?: string }
+export interface ProjectState {
+  product: string;
+  /** The project's approved outcomes, oldest first. */
+  outcomes: readonly string[];
+  /** graph.md on the project's main, and its PRDs. Undefined until its first outcome is planned. */
+  graph: string | undefined;
+  prd(path: string): string | undefined;
+  store: GraphStore;
+  /** Whether a job's tests are on the project's main. */
+  tested(job: string): Promise<boolean>;
+  decided: readonly FollowUpDecision[];
+  now: Date;
+}
+
+/** The next step, or why there is none. */
+export async function nextStep(p: ProjectState): Promise<Step | { none: string }> {
+  const stalled = new Map((await stalledSteps(p.store)).map((s) => [s.step, s.runs.length]));
+  const go = (step: StepKind, outcome?: string): Step | { none: string } => stalled.has(step)
+    ? { none: `${step} ran ${stalled.get(step)} times and recorded nothing, so it waits for the owner` } : { step, ...(outcome === undefined ? {} : { outcome }) };
+
+  const works = await agentWork(p.store);
+  const nodes = await p.store.listNodes({ graph: "exploration" });
+  const last = (times: (string | undefined)[]) => times.filter((t) => t !== undefined).sort().at(-1) ?? "";
+  for (const outcome of p.outcomes) {
+    const path = p.graph === undefined ? undefined : prdPathFor(p.graph, outcome);
+    const text = path === undefined ? undefined : p.prd(path);
+    if (text === undefined) continue;
+    const jobs = prdJobs(text).map((j) => j.id);
+    const tested = new Set<string>();
+    for (const j of jobs) if (await p.tested(j)) tested.add(j);
+    const { held } = await reviewHolds(p.store, jobs, tested);
+    const free = jobs.filter((j) => !held.has(j));
+    if (free.length === 0) continue;
+    const changed = (j: string) => last([
+      ...works.filter((w) => w.jobs.includes(j) && (w.role === "product-owner" || w.role === "reviser")).map((w) => w.at),
+      ...nodes.filter((n) => n.kind === SEND_BACK_RECORD && n.payload?.["jobId"] === j).map((n) => String(n.payload!["at"])),
+    ]);
+    const revised = (j: string) => last(works.filter((w) => w.role === "reviser" && w.jobs.includes(j)).map((w) => w.at));
+    const reviewed = (j: string) => last([
+      ...works.filter((w) => w.role === "reviewer" && w.jobs.includes(j)).map((w) => w.at),
+      ...nodes.filter((n) => n.kind === REVIEW_RECORD && (n.payload?.["jobs"] as unknown[] | undefined)?.includes(j)).map((n) => String(n.payload!["at"])),
+    ]);
+    // A challenge that no revision has followed is revised first; then what changed since it was last read is read again.
+    const raised = new Map(nodes.map((n) => [n.id, String(n.payload?.["at"] ?? "")]));
+    const open = (await openCriteriaChallenges(p.store, free)).filter((c) => revised(c.job) <= raised.get(c.id)!);
+    if (open.length > 0) return go("revise", outcome);
+    if (free.some((j) => reviewed(j) === "" || reviewed(j) < changed(j))) return go("review", outcome);
+  }
+
+  if (p.graph !== undefined) {
+    const ready = await frontierJobs(p.store, PRODUCT_CHECKS, p.now);
+    // Tests that are on main before their code fail there, and fail every other job's code with them. So a job left like that
+    // waits for the owner with all the rest, and no other job's attempts are spent on it.
+    const delivered = new Set(await deliveredJobIds(p.store, PRODUCT_CHECKS));
+    for (const j of await p.store.listNodes({ graph: "prd", kind: "job" })) {
+      if (j.payload?.["history"] === true || delivered.has(j.id) || ready.includes(j.id) || !(await p.tested(j.id))) continue;
+      return { none: `${j.id} has its tests on main and no code, and waits for the owner; nothing else can pass until it is built` };
+    }
+    if (ready.length > 0) return go("build");
+  }
+  // An outcome the owner went past, by having a later one planned, is not planned any more.
+  const planned = p.outcomes.map((o) => alreadyProposed(p.graph, o));
+  const waiting = p.outcomes.slice(planned.lastIndexOf(true) + 1)[0];
+  if (waiting !== undefined) return go("plan", waiting);
+  if (await nextFault(p.store, { product: p.product, decided: p.decided }) !== undefined) return go("search");
+  return { none: "nothing is left to do, or what is left waits for the owner" };
+}

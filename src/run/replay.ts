@@ -58,7 +58,7 @@ export function replayRun(run: RunRecord, content: RunContent | undefined): Inte
 
 /** The records file a run's content is stored in, under state/traces/: its workflow run, attempt and role. */
 export function traceFileName(runId: string): string {
-  const m = /\/actions\/runs\/([0-9]+)\/attempts\/([0-9]+)#([a-z-]+)$/.exec(runId);
+  const m = /\/actions\/runs\/([0-9]+)\/attempts\/([0-9]+)#([a-z-]+(?:\.[1-9][0-9]{0,2})?)$/.exec(runId);
   if (!m) throw new Error(`not a run ID: ${runId}`);
   return `${m[1]}-${m[2]}-${m[3]}.json`;
 }
