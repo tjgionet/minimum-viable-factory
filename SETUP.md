@@ -23,14 +23,15 @@ Every script first prints what it will change and changes nothing. Read the list
 ## 0. Before you start
 
 - [ ] Node.js 22 or newer, the GitHub CLI (`gh`), the AWS CLI v2, and `git`
+- [ ] Your SSH key is on your GitHub account: `ssh -T git@github.com` greets `tjgionet`. Git pulls and pushes with this key. If an older clone uses `https`, run `git remote set-url origin git@github.com:tjgionet/minimum-viable-factory.git`
 - [ ] Clone the repository and open a terminal in it:
 
     ```sh
-    git clone https://github.com/tjgionet/minimum-viable-factory.git
+    git clone git@github.com:tjgionet/minimum-viable-factory.git
     cd minimum-viable-factory
     ```
 
-- [ ] Signed in to GitHub as the repository's owner: `gh auth status` shows `tjgionet`
+- [ ] Signed in to GitHub as the repository's owner: `gh auth status` shows `tjgionet`. This is a separate sign-in from the SSH key: pull requests, workflow runs and the setup scripts need it. If `gh` calls the token invalid after a restart, unlock the desktop's login keyring first; if that does not help, run `gh auth login -h github.com`
 - [ ] Signed in to AWS with your administrator role: `aws sts get-caller-identity` shows your account
 - [ ] Choose the AWS region the factory will live in:
 
