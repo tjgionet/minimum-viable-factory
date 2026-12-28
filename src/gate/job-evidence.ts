@@ -29,6 +29,7 @@ import { PRODUCT_CHECKS, PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.t
 import { provenJobIds } from "../proof/proven.ts";
 import type { Evidence } from "../store/graph-store.ts";
 import { browserResults, browserTestResults, mainEvidence, typeErrorFiles, unitResults, maySkip, notRun } from "./main-reports.ts";
+import { testedAs } from "./same-tree.ts";
 import { openRegressions, REGRESSION_FINDING } from "../store/regressions.ts";
 import { randomUUID } from "node:crypto";
 
@@ -254,9 +255,17 @@ export function jobEvidence(o: GateAppOptions) {
       if (listing.truncated) throw new Error("main has too many files to list whole");
       const testFiles = listing.tree.filter((e) => e.type === "blob" && /^tests\/J-[0-9]{1,6}\//.test(e.path) && TEST_FILE.test(e.path)).map((e) => e.path);
 
-      const checksRes = await c.call(`/commits/${head}/check-runs?per_page=100`);
-      if (!checksRes.ok) throw new Error(`GitHub refused reading the checks (${checksRes.status})`);
-      const runs = ((await checksRes.json()) as { check_runs: CheckRun[] }).check_runs;
+      const checksAt = async (commit: string) => {
+        const checksRes = await c.call(`/commits/${commit}/check-runs?per_page=100`);
+        if (!checksRes.ok) throw new Error(`GitHub refused reading the checks (${checksRes.status})`);
+        return ((await checksRes.json()) as { check_runs: CheckRun[] }).check_runs;
+      };
+      let runs = await checksAt(head);
+      if (!Object.keys(PRODUCT_CHECK_TYPES).every((name) => { const n = runs.filter((r) => r.name === name); return n.length > 0 && n.every((r) => r.status === "completed"); })) {
+        // J-217: the merged pull request's run, if it tested exactly these files. Main's own is recorded by the sweep.
+        const tested = await testedAs((path) => c.call(path), head);
+        if (tested !== undefined) runs = await checksAt(tested);
+      }
       const latest: Record<string, CheckRun> = {};
       for (const name of Object.keys(PRODUCT_CHECK_TYPES)) {
         const named = runs.filter((r) => r.name === name);

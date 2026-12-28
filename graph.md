@@ -166,7 +166,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-214 | The owner's reason for more attempts reaches the builder | J-184, J-179 | ADR-0025, ADR-0050 | delivered ([\#560](https://github.com/tjgionet/minimum-viable-factory/pull/560), [\#561](https://github.com/tjgionet/minimum-viable-factory/pull/561)) |
 | J-215 | A passing fault at GitHub does not lose a record | J-106, J-124 | ADR-0004, ADR-0022 | delivered ([\#562](https://github.com/tjgionet/minimum-viable-factory/pull/562), [\#563](https://github.com/tjgionet/minimum-viable-factory/pull/563)) |
 | J-216 | The owner advises a job before its attempts are used | J-214 | ADR-0050 | delivered ([\#564](https://github.com/tjgionet/minimum-viable-factory/pull/564), [\#565](https://github.com/tjgionet/minimum-viable-factory/pull/565)) |
-| J-217 | What a pull request tested is not waited for again on main | J-111, J-193 | ADR-0032 | open |
+| J-217 | What a pull request tested is not waited for again on main | J-111, J-193 | ADR-0032 | delivered ([\#572](https://github.com/tjgionet/minimum-viable-factory/pull/572), [\#573](https://github.com/tjgionet/minimum-viable-factory/pull/573)) |
 | J-218 | An empty test file is not taken as a job's tests | J-197 | ADR-0005, ADR-0039 | delivered ([\#576](https://github.com/tjgionet/minimum-viable-factory/pull/576), [\#577](https://github.com/tjgionet/minimum-viable-factory/pull/577)) |
 | J-106 | A first real outcome is met end to end | J-101, J-102, J-103, J-104, J-105 | all | delivered (tictactoe v1 to v8; accepted by the owner, 2026-12-24) |
 
