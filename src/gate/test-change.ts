@@ -31,6 +31,8 @@ export interface TestChangeFacts {
   replacedJobs?: ReadonlySet<string>;
   /** J-133: the criteria the owner confirmed as replaced (ADR-0042 point 4: a test of only those is retired). */
   replacedCriteria?: ReadonlySet<string>;
+  /** J-224: each test on main that names a criterion, with its file. */
+  criterionTests?: readonly { path: string; criterion: string }[];
 }
 
 export type TestChangeDecision =
@@ -53,6 +55,17 @@ export function namedTestChanges(prds: readonly string[]): Map<string, string> {
 
 export function checkTestChange(files: readonly ChangedFile[], facts: TestChangeFacts): TestChangeDecision {
   if (files.length === 0) return { ok: false, detail: "the pull request changes no file" };
+  // J-224: a criterion with a test in a second file turns proof red, and then no job's code merges.
+  const criteriaOf = (text: string | undefined) => new Set(testCriteria(text ?? "").flatMap((t) => t.criteria));
+  for (const f of files) {
+    const before = criteriaOf(f.before);
+    for (const criterion of criteriaOf(f.after)) {
+      if (before.has(criterion)) continue;
+      const other = files.find((o) => o !== f && criteriaOf(o.after).has(criterion))?.path
+        ?? facts.criterionTests?.find((t) => t.criterion === criterion && !files.some((o) => o.path === t.path))?.path;
+      if (other !== undefined) return { ok: false, detail: `${f.path} would give ${criterion} a second test, beside the one in ${other}; a criterion has one test` };
+    }
+  }
   const named = namedTestChanges(facts.prds);
   const rules: { path: string; rule: TestChangeRule; evidence: string }[] = [];
   for (const f of files) {

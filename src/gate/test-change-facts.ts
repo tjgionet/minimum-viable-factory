@@ -2,7 +2,7 @@
 import { replacedCriteria } from "../planning/criteria.ts";
 import { randomUUID } from "node:crypto";
 import type { CheckType, GraphStore } from "../store/graph-store.ts";
-import { provenJobIds } from "../proof/proven.ts";
+import { latestIntegrationRun, provenJobIds } from "../proof/proven.ts";
 import type { TestChangeFacts, TestChangeRule } from "./test-change.ts";
 
 /** Test files with a type error in the file itself: any error but "cannot find module" (TS2307), whose module may not exist yet. */
@@ -32,8 +32,14 @@ export async function testChangeFacts(store: GraphStore, o: { prds: readonly str
       if ([...seen.values()].some((s) => s.size === 2)) flaky.add(e.src);
     }
   }
-  const replacedJobs = new Set([...(await replacedCriteria(store as never))].map((c) => c.split("#")[0]!));
-  return { prds: o.prds, proven, everPassed, typeErrors: ownTypeErrors(o.typecheckText ?? ""), flaky, replacedJobs };
+  const replaced = await replacedCriteria(store as never);
+  const replacedJobs = new Set([...replaced].map((c) => c.split("#")[0]!));
+  const criterionTests: { path: string; criterion: string }[] = [];
+  for (const t of await store.listNodes({ graph: "exploration", kind: "test" })) {
+    if (t.status === "superseded") continue;
+    for (const x of latestIntegrationRun(await store.listEvidence(t.id))?.tests ?? []) for (const criterion of new Set(x.criteria)) if (!replaced.has(criterion)) criterionTests.push({ path: t.id, criterion });
+  }
+  return { prds: o.prds, proven, everPassed, typeErrors: ownTypeErrors(o.typecheckText ?? ""), flaky, replacedJobs, criterionTests };
 }
 
 export const TEST_CHANGE_RECORD = "test-change";
