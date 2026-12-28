@@ -47,7 +47,11 @@ jobs:
           if [ -n "$(find tests -name '*.spec.ts' -print -quit)" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "No browser tests yet."; fi
       - name: Install Chromium for the browser tests
         if: steps.browser.outputs.present == 'true'
-        run: npx playwright install --with-deps chromium
+        run: |
+          # GitHub's runner already has the system packages Chromium needs. Playwright's own list adds fonts for other
+          # scripts, from a mirror that has taken two minutes, so it is installed only if the browser does not start.
+          npx playwright install --only-shell chromium
+          node -e 'require("@playwright/test").chromium.launch().then((b) => b.close())' || npx playwright install-deps chromium
       - name: Browser tests
         if: steps.browser.outputs.present == 'true'
         env:
