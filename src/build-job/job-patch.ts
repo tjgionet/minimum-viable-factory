@@ -55,6 +55,9 @@ const NEVER_IMPLEMENTATION = [
   (p: string) => p.split("/").includes("node_modules"),
 ];
 
+/** J-218: the test file with nothing in it, if there is one. It passes every check and proves nothing. */
+export const blankTest = (files: readonly { path: string; content: string }[]): string | undefined => files.find((f) => TEST_FILE.test(f.path) && f.content.trim() === "")?.path;
+
 const refuse = (reason: JobPatchRefusal, detail: string): Refused => ({ ok: false, reason, detail });
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -114,6 +117,8 @@ export function checkJobPatch(patch: JobPatch, ctx: { factoryRepository: string;
   if (patch.stage === "tests" && !patch.files.some((f) => TEST_FILE.test(f.path))) {
     return refuse(JOB_PATCH_REFUSALS.noTestFile, `a tests patch has at least one tests/${patch.job}/*.test.ts or *.spec.ts file`);
   }
+  const blank = patch.stage === "tests" ? blankTest(patch.files) : undefined;
+  if (blank !== undefined) return refuse(JOB_PATCH_REFUSALS.noTestFile, `${blank} is empty`);
   // J-197: tests merge while the product's checks are red, and are then locked, so a syntax error is refused here.
   // The parser is taken when it is needed: the console carries this file, and may not load a system module.
   for (const f of patch.files) {

@@ -21,26 +21,44 @@ export type EarlyPass =
 type Call = (path: string) => Promise<Response>;
 type ReadReports = (runLink: string, artifact: "test-report") => Promise<{ ok: true; files: { "unit.txt"?: string; "playwright.json"?: string } } | { ok: false; detail: string }>;
 
-/** Whether the job's tests passed at the commit that first added them to main, or the first after it that CI ran. */
+/**
+ * Whether the job's tests passed at the commit that first added them to main, or the first after it that CI ran. J-218:
+ * tests that were changed since, before any code of the job, are judged where they were changed: once they failed, they
+ * detect the missing work.
+ */
 export async function earlyPassCheck(o: { call: Call; job: string; readReports: ReadReports }): Promise<EarlyPass> {
   const commitsRes = await o.call(`/commits?path=${encodeURIComponent(`tests/${o.job}`)}&sha=main&per_page=100`);
   if (!commitsRes.ok) return { status: "pending", detail: `GitHub refused listing the commits of tests/${o.job} (${commitsRes.status})` };
   const commits = (await commitsRes.json()) as { sha: string }[];
   if (!Array.isArray(commits) || commits.length === 0) return { status: "clear", detail: `no commit on main added tests/${o.job}` };
   // J-200: a job's files are committed one at a time and CI runs at the last, so the oldest commit that has a test check.
-  let commit = commits[commits.length - 1]!.sha;
-  let run: { name: string; status: string; conclusion: string | null } | undefined;
+  const oldest = commits[commits.length - 1]!.sha;
+  let first: Extract<EarlyPass, { status: "detected" }> | undefined;
   for (const { sha } of [...commits].reverse()) {
     // A later commit GitHub does not answer for counts as having no check yet: the merge waits, and is asked again.
-    const checks = await readCheckRuns(o.call, sha).catch((e: Error) => {
-      if (sha === commit) throw e;
+    let missing = false;
+    const call: Call = async (path) => { const res = await o.call(path); missing ||= res.status === 404; return res; };
+    const checks = await readCheckRuns(call, sha).catch((e: Error) => {
+      if (sha === oldest) throw e;
       return { ok: false as const, detail: e.message };
     });
+    // One that GitHub does not know says nothing about tests already seen to pass.
+    if (missing && first !== undefined) continue;
     if (!checks.ok) return { status: "pending", detail: checks.detail };
-    run = checks.runs.find((r) => r.name === "test");
-    if (run !== undefined) { commit = sha; break; }
+    const run = checks.runs.find((r) => r.name === "test");
+    if (run === undefined) continue;
+    const at = await judge(o, sha, run);
+    if (first === undefined && at.status !== "detected") return at;
+    if (at.status === "pending" || (at.status === "clear" && at.failed === true)) return { status: at.status, detail: at.detail };
+    if (at.status === "detected") first ??= at;
   }
+  return first ?? await judge(o, oldest, undefined);
+}
 
+type Judged = Extract<EarlyPass, { status: "detected" | "pending" }> | { status: "clear"; detail: string; /** One of the job's test files failed there. */ failed?: true };
+
+/** The job's tests at one commit. */
+async function judge(o: { call: Call; job: string; readReports: ReadReports }, commit: string, run: { status: string; conclusion: string | null } | undefined): Promise<Judged> {
   const treeRes = await o.call(`/git/trees/${commit}?recursive=1`);
   if (!treeRes.ok) return { status: "pending", detail: `GitHub refused reading the files at ${commit} (${treeRes.status})` };
   const tree = (await treeRes.json()) as { tree: { path: string; type: string }[] };
@@ -56,7 +74,7 @@ export async function earlyPassCheck(o: { call: Call; job: string; readReports: 
   const unit = unitResults(reports.files["unit.txt"] ?? "");
   const browser = browserResults(reports.files["playwright.json"] ?? "");
   const failed = files.filter((f) => (f.endsWith(".spec.ts") ? browser : unit).get(f) !== true);
-  if (failed.length > 0) return { status: "clear", detail: `${failed[0]} failed at ${commit.slice(0, 7)}, before the code` };
+  if (failed.length > 0) return { status: "clear", detail: `${failed[0]} failed at ${commit.slice(0, 7)}, before the code`, failed: true };
   return { status: "detected", commit, runLink, files };
 }
 
