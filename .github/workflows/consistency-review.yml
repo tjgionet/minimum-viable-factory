@@ -33,6 +33,7 @@ jobs:
       id-token: write
     outputs:
       findings: ${{ steps.review.outputs.findings }}
+      left_out: ${{ steps.review.outputs.left_out }}
       skipped: ${{ steps.review.outputs.skipped }}
       head: ${{ steps.fetch.outputs.head }}
     env:
@@ -89,6 +90,7 @@ jobs:
     env:
       PR: ${{ inputs.pr }}
       FINDINGS: ${{ needs.review.outputs.findings }}
+      LEFT_OUT: ${{ needs.review.outputs.left_out }}
       SKIPPED: ${{ needs.review.outputs.skipped }}
       HEAD_SHA: ${{ needs.review.outputs.head }}
       DISMISS: ${{ inputs.dismiss }}
