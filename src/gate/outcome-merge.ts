@@ -4,6 +4,7 @@
 // outcome/<draft ID> branch into main from this repository, one commit the app authored and GitHub committed and signed, adding
 // one well-formed outcome file (the same checks pusher applies), every check run passed. It never reads a pull
 // request's description or title (J-101). Tests: tests/J-703/gate-merge.test.ts.
+// J-192: a change to an outcome approved before is on outcome/<draft ID>-v<n>, and adds a file of its own like any other.
 // J-180 (ADR-0049): the same for a project/ branch, whose one change adds one new project to the budgets. Tests: tests/J-180.
 // J-179 (ADR-0049): and for an answer/ branch, whose one change is one answer in the file the branch names. Tests: tests/J-179.
 import { checkDraft, sha256Hex } from "../console/pusher.ts";
@@ -29,7 +30,7 @@ export const OUTCOME_GATE_REASONS = {
 } as const;
 const R = OUTCOME_GATE_REASONS;
 
-const OUTCOME_BRANCH = /^outcome\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const OUTCOME_BRANCH = /^outcome\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:-v(?:[2-9]|[1-9][0-9]{1,2}))?$/;
 const PROJECT_BRANCH = /^project\/[0-9a-f]{32}$/;
 const PASSED = new Set(["success", "neutral", "skipped"]);
 /** The identity GitHub commits and signs as for a file written through its API. */

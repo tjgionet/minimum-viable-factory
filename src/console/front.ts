@@ -8,6 +8,7 @@
 import { randomBytes } from "node:crypto";
 import { COOKIE_NAME, STATE_COOKIE_NAME, completeSignIn, guard, startSignIn, type GitHubApi } from "./session.ts";
 import { newFileDiff, sha256Hex } from "./diff.ts";
+import { APPROVE_SAYS, nextVersion } from "./version.ts";
 import { chat, firstCallBytes, type DraftStore, type KnownConstraints, type Model } from "./chat.ts";
 import type { Constraint } from "../planning/constraint-text.ts";
 import { startMessage, type ChatBudget, type Held } from "./chat-budget.ts";
@@ -49,7 +50,9 @@ export interface FrontDeps {
   /** What every product must keep, for the chat (J-191). The deployed front always has it. */
   constraints?(): Promise<Constraint[]>;
   /** Passes an approval to pusher (J-703). Without it, approval is not set up. */
-  approve?(request: { session: string; draftId: string; sha256: string }): Promise<{ ok: boolean; pr?: string; reason?: string }>;
+  approve?(request: { session: string; draftId: string; sha256: string; path?: string }): Promise<{ ok: boolean; pr?: string; reason?: string }>;
+  /** An outcome on the factory's main, undefined when there is none (J-192). The deployed front always has it. */
+  outcomes?(path: string): Promise<string | undefined>;
   /** The product repository whose records the page shows (J-705). Without it, the status is not set up. */
   status?: { source: StatusSource; repository: string; requiredChecks: readonly CheckType[] };
   /** Where an outcome's result is read from (J-706). Used only with status: proof is the status's. */
@@ -127,6 +130,7 @@ form.addEventListener("submit", async (e) => {
 });
 // The draft, exactly as it would be committed, and the hash of what is shown: approving sends that hash back.
 const panel = document.getElementById("draft"), diff = document.getElementById("diff"), approve = document.getElementById("approve"), result = document.getElementById("result");
+const SAYS = ${JSON.stringify(APPROVE_SAYS)};
 let shown = null;
 async function showDraft() {
   const res = await fetch("/draft?id=" + encodeURIComponent(draftId));
@@ -138,10 +142,10 @@ approve.addEventListener("click", async () => {
   if (!shown) return;
   approve.disabled = true; result.textContent = "Opening the pull request...";
   const res = await fetch("/approve", { method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ draftId: shown.id, sha256: shown.sha256 }) });
+    body: JSON.stringify({ draftId: shown.id, sha256: shown.sha256, path: shown.path }) });
   const r = await res.json().catch(() => ({}));
   if (r.ok && r.pr) { result.textContent = ""; const a = document.createElement("a"); a.href = r.pr; a.textContent = "Pull request opened"; a.target = "_blank"; a.rel = "noopener noreferrer"; result.append(a); }
-  else { result.textContent = "Not opened: " + (r.reason || res.status); approve.disabled = false; }
+  else { result.textContent = "Not opened. " + (SAYS[r.reason] || "Something went wrong that this page has no words for (" + (r.reason || res.status) + ")."); approve.disabled = false; }
 });`;
   return htmlPage(nonce, (chosen?.nav ?? "") + `<p>${runButton(repository)}</p>` +
     `<section id="log" aria-live="polite"></section>` +
@@ -370,7 +374,10 @@ export function frontApp(d: FrontDeps) {
       if (!UUID.test(id)) return send(open, 400, "Bad request.");
       const draft = await d.drafts.get(id);
       if (draft === undefined || typeof draft.path !== "string" || typeof draft.content !== "string") return send(open, 404, "No draft yet.");
-      return send(open, 200, JSON.stringify({ id, path: draft.path, content: draft.content, sha256: sha256Hex(draft.content), diff: newFileDiff(draft.path, draft.content) }), JSON_TYPE);
+      // J-192: shown under the name it will have. If main cannot be read, pusher, which reads it again, decides.
+      const next = d.outcomes === undefined ? undefined : await nextVersion(draft.path, draft.content, d.outcomes).catch((e) => { failed("outcomes_failed", e); return undefined; });
+      const as = next !== undefined && "path" in next ? next.path : draft.path;
+      return send(open, 200, JSON.stringify({ id, path: as, content: draft.content, sha256: sha256Hex(draft.content), diff: newFileDiff(as, draft.content) }), JSON_TYPE);
     }
 
     if (path === "/approve") {
@@ -378,11 +385,12 @@ export function frontApp(d: FrontDeps) {
       if (!/^application\/json\s*(;|$)/i.test(header(event, "content-type"))) return send(open, 415, "Send JSON.");
       let req: unknown;
       try { req = JSON.parse(body(event)); } catch { return send(open, 400, "Bad request."); }
-      const { draftId, sha256 } = (typeof req === "object" && req !== null && !Array.isArray(req) ? req : {}) as Record<string, unknown>;
+      const { draftId, sha256, path: shown } = (typeof req === "object" && req !== null && !Array.isArray(req) ? req : {}) as Record<string, unknown>;
       if (typeof draftId !== "string" || !UUID.test(draftId) || typeof sha256 !== "string" || !SHA256.test(sha256)) return send(open, 400, "Bad request.");
+      if (shown !== undefined && (typeof shown !== "string" || !/^outcomes\/[a-z0-9-]{1,110}\.md$/.test(shown))) return send(open, 400, "Bad request.");
       if (d.approve === undefined) return send(open, 503, JSON.stringify({ ok: false, reason: "approval_not_set_up" }), JSON_TYPE);
       // pusher checks the owner's own session again: front passes it on, as J-701 requires.
-      const r = await d.approve({ session: cookie(event, COOKIE_NAME)!, draftId, sha256 });
+      const r = await d.approve({ session: cookie(event, COOKIE_NAME)!, draftId, sha256, ...(shown === undefined ? {} : { path: shown }) });
       return send(open, r.ok ? 200 : 409, JSON.stringify(r.ok ? { ok: true, pr: r.pr } : { ok: false, reason: r.reason }), JSON_TYPE);
     }
 
