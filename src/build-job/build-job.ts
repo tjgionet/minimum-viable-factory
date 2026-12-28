@@ -16,7 +16,7 @@ import type { RunUsage } from "../store/graph-store.ts";
 import type { ReadState } from "../store/records.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
 import { nextProductJob, parseProductJobs, productCriteriaOf, productStore, type ProductJob } from "./product-jobs.ts";
-import { jobFacts } from "../store/attempts.ts";
+import { attemptsReason, jobFacts } from "../store/attempts.ts";
 import { EARLIER_ATTEMPTS, factText, oneLineStrategy, sameStrategy, testsHash, type AttemptFact } from "../gate/attempt-fact.ts";
 import { checkJobPatch, JOB_PATCH_REFUSALS, plainPath, type JobPatch, type JobPatchRefusal, type Stage } from "./job-patch.ts";
 
@@ -279,7 +279,7 @@ const fileItem = (path: string, content: string): OutsideContent =>
   ({ label: "a file in the product repository (its path is the first line)", content: `${path}\n\n${content}` });
 
 /** The first prompt: instructions, the job, the brief's files and the index, within BRIEF_CHARS (ADR-0031 points 2, 3). */
-function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; snapshot: ProductSnapshot; scope: readonly string[]; brief: unknown; marker: string; previous?: AttemptFact; earlier?: readonly AttemptFact[] }): string {
+function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; snapshot: ProductSnapshot; scope: readonly string[]; brief: unknown; marker: string; previous?: AttemptFact; earlier?: readonly AttemptFact[]; ownerReason?: string }): string {
   const sizes = new Map<string, string>();
   for (const p of o.scope) {
     const c = o.snapshot.read(p);
@@ -299,6 +299,10 @@ function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; sna
       ...(o.previous !== undefined ? [{
         label: "Your previous attempt at this job was refused: what the product's CI reported, and the change it made",
         content: factText(o.previous, o.earlier ?? []),
+      }] : []),
+      ...(o.ownerReason !== undefined ? [{
+        label: "the product's owner. What the owner said when sending this job back for more attempts: do it this way, within the criteria and the locked tests",
+        content: o.ownerReason,
       }] : []),
       ...files.map((p) => fileItem(p, sizes.get(p)!)),
       {
@@ -400,8 +404,11 @@ export async function proposeStage(o: {
   // J-120 (ADR-0037): with the failures of up to four earlier attempts against the same tests.
   let previous: AttemptFact | undefined;
   let earlier: AttemptFact[] = [];
+  let ownerReason: string | undefined;
   if (o.stage === "implementation") {
-    const facts = await jobFacts(await productStore(jobs, o.snapshot.records), job.id);
+    const store = await productStore(jobs, o.snapshot.records);
+    ownerReason = await attemptsReason(store, job.id);
+    const facts = await jobFacts(store, job.id);
     const fact = facts.at(-1);
     const own = o.snapshot.paths.filter((p) => p.startsWith(`tests/${job.id}/`)).map((p) => ({ path: p, content: o.snapshot.read(p) ?? "" }));
     const hash = testsHash(own);
@@ -410,7 +417,7 @@ export async function proposeStage(o: {
       earlier = facts.slice(0, -1).filter((f) => f.testsSha256 === hash).slice(-EARLIER_ATTEMPTS);
     }
   }
-  const prompt = briefPrompt({ stage: o.stage, job, repository: o.repository, snapshot: o.snapshot, scope, brief, marker, ...(previous !== undefined ? { previous, earlier } : {}) });
+  const prompt = briefPrompt({ stage: o.stage, job, repository: o.repository, snapshot: o.snapshot, scope, brief, marker, ...(previous !== undefined ? { previous, earlier } : {}), ...(ownerReason !== undefined ? { ownerReason } : {}) });
 
   // J-184 (ADR-0050 point 2): an approach already tried against these tests is not tried again.
   const tried = [...earlier, ...(previous !== undefined ? [previous] : [])].flatMap((f) => f.strategy ?? []);
