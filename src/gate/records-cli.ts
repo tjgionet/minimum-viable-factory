@@ -26,7 +26,7 @@ const need = (name: string) => {
   return v.trim();
 };
 const action = process.argv[2];
-if (action !== "evidence" && action !== "review" && action !== "dismiss" && action !== "send-back" && action !== "typecheck") {
+if (action !== "evidence" && action !== "review" && action !== "dismiss" && action !== "send-back" && action !== "advise" && action !== "typecheck") {
   throw new Error("the action is evidence, review, dismiss, send-back or typecheck");
 }
 const review = action === "review" ? decodeReviewPatch(need("REVIEW")) : undefined;
@@ -66,6 +66,12 @@ if (action === "evidence") {
   if (result.ok) line += "\n" + await recordWorkLine(app, env["AGENT_MODEL"], {
     repository: review!.repository, role: "reviewer", jobs: review!.jobs.map((j) => j.id), what: `review of ${review!.outcome} (${review!.prd})`,
   });
+} else if (action === "advise") {
+  const product = need("PRODUCT");
+  const job = need("JOB");
+  const result = await challengeRecords(app).advise({ repository: product, job, by: need("GITHUB_ACTOR"), reason: need("REASON") });
+  ok = result.ok;
+  line = result.ok ? `Recorded the advice on ${job} in ${product}${result.commit ? `, records commit ${result.commit}` : ""}.` : `Refused (${result.reason}): ${result.detail}`;
 } else if (action === "send-back") {
   const product = need("PRODUCT");
   const job = need("JOB");

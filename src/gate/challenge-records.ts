@@ -16,7 +16,7 @@
 // grants one waiting job one more round. Tests: tests/J-103/rounds-gate.test.ts.
 // Tests: tests/J-106/challenge-records.test.ts.
 import { productRecords, RecordsRefusal, testedJobs } from "./product-records.ts";
-import { reviewHolds, sendBack as sendJobBack } from "../reviewer/rounds.ts";
+import { advise as adviseJob, reviewHolds, sendBack as sendJobBack } from "../reviewer/rounds.ts";
 import { waitingJobs } from "../reviewer/waiting.ts";
 import type { GateAppOptions } from "./product-writer.ts";
 import { checkReview, type ReviewedJob } from "../reviewer/reviewer.ts";
@@ -119,5 +119,22 @@ export function challengeRecords(o: GateAppOptions) {
     }
   }
 
-  return { recordChallenges, dismiss, sendBack };
+  /** J-216: records what the owner tells a refused job's next attempts, while it has some left. */
+  async function advise(d: { repository: string; job: string; by: string; reason: string }): Promise<{ ok: true; commit?: string } | Refused> {
+    if (!JOB_ID.test(d.job)) return refused(CHALLENGE_RECORD_REFUSALS.badRequest, `${JSON.stringify(d.job)} is not a job ID`);
+    if (d.reason.length > MAX_REASON || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(d.reason)) {
+      return refused(CHALLENGE_RECORD_REFUSALS.badRequest, `a reason is plain text of at most ${MAX_REASON} characters`);
+    }
+    try {
+      const appended = await records.append(await records.open(d.repository), `advice on ${d.job} by ${d.by}`,
+        (store) => adviseJob(store, d.job, { by: d.by, reason: d.reason, at: o.now() }, { owner: o.factoryRepository.split("/")[0] ?? "" }));
+      if (!appended.result.ok) return appended.result;
+      return { ok: true, ...(appended.commit ? { commit: appended.commit } : {}) };
+    } catch (e) {
+      if (e instanceof RecordsRefusal) return refused(e.reason, e.message);
+      throw e;
+    }
+  }
+
+  return { recordChallenges, dismiss, sendBack, advise };
 }

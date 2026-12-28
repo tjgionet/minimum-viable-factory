@@ -16,7 +16,7 @@
 // Tests: tests/J-103/rounds.test.ts.
 import { randomUUID } from "node:crypto";
 import type { GraphStore } from "../store/graph-store.ts";
-import { isEscalated } from "../store/attempts.ts";
+import { ADVICE_RECORD, isEscalated, refusedAttempts } from "../store/attempts.ts";
 import { challengesRaisedOn } from "../store/challenges.ts";
 
 export const ROUND_LIMIT = 2;
@@ -133,26 +133,47 @@ export async function reviewHolds(store: GraphStore, jobIds: readonly string[], 
   return { held, waiting };
 }
 
-/** Sends a job waiting for the owner back for one more round, or, if escalated, for more attempts. Only the owner can, with a reason. */
-export async function sendBack(store: GraphStore, jobId: string, d: { by: string; reason: string; at: Date }, ctx: { owner: string; tested?: ReadonlySet<string> }):
-  Promise<{ ok: true; id: string } | { ok: false; reason: SendBackRefusal; detail: string }> {
+type OwnerWord = { by: string; reason: string; at: Date };
+type Told = { ok: true; id: string } | { ok: false; reason: SendBackRefusal; detail: string };
+
+/** Why this is not the owner speaking, with a reason, of a job in the graph; undefined when it is. */
+async function notOwnersWord(store: GraphStore, jobId: string, d: OwnerWord, owner: string): Promise<Extract<Told, { ok: false }> | undefined> {
   const node = await store.getNode(jobId);
   if (node?.graph !== "prd" || node.kind !== "job") return { ok: false, reason: SEND_BACK_REFUSALS.unknownJob, detail: `${jobId} is not a job in the product's graph` };
-  if (ctx.owner.trim() === "" || d.by.trim().toLowerCase() !== ctx.owner.trim().toLowerCase()) {
-    return { ok: false, reason: SEND_BACK_REFUSALS.notOwner, detail: "only the owner can send a job back" };
+  if (owner.trim() === "" || d.by.trim().toLowerCase() !== owner.trim().toLowerCase()) {
+    return { ok: false, reason: SEND_BACK_REFUSALS.notOwner, detail: "only the owner can send a job back or advise it" };
   }
-  if (d.reason.trim() === "") return { ok: false, reason: SEND_BACK_REFUSALS.noReason, detail: "a send-back needs a reason" };
-  const { held } = await reviewHolds(store, [jobId], ctx.tested ?? new Set());
-  const escalated = await isEscalated(store, jobId);
-  if (held.get(jobId) !== HOLDS.waitingForOwner && !escalated) {
-    return { ok: false, reason: SEND_BACK_REFUSALS.notWaiting, detail: `${jobId} has no challenge waiting for the owner, and has attempts left` };
-  }
+  if (d.reason.trim() === "") return { ok: false, reason: SEND_BACK_REFUSALS.noReason, detail: "a send-back or advice needs a reason" };
+  return undefined;
+}
+
+async function record(store: GraphStore, kind: string, jobId: string, d: OwnerWord): Promise<Told> {
   const id = randomUUID();
   await store.addNode({
-    id, graph: "exploration", kind: SEND_BACK_RECORD, title: `send-back of ${jobId}`,
+    id, graph: "exploration", kind, title: `${kind} ${kind === SEND_BACK_RECORD ? "of" : "on"} ${jobId}`,
     payload: { jobId, by: d.by, reason: d.reason, at: d.at.toISOString() },
   });
   return { ok: true, id };
+}
+
+/** Sends a job waiting for the owner back for one more round, or, if escalated, for more attempts. Only the owner can, with a reason. */
+export async function sendBack(store: GraphStore, jobId: string, d: OwnerWord, ctx: { owner: string; tested?: ReadonlySet<string> }): Promise<Told> {
+  const no = await notOwnersWord(store, jobId, d, ctx.owner);
+  if (no !== undefined) return no;
+  const { held } = await reviewHolds(store, [jobId], ctx.tested ?? new Set());
+  if (held.get(jobId) !== HOLDS.waitingForOwner && !(await isEscalated(store, jobId))) {
+    return { ok: false, reason: SEND_BACK_REFUSALS.notWaiting, detail: `${jobId} has no challenge waiting for the owner, and has attempts left` };
+  }
+  return record(store, SEND_BACK_RECORD, jobId, d);
+}
+
+/** J-216: tells the next attempts at a refused job what to do, while it has some left. It gives no more of them. */
+export async function advise(store: GraphStore, jobId: string, d: OwnerWord, ctx: { owner: string }): Promise<Told> {
+  const no = await notOwnersWord(store, jobId, d, ctx.owner);
+  if (no !== undefined) return no;
+  if ((await refusedAttempts(store, jobId)).length === 0) return { ok: false, reason: SEND_BACK_REFUSALS.notWaiting, detail: `${jobId} has no refused attempt to advise on` };
+  if (await isEscalated(store, jobId)) return { ok: false, reason: SEND_BACK_REFUSALS.notWaiting, detail: `${jobId} has used its attempts: send it back instead` };
+  return record(store, ADVICE_RECORD, jobId, d);
 }
 
 /**
