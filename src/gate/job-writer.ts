@@ -117,13 +117,15 @@ export function jobWriter(o: GateAppOptions & {
     const job = jobs.find((j) => j.id === patch.job);
     if (!job) throw new Refusal(JOB_WRITER_REFUSALS.unknownJob, `${patch.job} is not in ${patch.repository}'s graph.md`);
     const records = await readRecords(c.call);
-    let top: string | undefined;
+    // J-220 (ADR-0054 point 2): any job on the frontier may be built beside the others.
+    let ready: boolean, top: string | undefined;
     try {
-      top = (await nextProductJob(jobs, o.now(), (f) => records.texts.get(f)))?.job.id;
+      ready = (await nextProductJob(jobs, o.now(), (f) => records.texts.get(f), undefined, patch.job)) !== undefined;
+      if (!ready) top = (await nextProductJob(jobs, o.now(), (f) => records.texts.get(f)))?.job.id;
     } catch (e) {
       throw new Refusal(JOB_WRITER_REFUSALS.badProductGraph, `the product's records: ${(e as Error).message}`);
     }
-    if (top !== patch.job) throw new Refusal(JOB_WRITER_REFUSALS.notOnFrontier, `${patch.job} is not the top of the frontier (${top ?? "none"} is)`);
+    if (!ready) throw new Refusal(JOB_WRITER_REFUSALS.notOnFrontier, `${patch.job} is not on the frontier (${top ?? "none"} is)`);
 
     const checked = checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: g.repositories, anchors: job.anchors, criteria: job.pursues ?? job.criteria.map((_, i) => `${job.id}#${i + 1}`), ...(productCriteriaOf(jobs).length > 0 ? { productCriteria: productCriteriaOf(jobs) } : {}) });
     if (!checked.ok) throw new Refusal(JOB_WRITER_REFUSALS.badPatch, `${checked.reason}: ${checked.detail}`);

@@ -30,6 +30,20 @@ export interface ProjectState {
   now: Date;
 }
 
+/** How many jobs of one project are built at the same time (ADR-0054 point 2). */
+export const JOBS_AT_ONCE = 3;
+
+/**
+ * J-220: the jobs a build step builds. A job with its tests on main and no code, or one that was delivered and whose work no
+ * longer holds, makes main fail, and every other job's code with it, so it is built alone.
+ */
+export async function jobsToBuild(p: Pick<ProjectState, "store" | "tested" | "now">): Promise<string[]> {
+  const ready = await frontierJobs(p.store, PRODUCT_CHECKS, p.now);
+  const delivered = new Set(await deliveredJobIds(p.store, PRODUCT_CHECKS));
+  for (const j of ready) if (delivered.has(j) || await p.tested(j)) return [j];
+  return ready.slice(0, JOBS_AT_ONCE);
+}
+
 /** The next step, or why there is none. */
 export async function nextStep(p: ProjectState): Promise<Step | { none: string }> {
   const stalled = new Map((await stalledSteps(p.store)).map((s) => [s.step, s.runs.length]));

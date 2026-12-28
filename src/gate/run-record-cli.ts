@@ -49,11 +49,16 @@ const replays: string[] = [];
   const token = env["GITHUB_TOKEN"]?.trim();
   const runLink = `https://github.com/${env["GITHUB_REPOSITORY"] ?? ""}/actions/runs/${env["GITHUB_RUN_ID"] ?? ""}`;
   try {
-    const res = await fetch(`https://api.github.com/repos/${env["GITHUB_REPOSITORY"] ?? ""}/actions/runs/${env["GITHUB_RUN_ID"] ?? ""}/artifacts?per_page=100`, {
-      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-gate", ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    });
-    const names = res.ok ? ((await res.json()) as { artifacts?: { name?: unknown }[] }).artifacts?.map((a) => String(a.name)).filter((n) => n.endsWith(round) && /^trace-[a-z-]+$/.test(n.slice(0, n.length - round.length))) ?? [] : [];
-    if (!res.ok) replays.push(`trace artifacts not listed (${res.status})`);
+    const names: string[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const res = await fetch(`https://api.github.com/repos/${env["GITHUB_REPOSITORY"] ?? ""}/actions/runs/${env["GITHUB_RUN_ID"] ?? ""}/artifacts?per_page=100&page=${page}`, {
+        headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-gate", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      });
+      if (!res.ok) { replays.push(`trace artifacts not listed (${res.status})`); break; }
+      const listed = ((await res.json()) as { artifacts?: { name?: unknown }[] }).artifacts ?? [];
+      names.push(...listed.map((a) => String(a.name)).filter((n) => n.endsWith(round) && /^trace-[a-z-]+$/.test(n.slice(0, n.length - round.length))));
+      if (listed.length < 100) break;
+    }
     for (const artifact of names) {
       const a = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact, names: ["trace.json"], ...(token ? { token } : {}) });
       if (!a.ok || a.files["trace.json"] === undefined) { replays.push(`${artifact}: not read`); continue; }

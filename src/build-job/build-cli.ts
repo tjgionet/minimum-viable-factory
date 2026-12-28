@@ -25,6 +25,7 @@ const need = (name: string) => {
 const stage = process.argv[2];
 if (stage !== "tests" && stage !== "implementation") throw new Error("the stage is tests or implementation");
 const repository = need("PRODUCT");
+// The job this step of the factory builds, or the one its tests stage chose.
 const expected = env["JOB"]?.trim();
 const now = () => new Date();
 const records = await readRecords(githubApiCall(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"]));

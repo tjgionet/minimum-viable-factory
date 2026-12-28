@@ -19,19 +19,26 @@ on:
         description: "The product repository, owner/name, for example tjgionet/tictactoe"
         required: true
         type: string
+      job:
+        description: "The job to build, for example J-3; empty builds the first that can be built"
+        required: false
+        type: string
   # J-193 (ADR-0053): one step of the factory's own run, still the owner's: every job checks who it runs for.
   workflow_call:
     inputs:
       product:
         required: true
         type: string
+      job:
+        required: true
+        type: string
       round:
         required: true
         type: string
 
-# One paid run at a time.
+# J-220 (ADR-0054): one run at a time for one job of one project.
 concurrency:
-  group: paid-run
+  group: paid-run-${{ inputs.product }}-${{ inputs.job }}
   cancel-in-progress: false
 
 env:
@@ -69,6 +76,7 @@ jobs:
       FACTORY_CAP_TOKENS: ${{ vars.FACTORY_CAP_TOKENS }}
       FACTORY_CAP_MINUTES: ${{ vars.FACTORY_CAP_MINUTES }}
       PRODUCT: ${{ inputs.product }}
+      JOB: ${{ inputs.job }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

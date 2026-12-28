@@ -14,9 +14,10 @@ import { frontierJobs, intentsFor } from "./frontier.ts";
 export { ATTEMPT_LIMIT } from "../store/attempts.ts";
 export { frontierJobs } from "./frontier.ts";
 
-/** Dispatches the top job on the frontier as one intent. Reuses the job's open intent if it has one. */
-export async function dispatchNext(store: GraphStore, requiredChecks: readonly CheckType[], now: Date): Promise<{ jobId: string; intentId: string } | undefined> {
-  const [jobId] = await frontierJobs(store, requiredChecks, now);
+/** Dispatches the top job on the frontier, or the one asked for if it is there (J-220), as one intent. Reuses the job's open intent if it has one. */
+export async function dispatchNext(store: GraphStore, requiredChecks: readonly CheckType[], now: Date, only?: string): Promise<{ jobId: string; intentId: string } | undefined> {
+  const ready = await frontierJobs(store, requiredChecks, now);
+  const jobId = only === undefined ? ready[0] : ready.find((j) => j === only);
   if (jobId === undefined) return undefined;
   const open = (await intentsFor(store, jobId)).find((i) => i.status === "open");
   if (open) return { jobId, intentId: open.id };

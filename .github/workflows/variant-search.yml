@@ -31,9 +31,9 @@ on:
         required: true
         type: string
 
-# One paid run at a time.
+# J-220 (ADR-0054): one run at a time for one project.
 concurrency:
-  group: paid-run
+  group: paid-run-${{ inputs.product }}
   cancel-in-progress: false
 
 env:
