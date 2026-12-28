@@ -151,6 +151,8 @@ export const TEST_WRITER_INSTRUCTIONS = [
   "count of short pauses.",
   "Reach each state as a person would, by playing (pin Math.random to make the other player predictable), and check",
   "what the app shows. Never write into the page the text or markup a test then checks: that tests the test.",
+  "When a test sets a value itself (a ball's speed, a score, the time), work out what it expects from the value it set, by",
+  "the criterion's words, not from a value read before it set that one.",
   "The product's CI also runs a `typecheck` check: its compiler, with its tsconfig.json (strict), over src/ and tests/,",
   "and your tests are locked once merged, so they must compile with no error. When replacing a browser global such as",
   "window.setTimeout or Math.random inside page.evaluate, cast as the type needs (for example (window as any)).",
