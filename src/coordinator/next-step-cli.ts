@@ -16,6 +16,7 @@ import { tableSpentUsd } from "../run/month-meter.ts";
 import { isStopped, parseRunsDecisions, RUNS_PATH, type RunsDecision } from "../run/runs-control.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
 import { MemoryGraphStore } from "../store/memory.ts";
+import { testedAs } from "../gate/same-tree.ts";
 import { nextStep } from "./next-step.ts";
 
 const env = process.env;
@@ -136,6 +137,8 @@ async function settled(product: string): Promise<string | undefined> {
     const sha = ((await res.json()) as { sha: string }).sha;
     const runs = (await api(`${product}/commits/${sha}/check-runs?per_page=100`)).check_runs as { status: string }[];
     if (runs.every((r) => r.status === "completed")) return sha;
+    // J-217: or once it is known to hold exactly what a pull request's checks passed on.
+    if (await testedAs(async (path) => { const answer = await api(`${product}${path}`); return { ok: true, json: async () => answer }; }, sha) !== undefined) return sha;
     if (i >= 40) throw new Error("the checks on its main have not ended");
     await new Promise((r) => setTimeout(r, 15_000));
   }
