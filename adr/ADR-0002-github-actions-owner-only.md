@@ -1,4 +1,4 @@
-# ADR-0002: Runs on GitHub Actions in this repository, started only by its owner
+# ADR-0002: Runs on GitHub Actions in this repository, and no stranger can start one
 
 Status: Accepted by the owner, 2026-12-12.
 
@@ -13,7 +13,7 @@ The kit requires that the coordinator's interface is not reachable from the publ
 ## Decision
 
 1. The coordinator, workers, gate, and reviewer run as GitHub Actions jobs in this repository. There is no server: the control plane is the workflow files and the graph in the repository.
-2. A workflow that can use a secret or write to the repository runs only when the owner starts it or on a schedule, and only for this repository and its owner.
+2. A workflow that can use a secret or write to the repository runs only when the owner starts it, on a schedule, or when another run of this repository's `main` starts it, and only for this repository. What may start one that spends money is [ADR-0053](ADR-0053-an-approved-outcome-starts-its-own-runs.md).
 3. No workflow runs on an event a stranger can cause. A pull request may run the tests with a read-only token and no secrets.
 4. A consistency check on every push and pull request enforces rules 2 and 3 and requires actions and container images to be pinned. It is ported from machines-that-learn's check, with the same test cases.
 5. Outcomes are files in `outcomes/`, not issues. The owner approves them, and they reach the repository through the gate (ADR-0014).

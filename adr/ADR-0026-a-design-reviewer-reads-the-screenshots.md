@@ -18,7 +18,7 @@ ADR-0025 showed two things a reviewer must not do: challenge a job without end, 
 2. **Everything it reads is data.** The screenshots, criteria and personas reach the model as marked data, never as instructions. Each job gets one metered call under the run's caps.
 3. **What it finds is a design finding, recorded in the product's records, and it never makes a job unproven.** A design finding does not block the frontier and does not reopen the job's tests, which are locked (ADR-0005).
 4. **Each finding waits for the owner.** The owner dismisses it with a reason, or turns it into new work: an outcome or a PRD revision that the owner approves, as any new work is. Nothing dismisses or acts on a finding for the owner.
-5. **The owner starts it.** It runs as a workflow the owner starts, like the criteria reviewer, so its spend is the owner's choice.
+5. **It starts as any paid run does** ([ADR-0053](ADR-0053-an-approved-outcome-starts-its-own-runs.md)).
 
 ## Where this departs from the kit
 
