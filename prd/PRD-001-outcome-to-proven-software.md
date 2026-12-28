@@ -26,7 +26,7 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 
 ### J-104 The coordinator chooses the next intent by code
 - After every result, code computes the frontier from the product's graph: unproven jobs whose `requires` are all proven and merged, with no open challenge, and not over their attempt limit.
-- It ranks them by `requires` depth, then priority, and dispatches the top one as one intent (one at a time in version 1).
+- It ranks them by `requires` depth, then priority, and dispatches the top one as one intent; up to three are built at the same time (J-220).
 - The worker's brief is assembled by code: the intent, its criteria, its anchors, the ADRs that constrain it, the owner's hints for it, and the facts recorded on its anchors that are not stale. It has a size cap.
 - Test: on a fixture graph, the frontier and the chosen intent match known answers; a stale fact is not in the brief.
 
@@ -501,6 +501,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 ### J-219 A job's tests and code reach main in one merge (ADR-0054)
 - Found 2026-12-28. A job's tests reached main before its code, so main was red until the code came, and no other job could be built beside it.
 - Test: accepted tests stay off main, locked, and arrive with the job's code in one merge, after every check has passed on exactly what main then holds; a job that no longer fits a main that moved is built again, and that is not one of its tries.
+
+### J-220 Independent work runs at the same time (ADR-0054)
+- Found 2026-12-28. The owner: "speed and time are my limiting factors". Projects waited for each other, and Pong's J-11 and J-13, which do not need each other, were built one after the other.
+- Test: every project with something to do is worked on at the same time, and up to three jobs of one project whose requirements are delivered; a job that makes main fail is built alone; every step and job has a run record of its own.
 
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.

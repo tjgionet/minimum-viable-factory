@@ -10,7 +10,7 @@
 //       tableUsd: what the table of the month holds; a run counted there is not added again. An older run with a call of
 //       unknown cost counts as its whole cost cap, or its known cost if that is more.
 //   Every agent CLI that calls a model for a project checks before it makes the model, and the workflows that start them
-//     share one concurrency group, so no two paid runs are checked against the same money.
+//     never run twice at once for one job or outcome (J-220, ADR-0054), so no two paid runs of one are checked against the same money.
 // No network calls. Locked once merged (ADR-0005).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -88,6 +88,6 @@ test("every agent that calls a model for a project is checked first, one paid ru
     assert.ok(check > 0 && check < t.search(/= githubLedger\(/), `${f} checks the budget before it makes the model`);
   }
   for (const w of ["build-job", "product-owner", "product-owner-revise", "reviewer", "design-review"]) {
-    assert.match(text(`.github/workflows/${w}.yml`), /^concurrency:\n  group: paid-run\n  cancel-in-progress: false$/m, w);
+    assert.match(text(`.github/workflows/${w}.yml`), /^concurrency:\n  group: paid-run-\$\{\{ inputs\.[^\n]+\n  cancel-in-progress: false$/m, w);
   }
 });
