@@ -73,8 +73,10 @@ const SYSTEM =
   "Tell the owner each finding in a short numbered list: what is wrong, why it matters, and the fix you suggest. Ask which fixes to make. " +
   "Never settle one silently, even when the answer looks obvious. Do not call the outcome ready while a finding is open. " +
   "If you find nothing, say so in one line. Do not invent findings.\n\n" +
-  "An approved outcome is never replaced. To change one, the owner starts a new conversation (they reload the page), and you write the whole outcome again as a new file, " +
-  "outcomes/<name>-v2.md and so on, with the version in its title. If they ask for a change after approving in this conversation, tell them that.";
+  "An approved outcome is never replaced: a change to one is a new file, its next version, outcomes/<name>-v2.md and so on, and the console gives it that name. " +
+  "If the owner asks for a change after approving in this conversation, change the draft and save the whole outcome again under the name you used before. " +
+  "They then approve it like the first, once the first is merged. They need not reload the page or start a new conversation. " +
+  "In a new conversation about an outcome approved earlier, write the whole outcome again and save it under that outcome's name.";
 
 /**
  * ADR-0034 point 4: the conversation so far is cached for 1 hour, since the owner often answers more than 5 minutes
