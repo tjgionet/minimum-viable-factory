@@ -61,6 +61,19 @@ export async function refusedAttempts(store: GraphStore, job: string): Promise<R
   return out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
 
+/**
+ * What the owner said when sending a job back for more attempts (J-214): the reason of the latest send-back since the job's
+ * last delivery that followed a refused attempt. One from before any attempt was about the criteria, and the reviser had it.
+ */
+export async function attemptsReason(store: GraphStore, job: string): Promise<string | undefined> {
+  const since = (await lastDelivered(store, job)) ?? "";
+  const of = (await store.listNodes({ graph: "exploration" })).map((n) => ({ kind: n.kind, p: n.payload ?? {} }))
+    .filter(({ p }) => p["jobId"] === job && str(p["at"]) && p["at"] > since).map(({ kind, p }) => ({ kind, at: String(p["at"]), reason: p["reason"] }));
+  const refused = of.filter((n) => n.kind === REFUSED_ATTEMPT).map((n) => n.at);
+  const last = of.filter((n) => n.kind === SEND_BACK_RECORD).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).at(-1);
+  return last !== undefined && str(last.reason) && refused.some((at) => at < last.at) ? last.reason : undefined;
+}
+
 /** Whether a job has used its re-queues. Once delivered, every attempt is one: its first pass is behind it. */
 export async function isEscalated(store: GraphStore, job: string): Promise<boolean> {
   const limit = (await lastDelivered(store, job)) === undefined ? ATTEMPT_LIMIT : REQUEUE_LIMIT;
