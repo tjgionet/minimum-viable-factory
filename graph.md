@@ -160,6 +160,9 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-208 | A criterion whose label is too long is not lost | J-195, J-206 | ADR-0045, ADR-0029 | delivered ([\#539](https://github.com/tjgionet/minimum-viable-factory/pull/539), [\#540](https://github.com/tjgionet/minimum-viable-factory/pull/540)) |
 | J-209 | A test expects what follows from the values it set | J-106 | ADR-0029 | delivered ([\#544](https://github.com/tjgionet/minimum-viable-factory/pull/544), [\#545](https://github.com/tjgionet/minimum-viable-factory/pull/545)) |
 | J-210 | The next attempt sees what the last one changed | J-117 | ADR-0035 | delivered ([\#547](https://github.com/tjgionet/minimum-viable-factory/pull/547), [\#548](https://github.com/tjgionet/minimum-viable-factory/pull/548)) |
+| J-211 | A fault becomes follow-up work by rule | J-111, J-117, J-179 | ADR-0052 | open |
+| J-212 | A fault leads to a search for more like it | J-211, J-194 | ADR-0052, ADR-0051 | open |
+| J-213 | The consistency reviewer is told what it was not shown | J-145 | ADR-0046 | open |
 | J-106 | A first real outcome is met end to end | J-101, J-102, J-103, J-104, J-105 | all | delivered (tictactoe v1 to v8; accepted by the owner, 2026-12-24) |
 
 The table is in build order. The first block (J-303 to J-204) is what makes the factory safe to run at all: the stop-ship questions come first (PRD-001). J-306 creates the AWS access the agents need, so it comes before the first job that calls a model (J-301). The core loop comes next, then learning, dependencies, enterprise requirements, and measures. The console (J-701 to J-707) comes after the core, so it drives a factory that already works. J-106 is version 1's acceptance test, and the first outcome it proves is shaped, approved, and started from the console.
@@ -208,6 +211,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0049](adr/ADR-0049-the-owner-answers-in-the-console.md) | The owner starts projects and answers the factory's questions in the console | Accepted |
 | [ADR-0050](adr/ADR-0050-unproven-work-comes-back-each-time-another-way.md) | Unproven work comes back up to five times, each time another way | Accepted |
 | [ADR-0051](adr/ADR-0051-a-projects-budget-is-its-only-limit-in-dollars.md) | Each project has a monthly budget, and it is the only limit in dollars | Accepted |
+| [ADR-0052](adr/ADR-0052-a-fault-leads-to-follow-up-work-and-a-search-for-more-like-it.md) | A fault leads to follow-up work, and to a search for more like it | Accepted |
 
 Edges: ADR-0014 limits `pusher` to opening pull requests.
 
