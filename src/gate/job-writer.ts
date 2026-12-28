@@ -15,11 +15,14 @@
 // to the one product repository. Tests: tests/J-106/job-writer.test.ts.
 import type { EarlyPass } from "./early-pass.ts";
 import { createHash } from "node:crypto";
+import { testsHash } from "./attempt-fact.ts";
+import { mergeLock } from "./merge-lock.ts";
+import { heldTests } from "../store/held-tests.ts";
 import {
   gateAppClient, mergePull, readCheckRuns, readPullFiles, readPullMetadata, type GateAppOptions, type MergeResult, type RepositoryClient,
 } from "./product-writer.ts";
 import { checkJobPatch, jobBranch, type JobPatch } from "../build-job/job-patch.ts";
-import { nextProductJob, parseProductJobs, jobFilePaths, prdFiles, productCriteriaOf, PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.ts";
+import { nextProductJob, parseProductJobs, jobFilePaths, prdFiles, productCriteriaOf, productStore, PRODUCT_CHECK_TYPES } from "../build-job/product-jobs.ts";
 import { readRecords } from "../store/github-records.ts";
 
 /** The reason codes (ADR-0015). */
@@ -38,6 +41,8 @@ export const JOB_WRITER_REFUSALS = {
   mergeRefused: "merge_refused",
   /** J-122 (ADR-0039): the job's tests passed before its code, so no code is merged; the owner decides. */
   testsPassBeforeCode: "tests_pass_before_code",
+  /** J-219 (ADR-0054 point 5): main moved, and the job no longer fits it. It is built again, and this is not a try. */
+  clash: "clash",
 } as const;
 export type JobWriterRefusal = (typeof JOB_WRITER_REFUSALS)[keyof typeof JOB_WRITER_REFUSALS];
 
@@ -56,14 +61,32 @@ class Refusal extends Error {
   }
 }
 
+/** The files under a folder at a commit, with their text. */
+export async function filesUnder(c: RepositoryClient, dir: string, commit: string): Promise<{ path: string; content: string }[]> {
+  const res = await c.call(`/git/trees/${commit}?recursive=1`);
+  if (!res.ok) throw new Error(`GitHub refused reading the files at ${commit} (${res.status})`);
+  const listing = (await res.json()) as { tree: { path: string; type: string }[]; truncated?: boolean };
+  if (listing.truncated) throw new Error(`${commit} has too many files to list whole`);
+  const out: { path: string; content: string }[] = [];
+  for (const e of listing.tree) if (e.type === "blob" && e.path.startsWith(`${dir}/`)) out.push({ path: e.path, content: (await c.read(e.path, commit))!.text });
+  return out.sort((a, b) => a.path.localeCompare(b.path));
+}
+
 export function jobWriter(o: GateAppOptions & {
   /** J-122 (ADR-0039): whether the job's tests passed where they were added, before its code; asked before a merge. */
   earlyPass?: (job: string, call: (path: string) => Promise<Response>) => Promise<EarlyPass>;
+  /**
+   * J-219 (ADR-0054 points 3 and 4): given, a job's tests and code reach main in one merge. Accepted tests stay at their pull
+   * request's commit, and the code's pull request carries them. When main has moved, it is taken in and tested again.
+   */
+  whole?: { /** Called with the pull request whenever main was taken in, for the checks that the gate posts itself. */ updated(prUrl: string): Promise<void | { refused: string; detail: string }>; wait?(ms: number): Promise<void> };
 }) {
+  /** The commits this gate has checked or made itself, by pull request. */
+  const known = new Map<string, { head: string; updated: boolean }>();
   const { granted, repositoryClient, botLogin } = gateAppClient(o);
 
   /** Everything the gate checks against the product's main, before it writes and again before it merges. */
-  async function check(patch: JobPatch): Promise<{ c: RepositoryClient; branch: string }> {
+  async function check(patch: JobPatch): Promise<{ c: RepositoryClient; branch: string; main: string; held: { commit: string; files: { path: string; content: string }[] } | undefined }> {
     const g = await granted();
     if (!g.ok) throw new Refusal(g.reason as JobWriterRefusal, g.detail);
     // First everything but the paths (with no anchors, every implementation path is refused): the repository, the
@@ -75,7 +98,10 @@ export function jobWriter(o: GateAppOptions & {
     const main = await c.call("/git/ref/heads/main");
     if (!main.ok) throw new Error(`GitHub refused reading main (${main.status})`);
     const head = ((await main.json()) as { object: { sha: string } }).object.sha;
-    if (head !== patch.baseSha) throw new Refusal(JOB_WRITER_REFUSALS.mainMoved, `${patch.repository}'s main is ${head}, not ${patch.baseSha}, which the patch was built on; build it again`);
+    // J-219: main may have moved on from the commit the patch was built on, never anywhere else.
+    const since = head === patch.baseSha || o.whole === undefined ? undefined : await c.call(`/compare/${patch.baseSha}...${head}`);
+    const ahead = since?.ok === true && ((await since.json()) as { status: string }).status === "ahead";
+    if (head !== patch.baseSha && !ahead) throw new Refusal(JOB_WRITER_REFUSALS.mainMoved, `${patch.repository}'s main is ${head}, not ${patch.baseSha}, which the patch was built on; build it again`);
 
     const graph = await c.read("graph.md", patch.baseSha);
     if (graph === undefined) throw new Refusal(JOB_WRITER_REFUSALS.badProductGraph, `${patch.repository} has no graph.md`);
@@ -106,15 +132,26 @@ export function jobWriter(o: GateAppOptions & {
     if (tests.status !== 404 && !tests.ok) throw new Error(`GitHub refused reading tests/${patch.job} (${tests.status})`);
     const testsOnMain = tests.ok;
     if (patch.stage === "tests" && testsOnMain) throw new Refusal(JOB_WRITER_REFUSALS.testsLocked, `tests/${patch.job}/ is already on main, and locked (ADR-0005)`);
-    if (patch.stage === "implementation" && !testsOnMain) throw new Refusal(JOB_WRITER_REFUSALS.noTests, `tests/${patch.job}/ is not on main; tests come before code (ADR-0005)`);
-    return { c, branch: jobBranch(patch, sha256Hex) };
+    let held;
+    if (!testsOnMain && o.whole !== undefined) {
+      const store = await productStore(jobs, (f) => records.texts.get(f));
+      const h = (await heldTests(store)).get(patch.job);
+      if (h !== undefined && patch.stage === "tests") throw new Refusal(JOB_WRITER_REFUSALS.testsLocked, `${patch.job}'s tests are already accepted (${h.pr}), and locked (ADR-0005)`);
+      if (h !== undefined) {
+        const files = await filesUnder(c, `tests/${patch.job}`, h.commit);
+        if (testsHash(files) !== h.sha256) throw new Refusal(JOB_WRITER_REFUSALS.badProductGraph, `${patch.job}'s tests at ${h.commit} are not the ones that were accepted`);
+        held = { commit: h.commit, files };
+      }
+    }
+    if (patch.stage === "implementation" && !testsOnMain && held === undefined) throw new Refusal(JOB_WRITER_REFUSALS.noTests, `tests/${patch.job}/ is not on main; tests come before code (ADR-0005)`);
+    return { c, branch: jobBranch(patch, sha256Hex), main: head, held };
   }
 
   async function apply(patch: JobPatch): Promise<string> {
-    const { c, branch } = await check(patch);
+    const { c, branch, held } = await check(patch);
     const made = await c.call("/git/refs", { method: "POST", body: { ref: `refs/heads/${branch}`, sha: patch.baseSha } });
     if (!made.ok) throw new Error(`GitHub refused creating ${branch} (${made.status}); a branch left by an earlier attempt is never reused`);
-    for (const f of patch.files) {
+    for (const f of [...(held?.files ?? []), ...patch.files]) {
       const existing = await c.read(f.path, patch.baseSha);
       const body: Record<string, unknown> = { message: `${patch.title}: ${f.path}`, content: Buffer.from(f.content, "utf8").toString("base64"), branch };
       if (existing !== undefined) body.sha = existing.sha;
@@ -122,8 +159,8 @@ export function jobWriter(o: GateAppOptions & {
       if (!res.ok) throw new Error(`GitHub refused writing ${f.path} (${res.status})`);
     }
     const what = patch.stage === "tests"
-      ? `The tests for ${patch.job}, written by the factory's testing agent and checked by code. The gate merges them without waiting for the checks, which fail until ${patch.job}'s code exists. Once merged they are locked.`
-      : `The implementation of ${patch.job}, written by the factory's implementation worker and checked by code. It changes no test. The gate merges it only once every check has passed, including \`${REQUIRED_CHECK}\`.`;
+      ? `The tests for ${patch.job}, written by the factory's testing agent and checked by code. ${o.whole === undefined ? "The gate merges them without waiting for the checks, which fail until" : "They reach main with the job's code, in its pull request: the checks here fail until"} ${patch.job}'s code exists. Once ${o.whole === undefined ? "merged" : "accepted"} they are locked.`
+      : `The implementation of ${patch.job}, written by the factory's implementation worker and checked by code. It changes no test${held === undefined ? "" : `; the job's tests, accepted at ${held.commit}, come with it unchanged`}. The gate merges it only once every check has passed, including \`${REQUIRED_CHECK}\`.`;
     const pr = await c.call("/pulls", { method: "POST", body: { title: patch.title, head: branch, base: "main", body: what } });
     if (!pr.ok) throw new Error(`GitHub refused opening the pull request (${pr.status})`);
     const url = ((await pr.json()) as { html_url?: unknown }).html_url;
@@ -136,9 +173,9 @@ export function jobWriter(o: GateAppOptions & {
     const m = PR_URL.exec(prUrl);
     if (!m || !same(m[1]!, patch.repository)) return refused(JOB_WRITER_REFUSALS.notTheGatePr, `${prUrl} is not a pull request in ${patch.repository}`);
     let c: RepositoryClient;
-    let branch: string;
+    let branch: string, main: string, held: Awaited<ReturnType<typeof check>>["held"];
     try {
-      ({ c, branch } = await check(patch));
+      ({ c, branch, main, held } = await check(patch));
     } catch (e) {
       if (e instanceof Refusal) return refused(e.reason, e.message);
       throw e;
@@ -154,6 +191,10 @@ export function jobWriter(o: GateAppOptions & {
     if (!pr.head.repo || !same(pr.head.repo.full_name, patch.repository)) return not("its branch is not in the product repository");
     const head = pr.head.sha;
 
+    const files = [...(held?.files ?? []), ...patch.files];
+    const mine = known.get(prUrl);
+    if (mine !== undefined && mine.head !== head) return not(`its head is ${head}, not ${mine.head}, which the gate left there`);
+    if (mine === undefined) {
     const listed = await readPullFiles(c, m[2]!);
     const odd = listed.find((f) => f.status !== "added" && f.status !== "modified");
     if (odd) return not(`it ${odd.status} ${odd.filename}; a job patch only adds or changes files`);
@@ -161,13 +202,17 @@ export function jobWriter(o: GateAppOptions & {
     // GitHub lists only the files a pull request changes, so a patch file sent exactly as main has it is not
     // expected there. The check below still reads every patch file at the head commit.
     const changed: string[] = [];
-    for (const f of patch.files) if ((await c.read(f.path, patch.baseSha))?.text !== f.content) changed.push(f.path);
+    for (const f of files) if ((await c.read(f.path, patch.baseSha))?.text !== f.content) changed.push(f.path);
     const expected = changed.sort();
     if (JSON.stringify(names) !== JSON.stringify(expected)) return not(`it changes ${names.join(", ")}, not exactly ${expected.join(", ")}`);
-    for (const f of patch.files) {
+    for (const f of files) {
       const at = await c.read(f.path, head);
       if (at?.text !== f.content) return not(`${f.path} at ${head} is not the patch's`);
     }
+    if (o.whole !== undefined) known.set(prUrl, { head, updated: false });
+    }
+    // J-219: accepted tests stay where they are until their code is merged with them.
+    if (patch.stage === "tests" && o.whole !== undefined) return { status: "merged", sha: head };
 
     if (patch.stage === "implementation") {
       const checks = await readCheckRuns((path) => c.call(path), head);
@@ -191,12 +236,47 @@ export function jobWriter(o: GateAppOptions & {
           return refused(JOB_WRITER_REFUSALS.testsPassBeforeCode, `${patch.job}'s tests passed at ${ep.commit.slice(0, 7)}, before its code (${ep.files.join(", ")}); the owner decides (ADR-0039)`);
         }
       }
+      // It passed on the main it was built on, and fails with what has merged since: not the agent's fault.
+      if (failed && mine?.updated) return refused(JOB_WRITER_REFUSALS.clash, `check ${failed.name} ended ${failed.conclusion} once ${patch.repository}'s main was taken in`);
       if (failed) return refused(JOB_WRITER_REFUSALS.checkFailed, `check ${failed.name} ended ${failed.conclusion}`);
     }
 
+    if (o.whole !== undefined) return mergeWhole(c, { prUrl, number: m[2]!, branch, head, main, repository: patch.repository, whole: o.whole });
     const merged = await mergePull(c, m[2]!, head);
     if (!merged.ok) return refused(JOB_WRITER_REFUSALS.mergeRefused, `GitHub refused the merge (${merged.status})`);
     return { status: "merged", sha: ((await merged.json()) as { sha: string }).sha };
+  }
+
+  /** J-219: merges a head that passed, if it holds main. If main has moved, takes main in, to be tested again. */
+  async function mergeWhole(c: RepositoryClient, p: { prUrl: string; number: string; branch: string; head: string; main: string; repository: string; whole: NonNullable<typeof o.whole> }): Promise<MergeResult<JobWriterRefusal>> {
+    const refused = (reason: JobWriterRefusal, detail: string): MergeResult<JobWriterRefusal> => ({ status: "refused", reason, detail });
+    const holds = async (main: string) => {
+      const res = await c.call(`/compare/${main}...${p.head}`);
+      if (!res.ok) throw new Error(`GitHub refused comparing main with ${p.branch} (${res.status})`);
+      return ((await res.json()) as { status: string }).status === "ahead";
+    };
+    if (!(await holds(p.main))) {
+      const res = await c.call("/merges", { method: "POST", body: { base: p.branch, head: p.main, commit_message: `Take in main at ${p.main}` } });
+      if (res.status === 409) return refused(JOB_WRITER_REFUSALS.clash, `it changes what ${p.repository}'s main at ${p.main} has changed too`);
+      if (res.status !== 201) throw new Error(`GitHub refused taking main into ${p.branch} (${res.status})`);
+      known.set(p.prUrl, { head: ((await res.json()) as { sha: string }).sha, updated: true });
+      const said = await p.whole.updated(p.prUrl);
+      if (said) return { status: "pending", detail: said.detail };
+      return { status: "pending", detail: `main moved to ${p.main}, and was taken in; waiting for the checks on both` };
+    }
+    // GitHub merges a head whatever main is by then, so only the gate that holds this lock merges, and it looks again first.
+    const free = await mergeLock(c, p.main, o.now, p.whole.wait);
+    if (free === undefined) return { status: "pending", detail: "another job is being merged" };
+    try {
+      const now = await c.call("/git/ref/heads/main");
+      if (!now.ok) throw new Error(`GitHub refused reading main (${now.status})`);
+      if (((await now.json()) as { object: { sha: string } }).object.sha !== p.main) return { status: "pending", detail: "main moved; asking again" };
+      const merged = await mergePull(c, p.number, p.head);
+      if (!merged.ok) return refused(JOB_WRITER_REFUSALS.mergeRefused, `GitHub refused the merge (${merged.status})`);
+      return { status: "merged", sha: ((await merged.json()) as { sha: string }).sha };
+    } finally {
+      await free();
+    }
   }
 
   return { granted, apply, merge };

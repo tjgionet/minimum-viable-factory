@@ -1,9 +1,9 @@
 # J-106 slice (PRD-001 J-104, J-106; ADR-0004, ADR-0005, ADR-0012, ADR-0022, ADR-0023): one frontier job of a
 # product is built, tests first, then code, through the gate. Started by the owner or the factory's own run (ADR-0053), for one product repository.
 #   tests (factory-agents): picks the top job of the product's frontier, and makes the testing agent's one model
-#     call. Skipped, with no call, if the job's tests are already on the product's main. It writes nothing.
+#     call. Skipped, with no call, if the job's tests are already accepted or on the product's main. It writes nothing.
 #   merge-tests (factory-gate): checks the tests patch again, opens it as a pull request in the product repository,
-#     and merges it without waiting for the product's checks, which fail until the job's code exists.
+#     and accepts them there without waiting for the checks, which fail until the job's code exists (ADR-0054).
 #   implementation (factory-agents): reads the product's main again, with the job's tests on it, and makes the
 #     implementation worker's one model call. It writes nothing.
 #   merge-implementation (factory-gate): checks the code patch again, opens it as a pull request, and merges it only
@@ -29,7 +29,7 @@ on:
         required: true
         type: string
 
-# One paid run at a time (ADR-0051 point 4).
+# One paid run at a time.
 concurrency:
   group: paid-run
   cancel-in-progress: false
@@ -140,7 +140,7 @@ jobs:
           echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
           umask 077
           printf '%s' "$token" > "$token_file"
-      - name: Open the tests as a pull request in the product repository, and merge it
+      - name: Open the tests as a pull request in the product repository, and accept them
         run: node src/gate/job-apply-cli.ts
       - name: Remove the token
         if: always()

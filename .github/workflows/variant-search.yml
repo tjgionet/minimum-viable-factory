@@ -31,7 +31,7 @@ on:
         required: true
         type: string
 
-# One paid run at a time (ADR-0051 point 4).
+# One paid run at a time.
 concurrency:
   group: paid-run
   cancel-in-progress: false

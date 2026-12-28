@@ -14,6 +14,7 @@ import { FILES_TOOL, proposeStage } from "./build-job.ts";
 import { gitSnapshot } from "./git-snapshot.ts";
 import { encodeJobPatch, encodeReads } from "./job-patch.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
+import { heldIn } from "./held.ts";
 
 const env = process.env;
 const need = (name: string) => {
@@ -27,7 +28,8 @@ const repository = need("PRODUCT");
 const expected = env["JOB"]?.trim();
 const now = () => new Date();
 const records = await readRecords(githubApiCall(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"]));
-const snapshot = gitSnapshot(repository);
+const held = await heldIn(records.texts);
+const snapshot = gitSnapshot(repository, { held });
 // J-124: every call this run makes is counted, and the run record handed to the gate's ledger step.
 const ledgerCaps = capsFromEnv(env, now());
 const month = await requireBudget({ env, product: repository, now: now() });

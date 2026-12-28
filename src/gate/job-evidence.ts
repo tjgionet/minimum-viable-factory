@@ -30,6 +30,7 @@ import { provenJobIds } from "../proof/proven.ts";
 import type { Evidence } from "../store/graph-store.ts";
 import { browserResults, browserTestResults, mainEvidence, typeErrorFiles, unitResults, maySkip, notRun } from "./main-reports.ts";
 import { testedAs } from "./same-tree.ts";
+import { heldTests } from "../store/held-tests.ts";
 import { openRegressions, REGRESSION_FINDING } from "../store/regressions.ts";
 import { randomUUID } from "node:crypto";
 
@@ -103,8 +104,11 @@ export function jobEvidence(o: GateAppOptions) {
       const files = await readPullFiles(c, req.pr);
       // None is allowed: the job's tests already passed on the code main had, and the gate merged its own code
       // pull request unchanged (tictactoe#17). The checks below still decide.
-      if (files.length > MAX_FILES) return refused(EVIDENCE_REFUSALS.notTheJobsCode, `it changes ${files.length} files; a job's code is at most ${MAX_FILES}`);
-      for (const f of files) {
+      // J-219: accepted tests that waited for this code come with it.
+      const withTests = (await heldTests(await records.store(ctx))).has(job.id);
+      const code = files.filter((f) => !(withTests && f.status === "added" && f.filename.startsWith(`tests/${job.id}/`)));
+      if (code.length > MAX_FILES) return refused(EVIDENCE_REFUSALS.notTheJobsCode, `it changes ${code.length} files; a job's code is at most ${MAX_FILES}`);
+      for (const f of code) {
         if (f.status !== "added" && f.status !== "modified") return refused(EVIDENCE_REFUSALS.notTheJobsCode, `it ${f.status} ${f.filename}; a job's code only adds or changes files`);
         if (!allowedPath(f.filename, "implementation", job.id, job.anchors)) {
           return refused(EVIDENCE_REFUSALS.notTheJobsCode, `${f.filename} is not a path ${job.id}'s code may change (its anchors: ${job.anchors.join(", ") || "none"})`);

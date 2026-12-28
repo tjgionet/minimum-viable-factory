@@ -5,12 +5,12 @@ import type { CheckType, GraphStore } from "./graph-store.ts";
 export const DELIVERY = "delivery";
 
 /** Records a merged pull request of a job, once; the implementation stage's is final. Returns the delivery's node ID. */
-export async function recordDelivery(store: GraphStore, d: { job: string; pr: string; stage: "tests" | "implementation"; mergedAt: Date }): Promise<string> {
+export async function recordDelivery(store: GraphStore, d: { job: string; pr: string; stage: "tests" | "implementation"; mergedAt: Date; /** J-219: accepted tests that wait for their code, at this commit. */ held?: { commit: string; sha256: string } }): Promise<string> {
   const n = /\/pull\/([0-9]+)$/.exec(d.pr)?.[1] ?? d.pr.replace(/[^A-Za-z0-9]+/g, "-");
   const id = `delivery/${d.job}/${d.stage}/${n}`;
   if (await store.getNode(id)) return id;
   await store.addNode({ id, graph: "exploration", kind: DELIVERY, title: `${d.job} ${d.stage} ${d.pr}`,
-    payload: { job: d.job, pr: d.pr, stage: d.stage, final: d.stage === "implementation", mergedAt: d.mergedAt.toISOString() } });
+    payload: { job: d.job, pr: d.pr, stage: d.stage, final: d.stage === "implementation", mergedAt: d.mergedAt.toISOString(), ...(d.held === undefined ? {} : { heldAt: d.held.commit, testsSha256: d.held.sha256 }) } });
   return id;
 }
 

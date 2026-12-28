@@ -55,7 +55,7 @@ const REPORT = { integration: "test-report", type_check: "typecheck-report" } as
  * Reads the pull request's head, that commit's product checks, the report of each one that did not pass, and each
  * changed file at the patch's base. Writes nothing.
  */
-export async function attemptFactFromGitHub(o: GateAppOptions, d: { repository: string; pr: string; patch: JobPatch; readReports: ReadReports }): Promise<AttemptFact> {
+export async function attemptFactFromGitHub(o: GateAppOptions, d: { repository: string; pr: string; patch: JobPatch; readReports: ReadReports; /** J-219: where the job's tests are, when they are not at the patch's base. */ testsAt?: string }): Promise<AttemptFact> {
   const number = /\/pull\/([0-9]+)$/.exec(d.pr)?.[1];
   if (number === undefined) throw new Error(`${JSON.stringify(d.pr)} is not a pull request link`);
   const c = await gateAppClient(o).repositoryClient(d.repository);
@@ -79,15 +79,16 @@ export async function attemptFactFromGitHub(o: GateAppOptions, d: { repository: 
   }
   // The job's own tests at the base (ADR-0036): a later brief hides this fact once they change.
   const tests: { path: string; content: string }[] = [];
+  const at = d.testsAt ?? d.patch.baseSha;
   const list = async (dir: string): Promise<void> => {
-    const r = await c.call(`${c.contentsPath(dir)}?ref=${encodeURIComponent(d.patch.baseSha)}`);
+    const r = await c.call(`${c.contentsPath(dir)}?ref=${encodeURIComponent(at)}`);
     if (r.status === 404) return;
     if (!r.ok) throw new Error(`GitHub refused listing ${dir} (${r.status})`);
     const entries = (await r.json()) as { path: string; type: string }[];
     for (const e of Array.isArray(entries) ? entries : []) {
       if (e.type === "dir") await list(e.path);
       else if (e.type === "file") {
-        const f = await c.read(e.path, d.patch.baseSha);
+        const f = await c.read(e.path, at);
         if (f !== undefined) tests.push({ path: e.path, content: f.text });
       }
     }
@@ -102,6 +103,11 @@ export async function attemptFactFromGitHub(o: GateAppOptions, d: { repository: 
  * It comments once with the refusal, then closes it. The branch is kept.
  */
 export async function closeRefusedPull(o: GateAppOptions, d: { repository: string; pr: string; reason: string; detail: string }): Promise<{ ok: true } | Refused> {
+  return closePull(o, { ...d, body: `Refused (${d.reason}): ${d.detail.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 1000)}. The refusal and what the attempt learned are in the product's records; the job's next attempt is shown them.` });
+}
+
+/** Closes an open pull request of the gate's own, with one comment. J-219: also that of accepted tests, once they are on main with their code. */
+export async function closePull(o: GateAppOptions, d: { repository: string; pr: string; body: string }): Promise<{ ok: true } | Refused> {
   const notClosed = (detail: string) => refused("not_closed", detail);
   const m = /^https:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)\/pull\/([0-9]{1,9})$/.exec(d.pr);
   if (m === null || m[1]!.toLowerCase() !== d.repository.toLowerCase()) return notClosed(`${JSON.stringify(d.pr)} is not a pull request of ${d.repository}`);
@@ -113,8 +119,7 @@ export async function closeRefusedPull(o: GateAppOptions, d: { repository: strin
   if (pull.state !== "open" || pull.merged === true) return notClosed(`pull request ${number} is not open`);
   if (pull.user.login !== bot) return notClosed(`pull request ${number} was not opened by the gate (${bot})`);
   if (!pull.head.ref.startsWith("factory/")) return notClosed(`pull request ${number} is not on a factory/ branch`);
-  const body = `Refused (${d.reason}): ${d.detail.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 1000)}. The refusal and what the attempt learned are in the product's records; the job's next attempt is shown them.`;
-  const comment = await c.call(`/issues/${number}/comments`, { method: "POST", body: { body } });
+  const comment = await c.call(`/issues/${number}/comments`, { method: "POST", body: { body: d.body } });
   if (!comment.ok) throw new Error(`GitHub refused the comment (${comment.status})`);
   const close = await c.call(`/pulls/${number}`, { method: "PATCH", body: { state: "closed" } });
   if (!close.ok) throw new Error(`GitHub refused closing the pull request (${close.status})`);
