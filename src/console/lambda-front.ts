@@ -231,7 +231,16 @@ export function makeHandler(rt: Runtime) {
     });
   };
 
+  // J-192: GitHub's API, not its raw copy, which can be minutes behind a merge.
+  const outcomes = async (path: string): Promise<string | undefined> => {
+    const res = await rt.fetch(`https://api.github.com/repos/${config.repository}/contents/${path}?ref=main`, { headers: { accept: "application/vnd.github.raw+json", "x-github-api-version": "2022-11-28", "user-agent": "factory-console" } });
+    if (res.status === 404) return undefined;
+    if (!res.ok) throw new Error(`GitHub answered ${res.status} for an outcome`);
+    return res.text();
+  };
+
   const handle = frontApp({
+    outcomes,
     constraints: githubConstraints({ fetch: rt.fetch, factoryRepository: config.repository }),
     ...(mailbox === undefined ? {} : { mailbox }),
     ...(invokePusher === undefined ? {} : { answer: invokePusher }),
