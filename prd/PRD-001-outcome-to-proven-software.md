@@ -458,6 +458,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found 2026-12-27 with Pong: J-2 was to draw the play area, but could change only two new files, not the page that must load them, so its code was refused ([run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/52131049279)). Tictactoe's jobs could all change `src/`.
 - Test: the product owner's instructions say that a job's anchors include the page or server that must load what it adds, `src/` unless it must not touch part of it, and never `tests/`.
 
+### J-209 A test expects what follows from the values it set (ADR-0029)
+- Found 2026-12-28 with Pong: J-5's test lost a ball it had set to speed 5, then expected the next ball at the starting speed, 3, though the criterion says the lost ball's speed is kept, so code that follows the plan was refused ([run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/52206499965)).
+- Test: the testing agent's instructions say that when a test sets a value itself, what it expects follows from that value and the criterion's words, not from a value read earlier.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
