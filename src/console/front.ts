@@ -17,7 +17,7 @@ import { renderStatus, statusFromRecords, statusUnavailable, type FactoryStatus,
 import { outcomeResults, renderResults, resultsUnavailable, type ResultSource, type Results } from "./result.ts";
 import { NEW_PROJECT_SCRIPT, newProjectPage, projectsNav, renderSetup, renderSpending, spendingOf, type Setup, type View } from "./views.ts";
 import { projectChange, PROJECT_REFUSALS, type ProjectRequest } from "./project.ts";
-import { ANSWER_REFUSALS, answerChange, type Answer, type Question } from "./answer.ts";
+import { ANSWER_REFUSALS, answerChange, questionOf, type Answer, type Question } from "./answer.ts";
 import type { Mailbox } from "./mailbox.ts";
 import { MAILBOX_SCRIPT, renderMailbox } from "./mailbox-page.ts";
 import type { Step } from "../run/project-steps.ts";
@@ -304,8 +304,7 @@ export function frontApp(d: FrontDeps) {
       if (mailbox === undefined) return refuse(502, "mailbox_unavailable");
       const entry = mailbox.entries.find((e) => e.id === asked["entry"]);
       if (entry === undefined) return refuse(409, ANSWER_REFUSALS.entryChanged);
-      const { id, kind, project, subject, owner, waiting } = entry;
-      const question: Question = { id, kind, project, subject, ...(owner === undefined ? {} : { owner }), ...(waiting === undefined ? {} : { waiting }) };
+      const question = questionOf(entry);
       const answer: Answer = { answer: given["answer"], usd: given["usd"], reason: given["reason"], expires: given["expires"] };
       const change = answerChange(question, answer, now);
       if (!change.ok) return refuse(400, change.reason);

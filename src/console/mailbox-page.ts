@@ -10,6 +10,8 @@ const ANSWER: Record<AnswerKind, { button: string; fields: string }> = {
   month: { button: "Set the monthly budget", fields: `<label>Every month from this one, in dollars <input name="usd" type="number" min="0.01" step="0.01" required></label>` },
   extra: { button: "Add to this month", fields: `<label>This month only, in dollars <input name="usd" type="number" min="0.01" step="0.01" required></label>` },
   "send-back": { button: "Send it back", fields: `<label>With this <input name="reason" maxlength="1000" size="60" required></label>` },
+  accept: { button: "Accept it as work", fields: `<label>Because <input name="reason" maxlength="1000" size="50" required></label>` },
+  dismiss: { button: "Dismiss it", fields: `<label>Because <input name="reason" maxlength="1000" size="50" required></label>` },
 };
 
 export function renderMailbox(m: Mailbox | undefined): string {

@@ -11,6 +11,7 @@
     "check:workflows": "node src/consistency/cli.ts .github/workflows",
     "check:deferrals": "node src/consistency/deferrals-cli.ts",
     "check:template": "node src/consistency/template-cli.ts",
+    "follow-ups": "node src/store/follow-ups-cli.ts",
     "infra:preflight": "node infra/setup/preflight-cli.ts",
     "setup:github-app": "node infra/setup/github-app-cli.ts",
     "setup:gate-app": "node infra/setup/gate-app-cli.ts",

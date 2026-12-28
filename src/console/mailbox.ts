@@ -2,7 +2,8 @@
 // records and the repositories. A project that cannot be read is named and does not hide the others. Tests: tests/J-179.
 import { createHash } from "node:crypto";
 import { productRecords, type StatusSource } from "./status.ts";
-import { ALLOWED, type AnswerKind, type Question } from "./answer.ts";
+import { ALLOWED, parseFollowUps, type AnswerKind, type FollowUpDecision, type Question } from "./answer.ts";
+import { followUps } from "../store/follow-ups.ts";
 import type { ChatLedger } from "./chat-budget.ts";
 import { bindsProducts, parseOnProducts, parseRequirement, requirementOwner, type EnterpriseMandate } from "../enterprise/mandate-text.ts";
 import { parseWaivers, waiversFor, type MandateWaiver } from "../enterprise/waiver-text.ts";
@@ -22,7 +23,7 @@ export interface Entry extends Question {
 export interface Mailbox { entries: Entry[]; /** Projects that could not be read. */ unread: string[] }
 
 /** The factory's mandates, who may waive each, and the waivers there are. */
-export interface Rules { mandates: EnterpriseMandate[]; owners: Map<string, string>; waivers: MandateWaiver[] }
+export interface Rules { mandates: EnterpriseMandate[]; owners: Map<string, string>; waivers: MandateWaiver[]; /** J-211: the follow-ups decided already. */ followUps?: FollowUpDecision[] }
 
 export interface MailboxSource {
   list(): Promise<string[]>;
@@ -91,6 +92,14 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
           evidence: w.evidence,
         }));
       }
+      // J-211 (ADR-0052): what the records show of a fault, until the owner accepts it as work or dismisses it.
+      const decided = new Set((rules.followUps ?? []).filter((d) => d.product.toLowerCase() === project.toLowerCase()).map((d) => d.followUp));
+      for (const f of await followUps(store)) {
+        if (decided.has(f.id)) continue;
+        out.push(entry({ kind: "follow-up", project, subject: f.id }, f.triggers, {
+          title: `Follow-up: ${f.title}`, blocked: "Nothing waits for it. Accept it as work to plan, or dismiss it.", evidence: f.evidence,
+        }));
+      }
       return out;
     } catch (e) {
       s.failed(e);
@@ -106,14 +115,15 @@ export function githubRules(o: { fetch: (url: string, init?: any) => Promise<any
   const files = factoryFiles(o);
   return async () => {
     const read = await files();
-    const [requirements, adrs, waivers] = await Promise.all([
-      read(/^enterprise\/([^/]+)\/requirement\.json$/), read(/^adr\/(ADR-[0-9]{4})-[^/]*\.md$/), read(/^(enterprise\/waivers\.json)$/),
+    const [requirements, adrs, waivers, decided] = await Promise.all([
+      read(/^enterprise\/([^/]+)\/requirement\.json$/), read(/^adr\/(ADR-[0-9]{4})-[^/]*\.md$/), read(/^(enterprise\/waivers\.json)$/), read(/^(enterprise\/follow-ups\.json)$/),
     ]);
     const binding = adrs.filter((a) => bindsProducts(a.text));
     const owners = new Map([...requirements.map((r) => { const w = requirementOwner(r.id, r.text); return [w.id, w.owner] as const; }), ...binding.map((a) => [a.id, "owner"] as const)]);
     return {
       mandates: [...requirements.map((r) => parseRequirement(r.id, r.text)), ...binding.map((a) => parseOnProducts(a.id, a.text))].filter((m) => m.status === "in-force"),
       owners, waivers: waivers.length === 0 ? [] : parseWaivers(waivers[0]!.text, owners),
+      ...(decided.length === 0 ? {} : { followUps: parseFollowUps(decided[0]!.text) }),
     };
   };
 }
@@ -136,7 +146,7 @@ export async function tellOwner(o: { mailbox: Mailbox; told: Told; send(subject:
     try {
       // SNS takes a subject of ASCII letters, under 100 of them. The rest is on the console's own page, behind the sign-in.
       await o.send(`Factory: ${e.project} waits for you (${e.subject})`.replace(/[^\x20-\x7e]/g, "?").slice(0, 99),
-        `${e.project}\n${e.kind === "mandate" ? `A requirement is not met: ${e.subject}` : e.kind === "budget" ? `The budget for ${e.subject} needs your decision` : `${e.subject} waits for your decision`}\n\nSee the evidence and answer it in the console:\n${o.url}?view=manager\n`);
+        `${e.project}\n${e.kind === "mandate" ? `A requirement is not met: ${e.subject}` : e.kind === "budget" ? `The budget for ${e.subject} needs your decision` : e.kind === "follow-up" ? "A fault was found that may need follow-up work" : `${e.subject} waits for your decision`}\n\nSee the evidence and answer it in the console:\n${o.url}?view=manager\n`);
     } catch (error) {
       unsent.push(e.key);
       o.log(JSON.stringify({ fn: "front", outcome: "error", reason: "tell_failed", error: error instanceof Error ? error.name : "unknown" }));
