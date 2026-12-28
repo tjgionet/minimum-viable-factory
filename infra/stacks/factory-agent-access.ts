@@ -43,6 +43,13 @@ function validate(c: AccessConfig): void {
   }
 }
 
+/** J-177: the service AWS bills a model as, which is not "Amazon Bedrock" but one of its own, by the model's name. */
+function billedAs(modelId: string): string {
+  const m = /anthropic\.claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?![0-9])/.exec(modelId);
+  if (m === null) throw new Error(`the service AWS bills "${modelId}" as is not known, so the spend alert would miss it`);
+  return `Claude ${m[1]![0]!.toUpperCase()}${m[1]!.slice(1)} ${m[2]}${m[3] === undefined ? "" : `.${m[3]}`} (Amazon Bedrock Edition)`;
+}
+
 /** Synthesizes the FactoryAgentAccess stack. Throws before generating anything if the config is invalid. */
 export function factoryAgentAccess(c: AccessConfig): Template {
   validate(c);
@@ -105,7 +112,8 @@ export function factoryAgentAccess(c: AccessConfig): Template {
         BudgetType: "COST",
         TimeUnit: "MONTHLY",
         BudgetLimit: { Amount: String(c.monthlyBudgetUsd), Unit: "USD" },
-        CostFilters: { Service: ["Amazon Bedrock"] },
+        CostFilters: { Service: ["Amazon Bedrock", ...new Set(c.modelIds.map(billedAs))] },
+        CostTypes: { IncludeCredit: false, IncludeRefund: false },
       },
       NotificationsWithSubscribers: [
         {

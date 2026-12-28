@@ -18,7 +18,7 @@ import { meteredCall } from "../product-owner/propose-run.ts";
 import { nextProductJob, parseProductJobs, productCriteriaOf, productStore, type ProductJob } from "./product-jobs.ts";
 import { attemptsReason, jobFacts } from "../store/attempts.ts";
 import { EARLIER_ATTEMPTS, factText, oneLineStrategy, sameStrategy, testsHash, type AttemptFact } from "../gate/attempt-fact.ts";
-import { checkJobPatch, JOB_PATCH_REFUSALS, plainPath, type JobPatch, type JobPatchRefusal, type Stage } from "./job-patch.ts";
+import { blankTest, checkJobPatch, JOB_PATCH_REFUSALS, plainPath, type JobPatch, type JobPatchRefusal, type Stage } from "./job-patch.ts";
 
 /** The product's main branch at one commit, as the agent job reads it. */
 export interface ProductSnapshot {
@@ -426,6 +426,14 @@ export async function proposeStage(o: {
     return p?.ok === true && p.strategy !== undefined && tried.some((t) => sameStrategy(t, p.strategy!)) ? p.strategy : undefined;
   };
 
+  // J-218: why files handed over are not taken, and what the agent is told; it has its turns left to do better.
+  const notTaken = (text: string): string | undefined => {
+    if (repeats(text) !== undefined) return "Not written: that approach was already tried and did not work. Choose a different one.";
+    const p = o.stage === "tests" ? parseFilesOutput(text) : undefined;
+    const blank = p?.ok === true ? blankTest(p.files) : undefined;
+    return blank === undefined ? undefined : `Not written: ${blank} is empty. Give the whole text of every file, with its tests.`;
+  };
+
   // The conversation (ADR-0031 point 6): each turn is one metered call; write_files ends it; the last turn must write.
   const reads: string[] = [];
   const refusedReads: string[] = [];
@@ -447,10 +455,10 @@ export async function proposeStage(o: {
     // A reply without calls is read as before: its output is write_files' input (J-106's models).
     if (response.calls === undefined) { output = response.output; break; }
     const write = response.calls.find((c) => c.name === FILES_TOOL.name);
-    if (write !== undefined && (turn === BUILD_TURNS || repeats(JSON.stringify(write.input)) === undefined)) { output = JSON.stringify(write.input); break; }
+    if (write !== undefined && (turn === BUILD_TURNS || notTaken(JSON.stringify(write.input)) === undefined)) { output = JSON.stringify(write.input); break; }
     turns.push({
       calls: response.calls,
-      results: response.calls.map((c) => c === write ? { id: c.id, text: "Not written: that approach was already tried and did not work. Choose a different one.", error: true as const } : c.name === READ_FILES_TOOL.name ? answerRead(c, ctx) : { id: c.id, text: `There is no tool ${JSON.stringify(c.name)}.`, error: true as const }),
+      results: response.calls.map((c) => c === write ? { id: c.id, text: notTaken(JSON.stringify(write!.input))!, error: true as const } : c.name === READ_FILES_TOOL.name ? answerRead(c, ctx) : { id: c.id, text: `There is no tool ${JSON.stringify(c.name)}.`, error: true as const }),
     });
   }
   if (output === undefined) return { ...refused(BUILD_REFUSALS.noProposal, `the builder proposed no files in ${BUILD_TURNS} turns`), ...read() };
