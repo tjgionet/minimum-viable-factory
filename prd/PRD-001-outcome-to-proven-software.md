@@ -473,7 +473,7 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Test: a criterion that is not proven and that no job in the product's graph pursues is listed, on the status page too; one that is proven, replaced, or pursued is not; a criterion of an unmet mandate is listed with its mandate, and not once the mandate is waived.
 
 ### J-187 The documents agree with kit 0.21.1 (ADR-0046, ADR-0050)
-- The factory's cited kit version (0.21.1, except kinds of proof), the row that defers those, and ADR-0050's criteria.
+- The factory's cited kit version (0.21.1, except kinds of proof) and ADR-0050's criteria.
 - Test: the consistency check passes with the kit version at 0.21.1.
 
 ### J-109 A design reviewer reads a proven UI job's screenshots (ADR-0026)
@@ -505,7 +505,6 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 | Mutation testing as a required check | V4 | Tooling per language is unproven (kit roadmap item 3). | Advisory: a run the owner starts tries small wrong changes to a product's code and records those its tests miss (J-172, tests/J-172). On the factory itself, by hand, recorded in the change's commit. | 2026-12-27, eleventh revisit at 159 delivered jobs, accepted by the owner: still deferred as a required check; no new evidence: no such run was started on Pong | 159 |
 | Agent evaluation sets per role | V7 | Needs past intents with known results. | Each role's model is pinned, and each agent's version is recorded on its work (ADR-0029), so a later evaluation can find what each version did. | 2026-12-27, eleventh revisit at 159 delivered jobs, accepted by the owner: still deferred; sign seen again: the product owner's and the reviewer's instructions changed (J-198, J-199, J-206, J-207), each with a test of their wording, and what they lacked was found in paid runs | 159 |
 | Static analysis and proof review for product jobs | V1, V5 | The type check (ADR-0027) catches what product code gets wrong today; a proof reviewer needs a first rule set. | A product job is proven by its tests (and, under ADR-0027, its type check). | 2026-12-27, eleventh revisit at 159 delivered jobs, accepted by the owner: still deferred (ADR-0027); mild evidence: a file that did not parse reached a product's pull request, and is now refused (J-197) | 159 |
-| Kinds of proof: a criterion's kind (`behavior`, `static`, `human`) sets its checks | V1, V5 | Nothing needs them yet. The reason and what brings them back are in ADR-0050 point 6. | Every product criterion passes every required check, and every mandate its static check (`src/proof/tree.ts`). | 2026-12-27, revisited at 155 delivered jobs, accepted by the owner: still deferred; sign not seen: four setup criteria of Pong's J-1 are close to code checks, but ordinary tests cover them, so none is stuck | 155 |
 
 Owner of every deferral: the repository owner. Each one is revisited when the factory has proven ten more jobs than at its last revisit, or sooner if its sign of a gap (kit SPEC section 12) appears; a check enforces this (ADR-0033, J-114). Proven jobs count the factory's own and each product's.
 
