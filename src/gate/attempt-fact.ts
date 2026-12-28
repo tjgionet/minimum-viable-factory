@@ -52,18 +52,49 @@ const lines = (text: string) => {
   return out;
 };
 
-/** The lines between before's and after's common start and end: removed ones, then added ones. */
-function fileDiff(path: string, before: string | undefined, after: string): string[] {
-  const a = before === undefined ? [] : lines(before);
-  const b = lines(after);
+/** The most line pairs compared to find what changed; a larger change is shown as one run. */
+const MAX_PAIRS = 9_000_000;
+
+/** Runs of changed lines, in order: from line `at` of a (from 0), `removed` lines of a gave way to `added`. */
+function changedRuns(a: readonly string[], b: readonly string[]): { at: number; removed: string[]; added: string[] }[] {
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
   let end = 0;
   while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  const x = a.slice(start, a.length - end);
+  const y = b.slice(start, b.length - end);
+  if (x.length === 0 && y.length === 0) return [];
+  if (x.length * y.length > MAX_PAIRS) return [{ at: start, removed: x, added: y }];
+  // common[i * w + j]: the most lines x from i and y from j have in common, in order.
+  const w = y.length + 1;
+  const common = new Uint32Array((x.length + 1) * w);
+  for (let i = x.length - 1; i >= 0; i--) {
+    for (let j = y.length - 1; j >= 0; j--) {
+      common[i * w + j] = x[i] === y[j] ? common[(i + 1) * w + j + 1]! + 1 : Math.max(common[(i + 1) * w + j]!, common[i * w + j + 1]!);
+    }
+  }
+  const runs: { at: number; removed: string[]; added: string[] }[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < x.length || j < y.length) {
+    if (i < x.length && j < y.length && x[i] === y[j]) { i++; j++; continue; }
+    const run = { at: start + i, removed: [] as string[], added: [] as string[] };
+    while ((i < x.length || j < y.length) && !(i < x.length && j < y.length && x[i] === y[j])) {
+      if (j >= y.length || (i < x.length && common[(i + 1) * w + j]! >= common[i * w + j + 1]!)) run.removed.push(x[i++]!);
+      else run.added.push(y[j++]!);
+    }
+    runs.push(run);
+  }
+  return runs;
+}
+
+/** A file's changed lines (J-210): each run's removed ones, then its added ones; a run after the first says where it starts. */
+function fileDiff(path: string, before: string | undefined, after: string): string[] {
   return [
     `--- ${path}${before === undefined ? " (new)" : ""}`,
-    ...a.slice(start, a.length - end).map((l) => `-${l}`),
-    ...b.slice(start, b.length - end).map((l) => `+${l}`),
+    ...changedRuns(before === undefined ? [] : lines(before), lines(after)).flatMap((r, n) => [
+      ...(n > 0 ? [`@@ line ${r.at + 1}`] : []), ...r.removed.map((l) => `-${l}`), ...r.added.map((l) => `+${l}`),
+    ]),
   ];
 }
 
