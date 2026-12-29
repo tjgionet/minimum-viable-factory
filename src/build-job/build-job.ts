@@ -16,7 +16,7 @@ import type { RunUsage } from "../store/graph-store.ts";
 import type { ReadState } from "../store/records.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
 import { nextProductJob, parseProductJobs, productCriteriaOf, productStore, type ProductJob } from "./product-jobs.ts";
-import { attemptsReason, jobFacts } from "../store/attempts.ts";
+import { refusedTests, type RefusedAttempt, attemptsReason, jobFacts } from "../store/attempts.ts";
 import { EARLIER_ATTEMPTS, factText, oneLineStrategy, sameStrategy, testsHash, type AttemptFact } from "../gate/attempt-fact.ts";
 import { notUsed, unusedFiles } from "./unused.ts";
 import { blankTest, checkJobPatch, JOB_PATCH_REFUSALS, plainPath, type JobPatch, type JobPatchRefusal, type Stage } from "./job-patch.ts";
@@ -284,7 +284,7 @@ const fileItem = (path: string, content: string): OutsideContent =>
   ({ label: "a file in the product repository (its path is the first line)", content: `${path}\n\n${content}` });
 
 /** The first prompt: instructions, the job, the brief's files and the index, within BRIEF_CHARS (ADR-0031 points 2, 3). */
-function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; snapshot: ProductSnapshot; scope: readonly string[]; brief: unknown; marker: string; previous?: AttemptFact; earlier?: readonly AttemptFact[]; ownerReason?: string }): string {
+function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; snapshot: ProductSnapshot; scope: readonly string[]; brief: unknown; marker: string; previous?: AttemptFact; earlier?: readonly AttemptFact[]; ownerReason?: string; refusedTests?: readonly RefusedAttempt[] }): string {
   const sizes = new Map<string, string>();
   for (const p of o.scope) {
     const c = o.snapshot.read(p);
@@ -304,6 +304,11 @@ function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; sna
       ...(o.previous !== undefined ? [{
         label: "Your previous attempt at this job was refused: what the product's CI reported, and the change it made",
         content: factText(o.previous, o.earlier ?? []),
+      }] : []),
+      // J-240: a test writer mends what the gate refused of the last tests.
+      ...(o.refusedTests?.length ? [{
+        label: "The last tests written for this job were refused: why. Do not write the same fault again",
+        content: o.refusedTests.map((r) => `- ${r.detail}`).join("\n"),
       }] : []),
       ...(o.ownerReason !== undefined ? [{
         label: "the product's owner. What the owner said when sending this job back for more attempts, or since: do it this way, within the criteria and the locked tests",
@@ -420,7 +425,8 @@ export async function proposeStage(o: {
       earlier = facts.slice(0, -1).filter((f) => f.testsSha256 === hash).slice(-EARLIER_ATTEMPTS);
     }
   }
-  const prompt = briefPrompt({ stage: o.stage, job, repository: o.repository, snapshot: o.snapshot, scope, brief, marker, ...(previous !== undefined ? { previous, earlier } : {}), ...(ownerReason !== undefined ? { ownerReason } : {}) });
+  const badTests = o.stage === "tests" ? (await refusedTests(await productStore(jobs, o.snapshot.records), job.id)).slice(-3) : [];
+  const prompt = briefPrompt({ stage: o.stage, refusedTests: badTests, job, repository: o.repository, snapshot: o.snapshot, scope, brief, marker, ...(previous !== undefined ? { previous, earlier } : {}), ...(ownerReason !== undefined ? { ownerReason } : {}) });
 
   // J-184 (ADR-0050 point 2): an approach already tried against these tests is not tried again.
   const tried = [...earlier, ...(previous !== undefined ? [previous] : [])].flatMap((f) => f.strategy ?? []);
