@@ -15,6 +15,7 @@ import { constraintsBlock, type Constraint } from "../planning/constraints.ts";
 import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
 import { ABOUT_ANOTHER, aboutAnother, criteriaOf, CRITERION_ID, servesProblem, shortenSubject, splitCriterion, undecidedPairs, type CriterionNode } from "../planning/criteria.ts";
 import { prdCriteria, prdJobs } from "../reviewer/reviewer.ts";
+import { checklist, readChecks, type Item } from "../reviewer/checklist.ts";
 import { prdFiles } from "../build-job/product-jobs.ts";
 import { createHash } from "node:crypto";
 import { parseOutcome } from "../outcomes/parse.ts";
@@ -174,7 +175,7 @@ function parseOutput(output: string): { ok: true; value: unknown } | Refused {
 
 function shape(value: unknown): { ok: true; proposal: Proposal } | Refused {
   const bad = (why: string) => refuse(REFUSALS.badProposal, why);
-  if (!exactKeys(value, ["repository", "prd", "jobs"])) return bad("the proposal must have exactly repository, prd and jobs");
+  if (!exactKeys(value, ["repository", "prd", "jobs"], ["covers"])) return bad("the proposal must have exactly repository, prd and jobs");
   if (typeof value["repository"] !== "string") return bad("repository must be a string");
   const prd = value["prd"];
   if (!exactKeys(prd, ["id", "title"])) return bad("prd must have exactly id and title");
@@ -376,6 +377,8 @@ export interface ProposeOptions {
   planning?: PlanningContext;
   /** The constraints every product must keep (J-130, ADR-0044), shown as one block. Without them, as before. */
   constraints?: readonly Constraint[];
+  /** J-241: the plan names the criteria that check each entry of the outcome's map. */
+  covers?: boolean;
 }
 
 /** The product owner's rules with the locked tests' index (J-123, ADR-0040). */
@@ -427,6 +430,25 @@ export const PRODUCT_OWNER_MAP_RULES = [
   "decision the owner has made: no criterion may contradict one, and one that no Done when line covers is said in a criterion",
   "of the job it concerns, which serves the closest line.",
 ].join("\n");
+
+/** J-241 (ADR-0055, ADR-0029): lesson from Pong v4's plan (run 52580582704), which had no rule for four entries of its map. */
+export const PRODUCT_OWNER_COVER_RULES = [
+  "Each entry of the map is listed below under an ID. Add one more field to your answer, \"covers\", that names for each ID the",
+  "criteria that check it, new or live: {\"S1\": \"J-4#2, J-9#1\", \"M1\": \"J-2#3\"}, where J-4#2 is the second criterion of J-4.",
+  "Read each one you name again: a test of it must fail if the entry is not kept. If none does, write the criterion first.",
+  "Only for an entry that no test could check, give \"nothing to test: <why>\".",
+].join("\n");
+export const COVER_RETRY_RULES = [
+  "Your previous answer, shown below, leaves entries of the outcome's map without a rule, named in the refusal. Answer again",
+  "with the whole answer: name the criteria that check each of them in \"covers\", and write the ones that are missing.",
+].join("\n");
+/** The entries of the map that the plan names no rule for, or names one that does not exist. */
+export function checkCovers(text: string, proposal: Proposal, live: ReadonlySet<string>, entries: readonly Item[]): { ok: true } | Refused {
+  const parsed = parseOutput(text), covers = parsed.ok ? (parsed.value as { covers?: unknown }).covers : undefined;
+  const rules = new Set([...live, ...proposal.jobs.flatMap((j) => j.criteria.map((_, i) => `${j.id}#${i + 1}`))]);
+  const { unanswered } = readChecks(entries, covers, [], rules);
+  return unanswered.length === 0 ? { ok: true } : refuse(REFUSALS.badProposal, `covers names no criterion for ${unanswered.map((i) => `${i.id} (${i.text})`).join("; ")}`.slice(0, 4000));
+}
 
 /** J-230 (ADR-0029): what a criterion may be, told to each agent that writes one. Lesson from Pong v3 (run 52428559205). */
 export const CRITERION_FORM_RULES = [
@@ -547,7 +569,9 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
     { label: `graph.md in ${repository}`, content: graph ?? "(none yet)" },
     ...(o.constraints !== undefined ? [constraintsBlock(o.constraints)] : []),
   ];
-  const base = [PRODUCT_OWNER_INSTRUCTIONS, CRITERION_FORM_RULES, ...(/^## Settled\s*$/im.test(o.outcome.text) ? [PRODUCT_OWNER_MAP_RULES] : [])].join("\n");
+  const entries = o.covers === true ? checklist(o.outcome.text, [], []) : [];
+  if (entries.length > 0) blocks.push({ label: "the entries of the map, by ID", content: entries.map((e) => `${e.id} ${e.text}`).join("\n") });
+  const base = [PRODUCT_OWNER_INSTRUCTIONS, CRITERION_FORM_RULES, ...(entries.length > 0 ? [PRODUCT_OWNER_COVER_RULES] : []), ...(/^## Settled\s*$/im.test(o.outcome.text) ? [PRODUCT_OWNER_MAP_RULES] : [])].join("\n");
   const instructions = o.constraints !== undefined ? `${base}\n${PRODUCT_OWNER_CONSTRAINT_RULES}` : base;
   let output: string;
   let live: CriterionNode[] = [];
@@ -584,9 +608,9 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
         { label: "the refusal", content: `${refusal.reason}: ${refusal.detail}` }], marker) });
   }
 
-  let badTag = false;
+  let badTag = false, uncovered = false;
   const check = (text: string) => {
-    badTag = false;
+    badTag = uncovered = false;
     const checked = checkProposal(text, { repository, factoryRepository: o.factoryRepository, productGraph });
     if (!checked.ok) return checked;
     if (adopted || usesServes(checked.proposal)) {
@@ -596,12 +620,15 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
     const pursued = checkPursuedIds(checked.proposal, liveIds);
     if (!pursued.ok) return pursued;
     const paired = checkPairs(checked.proposal, live);
-    return paired.ok ? checked : paired;
+    if (!paired.ok) return paired;
+    const covered = entries.length === 0 ? paired : checkCovers(text, checked.proposal, liveIds, entries);
+    uncovered = !covered.ok;
+    return covered.ok ? checked : covered;
   };
   let result = check(output);
   // J-230: a refusal for form is mended too. A second time only for another refusal: the same one twice is not getting better.
   for (let mends = 0, last = ""; mends < 2 && !result.ok && retry !== undefined && result.detail !== last; mends++) {
-    const rules = badTag ? PRODUCT_OWNER_TAG_RETRY_RULES : result.reason === REFUSALS.undecidedPair ? PRODUCT_OWNER_RETRY_RULES : result.reason === REFUSALS.badProposal ? FORM_RETRY_RULES : undefined;
+    const rules = badTag ? PRODUCT_OWNER_TAG_RETRY_RULES : uncovered ? COVER_RETRY_RULES : result.reason === REFUSALS.undecidedPair ? PRODUCT_OWNER_RETRY_RULES : result.reason === REFUSALS.badProposal ? FORM_RETRY_RULES : undefined;
     if (rules === undefined) break;
     last = result.detail;
     output = await retry(output.slice(0, MAX_OUTPUT_BYTES), result, rules);
