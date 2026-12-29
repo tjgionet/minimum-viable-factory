@@ -38,5 +38,13 @@
     "approvedBy": "owner",
     "reason": "The owner, in the build session: add 5 to finish version 3.",
     "on": "2026-12-29"
+  },
+  {
+    "product": "tjgionet/pong",
+    "extraUsd": 5,
+    "month": "2026-12",
+    "approvedBy": "owner",
+    "reason": "The owner, in the build session: add 5 to plan and review version 4.",
+    "on": "2026-12-29"
   }
 ]
