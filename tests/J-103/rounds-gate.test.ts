@@ -1,7 +1,7 @@
 // ADR-0025 (PRD-001 J-103): the gate enforces the review rounds when it writes the product's records, reading the
 // product's main and records itself; it trusts nothing the review job hands it.
 //   - recording a review is refused, writing nothing, if it read a job with tests on the product's main ("tested"),
-//     with evidence ("has_evidence"), or whose rounds are used ("waiting_for_owner", "rounds_used");
+//     with evidence ("has_evidence"), or whose rounds are used ("last_revision", "waiting_for_owner", "rounds_used");
 //   - a recorded review that opens or resolves anything leaves a review record naming the jobs it read;
 //   - send-back: only the owner (the user who started the workflow, matched to this factory's owner), with a reason,
 //     for a job waiting for the owner; it is one record in the product's records, and grants that job one more round;
@@ -73,7 +73,7 @@ test("after one recorded review the gate records the next one, with a review rec
 
   // That was every job's second round: a third review of any of them is refused.
   const third = await p.gate.recordChallenges(review(jobs.filter((j) => j.id === "J-2"), []));
-  assert.equal(!third.ok && third.reason, HOLDS.waitingForOwner);
+  assert.equal(!third.ok && third.reason, HOLDS.lastRevision);
 });
 
 test("only the owner, with a reason, sends back a job waiting for the owner, as one record; every refusal writes nothing", async () => {
@@ -150,9 +150,9 @@ test("a sent-back job gets exactly one more recorded review; the other jobs stil
   assert.ok(r.ok, JSON.stringify(r));
   assert.deepEqual(r.resolved, [...OPEN_NOW["J-2"]]);
   assert.equal(r.opened.length, 1);
-  // That was its extra round: the new gap waits for the owner.
+  // That was its extra round: the product owner's last revision settles the new gap (J-236).
   const after = await p.gate.recordChallenges(review([newJ2], []));
-  assert.equal(!after.ok && after.reason, HOLDS.waitingForOwner);
+  assert.equal(!after.ok && after.reason, HOLDS.lastRevision);
 });
 
 test("a review of a job whose rounds are used and whose challenges were all dismissed is refused as rounds_used", async () => {

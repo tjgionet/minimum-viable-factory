@@ -562,6 +562,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found with Pong v3, 2026-12-29: the owner added a line to an outcome that was already planned. The plan kept its own copy without it, no criterion could serve the line, and a revision may not touch the copy.
 - Test: an outcome whose Done when list differs from its plan's copy, and that changed after the last review, is reviewed again, once; a revision brings the copy up to the approved outcome, its criteria may serve the new lines, and the gate refuses a copy that is anything else.
 
+### J-236 The product owner settles what a last review raises (ADR-0025, ADR-0029)
+- Found with Pong v3 (run 52450996322, 2026-12-29): the nine challenges of a last review all waited for the owner, and none was a decision for them. The owner: "I shouldn't need to answer on the fireworks. The visibility requirement was clear in my first description."
+- Test: after a job's last review the next step is one more revision, and the console asks nothing; the product owner answers each challenge as changed, kept or the owner's, and one left out is mended; the gate records the answers once the criteria are on main, and refuses one that did not change what it says, or that sets a mandate aside; only a challenge left to the owner is asked, with what is to be decided; two such revisions that settle nothing wait for the owner.
+
 ### J-235 A criterion states its own fact (ADR-0042, ADR-0029)
 - Found with Pong v3 (run 52450996322, 2026-12-29): two lines of its outcome said "This replaces version 2's rule", and four of the reviewer's nine challenges said only that a new rule contradicts earlier ones its tag already named as replaced. The owner: "they should be independent facts".
 - Test: a criterion whose words speak of another criterion or rule is mended, in a plan and in a revision, while its tag may still name what it replaces; a challenge that only says a criterion contradicts what its job already replaces is left out and listed in the run's summary; the outcome's conversation is told the same.
