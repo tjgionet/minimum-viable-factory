@@ -14,9 +14,11 @@ export const SEND_BACKS_PATH = "enterprise/send-backs.json";
 export const FOLLOW_UPS_PATH = "enterprise/follow-ups.json";
 /** J-196: the owner's answers to the findings of one project's jobs, confirmed together. */
 export const ANSWERS_PATH = "enterprise/answers.json";
+/** J-232: the owner's yes to a new rule of a project that takes the place of earlier ones. */
+export const REPLACEMENTS_PATH = "enterprise/replacements.json";
 /** The file each answer's branch may change: answer/<name>-<hash>. */
-export const ANSWER_FILES: Readonly<Record<string, string>> = Object.freeze({ budgets: BUDGETS_PATH, waivers: WAIVERS_PATH, "send-backs": SEND_BACKS_PATH, "follow-ups": FOLLOW_UPS_PATH, runs: RUNS_PATH, answers: ANSWERS_PATH });
-export const ANSWER_BRANCH = /^answer\/(budgets|waivers|send-backs|follow-ups|runs|answers)-[0-9a-f]{32}$/;
+export const ANSWER_FILES: Readonly<Record<string, string>> = Object.freeze({ budgets: BUDGETS_PATH, waivers: WAIVERS_PATH, "send-backs": SEND_BACKS_PATH, "follow-ups": FOLLOW_UPS_PATH, runs: RUNS_PATH, answers: ANSWERS_PATH, replacements: REPLACEMENTS_PATH });
+export const ANSWER_BRANCH = /^answer\/(budgets|waivers|send-backs|follow-ups|runs|answers|replacements)-[0-9a-f]{32}$/;
 
 export const ANSWER_REFUSALS = {
   badRequest: "bad_request", notAllowed: "answer_not_allowed", badAmount: "bad_amount", badReason: "bad_reason", badDay: "bad_day",
@@ -25,12 +27,12 @@ export const ANSWER_REFUSALS = {
 export type AnswerRefusal = (typeof ANSWER_REFUSALS)[keyof typeof ANSWER_REFUSALS];
 const R = ANSWER_REFUSALS;
 
-export type EntryKind = "mandate" | "budget" | "job" | "follow-up" | "runs" | "stalled";
-export type AnswerKind = "waive" | "month" | "extra" | "send-back" | "accept" | "dismiss" | "stop" | "start";
-export const ALLOWED: Readonly<Record<EntryKind, readonly AnswerKind[]>> = Object.freeze({ mandate: ["waive"], budget: ["month", "extra"], job: ["send-back"], "follow-up": ["accept", "dismiss"], runs: ["stop", "start"], stalled: [] });
+export type EntryKind = "mandate" | "budget" | "job" | "follow-up" | "runs" | "stalled" | "replacement";
+export type AnswerKind = "waive" | "month" | "extra" | "send-back" | "accept" | "dismiss" | "stop" | "start" | "replace";
+export const ALLOWED: Readonly<Record<EntryKind, readonly AnswerKind[]>> = Object.freeze({ mandate: ["waive"], budget: ["month", "extra"], job: ["send-back"], "follow-up": ["accept", "dismiss"], runs: ["stop", "start"], stalled: [], replacement: ["replace"] });
 
 /** What an answer is about: an entry of the list. subject: the mandate, the month, the job or the follow-up. */
-export interface Question { id: string; kind: EntryKind; project: string; subject: string; /** Who may waive the mandate. */ owner?: string; /** The job's state it answers (src/reviewer/waiting.ts). */ waiting?: string; /** What the follow-up is, in words. */ title?: string }
+export interface Question { id: string; kind: EntryKind; project: string; subject: string; /** Who may waive the mandate. */ owner?: string; /** The job's state it answers (src/reviewer/waiting.ts), or the words of both rules (src/planning/replacements.ts). */ waiting?: string; /** What the follow-up is, in words. */ title?: string }
 /** The question an entry of the list asks: the entry without what is only shown, but for a follow-up's words, which its answer keeps. */
 export function questionOf(e: Question): Question {
   const { id, kind, project, subject, owner, waiting, title } = e;
@@ -41,13 +43,16 @@ export interface Answer { answer: unknown; usd?: unknown; reason?: unknown; expi
 export interface SendBack { product: string; job: string; waiting: string; approvedBy: string; reason: string; on: string }
 /** The owner's decision on one follow-up (src/store/follow-ups.ts). An accepted one is work to plan. */
 export interface FollowUpDecision { product: string; followUp: string; title: string; decision: "accept" | "dismiss"; approvedBy: string; reason: string; on: string }
+/** J-232: the owner's yes to one new rule. The gate applies it only while both rules read as they did. */
+export interface ReplacementYes { product: string; by: string; waiting: string; approvedBy: string; on: string }
 /** J-196: what the owner said of the findings of one project's jobs, in one confirmation. */
 export interface TogetherAnswers { product: string; answers: FindingAnswer[]; approvedBy: string; on: string }
-export interface AnswerChange { ok: true; file: string; path: string; entry: BudgetApproval | MandateWaiver | SendBack | FollowUpDecision | RunsDecision | TogetherAnswers; text: string; sha256: string }
+export interface AnswerChange { ok: true; file: string; path: string; entry: BudgetApproval | MandateWaiver | SendBack | FollowUpDecision | RunsDecision | TogetherAnswers | ReplacementYes; text: string; sha256: string }
 
 const REASON = "Set in the console when the month's budget was reached.";
 const PRODUCT = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const HEX32 = /^[0-9a-f]{32}$/;
+const CRITERION = /^J-[0-9]{1,6}#[0-9]{1,3}$/;
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const plain = (v: unknown): v is string => typeof v === "string" && v.trim() !== "" && v.length <= 1000 && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v);
 
@@ -67,6 +72,10 @@ export function answerChange(q: Question, a: Answer, now: Date): AnswerChange | 
     if (q.subject !== month) return refuse(R.entryChanged);
     const approval = { approvedBy: "owner", reason: REASON, on };
     return made("budgets", a.answer === "month" ? { product: q.project, monthlyUsd: usd, from: month, ...approval } : { product: q.project, extraUsd: usd, month, ...approval });
+  }
+  if (q.kind === "replacement") {
+    if (typeof q.waiting !== "string" || !HEX32.test(q.waiting) || !CRITERION.test(q.subject)) return refuse(R.badRequest);
+    return made("replacements", { product: q.project, by: q.subject, waiting: q.waiting, approvedBy: "owner", on });
   }
   if (!plain(a.reason)) return refuse(R.badReason);
   const reason = a.reason.trim();
@@ -124,6 +133,17 @@ export function parseTogether(text: string): TogetherAnswers[] {
   });
 }
 
+export function parseReplacements(text: string): ReplacementYes[] {
+  const list: unknown = JSON.parse(text);
+  if (!Array.isArray(list)) throw new Error("the replacements file is not a list");
+  return list.map((v) => {
+    const r = (v ?? {}) as Record<string, unknown>;
+    if (Object.keys(r).join() !== "product,by,waiting,approvedBy,on" || !PRODUCT.test(String(r["product"])) || !CRITERION.test(String(r["by"])) || !HEX32.test(String(r["waiting"])) ||
+      r["approvedBy"] !== "owner" || !isDay(String(r["on"]))) throw new Error(`the yes to ${String(r["by"])} in ${String(r["product"])} is not whole`);
+    return r as unknown as ReplacementYes;
+  });
+}
+
 export function parseSendBacks(text: string): SendBack[] {
   const list: unknown = JSON.parse(text);
   if (!Array.isArray(list)) throw new Error("the send-backs file is not a list");
@@ -176,6 +196,11 @@ export function withAnswer(before: string | undefined, c: { file: string; entry:
     // A finding may be answered again while no answer to it was applied; its ID changes when one is.
     return list.some((x) => JSON.stringify(x) === JSON.stringify(t)) ? undefined : asText([...list, t]);
   }
+  if (c.file === "replacements") {
+    const list = before === undefined ? [] : parseReplacements(before);
+    const r = c.entry as ReplacementYes;
+    return list.some((x) => same(x.product, r.product) && x.waiting === r.waiting) ? undefined : asText([...list, r]);
+  }
   if (c.file === "runs") {
     const list = before === undefined ? [] : parseRunsDecisions(before);
     const d = c.entry as RunsDecision;
@@ -201,6 +226,8 @@ export function isOneAnswer(file: string, before: string | undefined, after: str
         ? answerChange({ ...q, kind: "mandate", subject: String(entry["mandate"]), owner: o.owners.get(String(entry["mandate"])) ?? "" }, { answer: "waive", reason: entry["reason"], expires: entry["expires"] }, day)
       : file === "follow-ups"
         ? answerChange({ ...q, kind: "follow-up", subject: String(entry["followUp"]), title: entry["title"] }, { answer: entry["decision"], reason: entry["reason"] }, day)
+      : file === "replacements"
+        ? answerChange({ ...q, kind: "replacement", subject: String(entry["by"]), waiting: entry["waiting"] }, { answer: "replace" }, day)
       : file === "runs"
         ? answerChange({ ...q, kind: "runs", subject: "runs" }, { answer: entry["runs"], reason: entry["reason"] }, day)
         : answerChange({ ...q, kind: "job", subject: String(entry["job"]), waiting: entry["waiting"] }, { answer: "send-back", reason: entry["reason"] }, day);

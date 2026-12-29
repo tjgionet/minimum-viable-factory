@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
+import { applyReplacements } from "./replace-criterion.ts";
 import { applySendBacks, applyTogether } from "./send-backs.ts";
 
 const env = process.env;
@@ -12,8 +13,8 @@ const need = (name: string) => {
   return v.trim();
 };
 const read = (name: string) => { const file = new URL(`../../enterprise/${name}.json`, import.meta.url); return existsSync(file) ? readFileSync(file, "utf8") : undefined; };
-const sendBacks = read("send-backs"), answers = read("answers");
-if (sendBacks === undefined && answers === undefined) {
+const sendBacks = read("send-backs"), answers = read("answers"), replacements = read("replacements");
+if (sendBacks === undefined && answers === undefined && replacements === undefined) {
   console.log("No send-back was ever decided.");
 } else {
   const appId = Number(need("GATE_APP_ID"));
@@ -22,7 +23,7 @@ if (sendBacks === undefined && answers === undefined) {
     "--query", "SecretString", "--output", "text"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   if (r.status !== 0) throw new Error(`reading ${GATE_SECRET_ID} failed: ${(r.stderr || "").trim().split("\n")[0]}`);
   const app = { fetch: globalThis.fetch as any, appId, privateKey: r.stdout, factoryRepository: need("GITHUB_REPOSITORY"), now: () => new Date() }, log = (line: string) => console.log(line);
-  const done = await applySendBacks(app, sendBacks, log), together = await applyTogether(app, answers, log);
-  console.log(`Sent back ${done.sent.length}; answered together ${together.done.length}; failed ${done.failed.length + together.failed.length}.`);
-  if (done.failed.length + together.failed.length > 0) process.exit(1);
+  const done = await applySendBacks(app, sendBacks, log), together = await applyTogether(app, answers, log), yes = await applyReplacements(app, replacements, log);
+  console.log(`Sent back ${done.sent.length}; answered together ${together.done.length}; new rules approved ${yes.done.length}; failed ${done.failed.length + together.failed.length + yes.failed.length}.`);
+  if (done.failed.length + together.failed.length + yes.failed.length > 0) process.exit(1);
 }

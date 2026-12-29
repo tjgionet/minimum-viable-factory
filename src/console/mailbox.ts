@@ -7,10 +7,12 @@ import { byFault, followUps } from "../store/follow-ups.ts";
 import type { ChatLedger } from "./chat-budget.ts";
 import { bindsProducts, parseOnProducts, parseRequirement, requirementOwner, type EnterpriseMandate } from "../enterprise/mandate-text.ts";
 import { parseWaivers, waiversFor, type MandateWaiver } from "../enterprise/waiver-text.ts";
+import { forOutcomeOwner } from "./now.ts";
 import { factoryFiles } from "./factory-files.ts";
 import { mandateStatus } from "../proof/tree.ts";
 import { monthBudget, type BudgetApproval } from "../run/month-budget.ts";
 import { lastDecision, parseRunsDecisions, type RunsDecision } from "../run/runs-control.ts";
+import { openReplacements } from "../planning/replacements.ts";
 import { stalledSteps } from "../coordinator/stalled.ts";
 import { openFindings, waitingJobs, type Finding } from "../reviewer/waiting.ts";
 
@@ -112,6 +114,13 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
           evidence: [...f.evidence, ...more.flatMap((x) => x.evidence.map((e, i) => (i === 0 ? { ...e, text: `${x.title}: ${e.text}` } : e)))],
         }));
       }
+      // J-232 (ADR-0042): a new rule that would take the place of earlier ones. What the product does is the outcome owner's to say.
+      for (const r of await openReplacements(store)) {
+        out.push(entry({ kind: "replacement", project, subject: r.by, waiting: r.id }, r.id, {
+          title: "A new rule would replace an old one", blocked: `${r.by.split("#")[0]} is not built until you say yes. To keep the old rule instead, say so where you ask for something.`,
+          evidence: [{ text: `New rule: ${r.text}`, by: "ai" }, ...r.replaces.map((o) => ({ text: `Old rule, ${o.id}: ${o.text}`, by: "ai" as const }))],
+        }));
+      }
       // J-193 (ADR-0053): a step that was paid for again and again and recorded nothing is not started again by the factory.
       for (const s of await stalledSteps(store)) {
         out.push(entry({ kind: "stalled", project, subject: s.step }, s.runs, {
@@ -176,7 +185,7 @@ export async function tellOwner(o: { mailbox: Mailbox; told: Told; send(subject:
     try {
       // SNS takes a subject of ASCII letters, under 100 of them. The rest is on the console's own page, behind the sign-in.
       await o.send(`Factory: ${e.project} waits for you (${e.subject})`.replace(/[^\x20-\x7e]/g, "?").slice(0, 99),
-        `${e.project}\n${e.kind === "mandate" ? `A requirement is not met: ${e.subject}` : e.kind === "budget" ? `The budget for ${e.subject} needs your decision` : e.kind === "follow-up" ? "A fault was found that may need follow-up work" : e.kind === "stalled" ? "The factory stopped, because a step did nothing each time" : `${e.subject} waits for your decision`}\n\nSee the evidence and answer it in the console:\n${o.url}?view=manager\n`);
+        `${e.project}\n${e.kind === "mandate" ? `A requirement is not met: ${e.subject}` : e.kind === "budget" ? `The budget for ${e.subject} needs your decision` : e.kind === "follow-up" ? "A fault was found that may need follow-up work" : e.kind === "stalled" ? "The factory stopped, because a step did nothing each time" : e.kind === "replacement" ? "A new rule would replace an old one, and waits for your yes" : `${e.subject} waits for your decision`}\n\nSee the evidence and answer it in the console:\n${o.url}?view=${forOutcomeOwner(e) ? `owner&project=${encodeURIComponent(e.project)}` : "manager"}\n`);
     } catch (error) {
       unsent.push(e.key);
       o.log(JSON.stringify({ fn: "front", outcome: "error", reason: "tell_failed", error: error instanceof Error ? error.name : "unknown" }));

@@ -21,6 +21,9 @@ export const LEGEND = `<p class="legend"><span class="by" data-by="ai">AI sugges
 /** Nothing waits for a follow-up; work waits for every other entry. */
 export const canWait = (e: Pick<Entry, "kind">): boolean => e.kind === "follow-up";
 
+/** Whose question it is (ADR-0049 point 8): what the product does is the outcome owner's; money, runs and mandates the manager's. */
+export const forOutcomeOwner = (e: Pick<Entry, "kind">): boolean => e.kind === "replacement";
+
 interface Now { tone: Tone; title: string; says: string; bar?: { of: number; done: number }; does?: { href: string; text: string; away?: boolean }[] }
 
 function band(n: Now): string {
@@ -34,14 +37,14 @@ export function ownerNow(o: { repository: string; status: FactoryStatus | null; 
   const name = shortName(o.repository);
   if (o.status === null) return band({ tone: "quiet", title: `${name} could not be read`, says: "Nothing is wrong with it as far as anyone knows. Load the page again in a minute." });
   const mine = <T extends { project: string }>(l: readonly T[]) => l.filter((e) => e.project.toLowerCase() === o.repository.toLowerCase());
-  const waits = o.mailbox === undefined ? 0 : mine(o.mailbox.entries).filter((e) => !canWait(e)).length;
+  const held = o.mailbox === undefined ? [] : mine(o.mailbox.entries).filter((e) => !canWait(e)), waits = held.length, here = held.some(forOutcomeOwner);
   const stopped = o.mailbox?.controls !== undefined && mine(o.mailbox.controls).some((c) => c.answers.includes("start"));
   const of = o.status.jobs.length, done = o.status.jobs.filter((j) => j.proven).length, bar = { of, done };
   const preview = o.results?.outcomes.map((x) => x.result?.preview ?? null).filter((p): p is string => p !== null).at(-1);
   const open = preview === undefined ? [] : [{ href: preview, text: `Open ${name}`, away: true }];
   const answers = `/?${new URLSearchParams({ view: "manager", project: o.repository })}#mailbox`;
   const parts = of === 0 ? "" : `${done} of ${count(of, "part")} built and proven.`;
-  if (waits > 0) return band({ tone: "need", title: `${name} needs you`, says: `${count(waits, "decision")} ${waits === 1 ? "is" : "are"} holding up its work. ${parts}`.trim(), bar, does: [{ href: answers, text: waits === 1 ? "Answer it" : "Answer them" }, ...open] });
+  if (waits > 0) return band({ tone: "need", title: `${name} needs you`, says: `${count(waits, "decision")} ${waits === 1 ? "is" : "are"} holding up its work. ${parts}`.trim(), bar, does: [{ href: here ? "#yours" : answers, text: waits === 1 ? "Answer it" : "Answer them" }, ...open] });
   if (of === 0) return band({ tone: "quiet", title: `${name} has nothing to build yet`, says: "Say what it should do. The factory plans it, builds it and tests it.", does: [{ href: "#chat", text: "Say what you want" }] });
   if (done < of && stopped) return band({ tone: "need", title: `${name} is stopped`, says: `You stopped its automatic runs. ${parts}`, bar, does: [{ href: answers.replace("#mailbox", "#runs"), text: "Start them again" }, ...open] });
   if (done < of) return band({ tone: "go", title: `${name} is being built`, says: `${parts} You have nothing to do.`, bar, does: open });
@@ -51,10 +54,14 @@ export function ownerNow(o: { repository: string; status: FactoryStatus | null; 
 /** The factory manager's: how many decisions work waits for, in every project. */
 export function managerNow(m: Mailbox | undefined): string {
   if (m === undefined) return band({ tone: "quiet", title: "What needs you could not be read", says: "Load the page again in a minute." });
-  const now = m.entries.filter((e) => !canWait(e)), later = m.entries.length - now.length;
+  const owners = m.entries.filter(forOutcomeOwner), now = m.entries.filter((e) => !canWait(e) && !forOutcomeOwner(e)), later = m.entries.length - now.length - owners.length;
   const rest = later === 0 ? "" : ` ${count(later, "suggestion")} can wait.`;
   const names = [...new Set(now.map((e) => shortName(e.project)))].join(" and ");
   if (now.length > 0) return band({ tone: "need", title: `${count(now.length, "decision")} ${now.length === 1 ? "needs" : "need"} you`, says: `Work on ${names} waits for ${now.length === 1 ? "it" : "them"}.${rest}`, does: [{ href: "#mailbox", text: now.length === 1 ? "Decide" : "Start with the first" }] });
+  if (owners.length > 0) {
+    const of = [...new Set(owners.map((e) => e.project))];
+    return band({ tone: "need", title: `${count(owners.length, "question")} for the outcome owner`, says: `Nothing here needs you, but ${of.map(shortName).join(" and ")} waits for a yes to a new rule.${rest}`, does: of.map((p) => ({ href: `/?${new URLSearchParams({ view: "owner", project: p })}#yours`, text: `Answer for ${shortName(p)}` })) });
+  }
   if (m.unread.length > 0) return band({ tone: "quiet", title: "Not everything could be read", says: `${m.unread.map(shortName).join(" and ")} could not be read. Nothing else needs you.${rest}` });
   return band({ tone: "done", title: "Nothing needs you", says: `No work is waiting for a decision.${rest}`, ...(later === 0 ? {} : { does: [{ href: "#later", text: "See the suggestions" }] }) });
 }
