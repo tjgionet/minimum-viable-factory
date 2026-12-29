@@ -1,0 +1,9 @@
+[
+  {
+    "product": "tjgionet/pong",
+    "runs": "stop",
+    "approvedBy": "owner",
+    "reason": "The owner, in the build session: pause until the new ball-speed rules are merged.",
+    "on": "2026-12-29"
+  }
+]
