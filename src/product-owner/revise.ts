@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
 import type { MeteredCall } from "../run/run.ts";
 import type { GraphStore } from "../store/graph-store.ts";
-import { MAX_CRITERION, MAX_LIST } from "./product-owner.ts";
+import { badLines, CRITERION_FORM_RULES, FORM_RETRY_RULES, MAX_CRITERION, MAX_LIST } from "./product-owner.ts";
 import { servesProblem, shortenSubject } from "../planning/criteria.ts";
 import { doneWhenOf } from "../planning/prd.ts";
 
@@ -214,7 +214,7 @@ export function reviseCriteria(prd: string, revisions: readonly { id: string; cr
     if (kept.length === 0) return refuse(REVISE_REFUSALS.missingCriterion, `${r.id} would have no acceptance criterion`);
     if (r.criteria.length > MAX_LIST) return refuse(REVISE_REFUSALS.badCriterion, `${r.id} has more than ${MAX_LIST} criteria`);
     if (!r.criteria.every((c) => singleLine(c, MAX_CRITERION))) {
-      return refuse(REVISE_REFUSALS.badCriterion, `each of ${r.id}'s criteria must be one non-empty line of at most ${MAX_CRITERION} characters`);
+      return refuse(REVISE_REFUSALS.badCriterion, `each of ${r.id}'s criteria must be one non-empty line of at most ${MAX_CRITERION} characters: ${badLines(r.id, r.criteria)}`);
     }
   }
   const replace = new Map(revisions.map((r) => [r.id, r.criteria.map((c) => `- ${c.trim()}`)]));
@@ -240,6 +240,7 @@ function exactKeys(v: unknown, keys: readonly string[]): v is Record<string, unk
   return own.length === keys.length && keys.every((k) => own.includes(k));
 }
 
+const TOO_MUCH = "must have exactly";
 /** Parses the model's output strictly: one {"jobs": [{"id", "criteria"}]} object. A single ```json fence is allowed. */
 export function parseRevision(output: string): { ok: true; jobs: { id: string; criteria: string[] }[] } | ReviseRefused {
   const bad = (why: string) => refuse(REVISE_REFUSALS.badRevision, why);
@@ -253,12 +254,14 @@ export function parseRevision(output: string): { ok: true; jobs: { id: string; c
   } catch {
     return bad("the output is not one JSON object");
   }
-  if (!exactKeys(value, ["jobs"])) return bad("the output must have exactly jobs");
+  if (!exactKeys(value, ["jobs"])) return bad(`the output ${TOO_MUCH} jobs`);
   const list = value["jobs"];
   if (!Array.isArray(list) || list.length === 0 || list.length > MAX_JOBS) return bad(`jobs must be a list of 1 to ${MAX_JOBS} jobs`);
   const jobs: { id: string; criteria: string[] }[] = [];
   for (const [n, j] of list.entries()) {
-    if (!exactKeys(j, ["id", "criteria"])) return bad(`job ${n + 1} must have exactly id and criteria`);
+    // J-230: a field left out is a slip to mend; one too many asks for a change the reviser may not make.
+    if (typeof j === "object" && j !== null && Object.keys(j).every((k) => k === "id" || k === "criteria") && !exactKeys(j, ["id", "criteria"])) return bad(`job ${n + 1} leaves out ${"id" in j ? "criteria" : "id"}`);
+    if (!exactKeys(j, ["id", "criteria"])) return bad(`job ${n + 1} ${TOO_MUCH} id and criteria`);
     if (typeof j["id"] !== "string" || !JOB_ID.test(j["id"])) return bad(`job ${n + 1}'s id must look like J-n`);
     const criteria = j["criteria"];
     if (!Array.isArray(criteria) || !criteria.every((c) => typeof c === "string")) return bad(`${j["id"]}'s criteria must be a list of strings`);
@@ -350,19 +353,21 @@ export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: R
     ...(reasons.length === 0 ? [] : [{ label: "the owner's reasons for sending jobs back", content: JSON.stringify(reasons, null, 2) }]),
   ];
   const named = prdNamesLines(o.prd.text);
-  const rules = named ? `${REVISER_INSTRUCTIONS}\n${REVISER_TAG_RULES}` : REVISER_INSTRUCTIONS;
+  const rules = `${REVISER_INSTRUCTIONS}\n${CRITERION_FORM_RULES}${named ? `\n${REVISER_TAG_RULES}` : ""}`;
   const ask = async (instructions: string, shown: typeof blocks): Promise<string> => {
     if (o.planning === undefined) return (await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, shown, marker) })).output;
     const prompt = buildPrompt(`${instructions}\n${REVISER_PLANNING_RULES}`, [...shown, indexBlock(o.planning)], marker);
     return planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
   };
   const check = (output: string) => checkRevisionOutput(output, { prd: o.prd.text, challenged, proven: o.proven });
-  const output = await ask(rules, blocks);
+  let output = await ask(rules, blocks);
   let checked = check(output);
-  // J-206: a tag is a matter of form, so it gets one more answer; any other refusal stands.
-  if (!checked.ok && checked.detail.startsWith(TAGS_TO_MEND)) {
-    checked = check(await ask(`${rules}\nYour previous answer, shown below, was refused. Answer again, changed only to mend what the refusal names.`,
-      [...blocks, { label: "your previous answer", content: output.slice(0, MAX_OUTPUT_BYTES) }, { label: "why it was refused", content: checked.detail }]));
+  // J-206, J-230: a matter of form gets one more answer, and a second one only for another refusal; any other refusal stands.
+  const form = (r: ReviseRefused) => r.reason === REVISE_REFUSALS.badCriterion || (r.reason === REVISE_REFUSALS.badRevision && !r.detail.includes(TOO_MUCH));
+  for (let mends = 0, last = ""; mends < 2 && !checked.ok && form(checked) && checked.detail !== last; mends++) {
+    last = checked.detail;
+    output = await ask(`${rules}\n${FORM_RETRY_RULES}`, [...blocks, { label: "your previous answer", content: output.slice(0, MAX_OUTPUT_BYTES) }, { label: "why it was refused", content: checked.detail }]);
+    checked = check(output);
   }
   if (!checked.ok) return checked;
   return {
