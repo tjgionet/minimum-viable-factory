@@ -27,6 +27,7 @@ import { prdPathFor } from "../reviewer/review-run.ts";
 import { prdJobs } from "../reviewer/reviewer.ts";
 import { checkRevision, openCriteriaChallenges, sha256Hex, type RevisionPatch } from "../product-owner/revise.ts";
 import { reviewHolds } from "../reviewer/rounds.ts";
+import { doneWhenOf } from "../planning/prd.ts";
 import { testedJobs } from "./product-records.ts";
 
 /** The reason codes (ADR-0015), besides src/product-owner/revise.ts REVISE_REFUSALS, which checkRevision gives. */
@@ -64,7 +65,8 @@ class Refusal extends Error {
   }
 }
 
-export function revisionWriter(o: GateAppOptions) {
+/** outcome: an approved outcome on this factory's main, so a revision can bring the PRD's copy of its Done when list up to it (J-234). */
+export function revisionWriter(o: GateAppOptions & { outcome?: (file: string) => string | undefined }) {
   const { granted, repositoryClient, botLogin } = gateAppClient(o);
 
   /** Everything the gate checks against the product's main and records, before it writes and again before it merges. */
@@ -119,7 +121,7 @@ export function revisionWriter(o: GateAppOptions) {
     } catch (e) {
       throw new Refusal(REVISION_WRITER_REFUSALS.badProductGraph, `the product's records: ${(e as Error).message}`);
     }
-    const checked = checkRevision(prd.text, patch.content, { challenged, proven });
+    const checked = checkRevision(prd.text, patch.content, { challenged, proven, doneWhen: doneWhenOf(o.outcome?.(patch.outcome) ?? "") });
     if (!checked.ok) throw new Refusal(checked.reason, checked.detail);
     if (JSON.stringify(checked.revised) !== JSON.stringify(patch.jobs)) {
       throw new Refusal(REVISION_WRITER_REFUSALS.badPatch, `the patch says it revises ${patch.jobs.join(", ")}, but it changes ${checked.revised.join(", ")}`);

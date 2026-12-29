@@ -91,6 +91,19 @@ export function resolvePursued(jobs: readonly ReviewedJob[], prdTexts: Iterable<
   });
 }
 
+/** J-234: the PRD with its copy of the outcome's "Done when" list brought up to the outcome. One without the list stays as it is. */
+export function withDoneWhen(text: string, doneWhen: readonly string[]): string {
+  const lines = text.split("\n");
+  const at = lines.findIndex((l) => /^##\s+Done when\s*$/i.test(l));
+  if (at < 0 || doneWhen.length === 0) return text;
+  const end = lines.findIndex((l, i) => i > at && /^#{1,3}\s/.test(l));
+  const old = lines.slice(at + 1, end < 0 ? undefined : end);
+  const items = old.flatMap((l, i) => (/^\s*-\s+\S/.test(l) ? [i] : []));
+  if (items.length === 0) return text;
+  const list = [...old.slice(0, items[0]), ...doneWhen.map((d) => `- ${d}`), ...old.slice(items.at(-1)! + 1)];
+  return [...lines.slice(0, at + 1), ...list, ...(end < 0 ? [] : lines.slice(end))].join("\n");
+}
+
 /** J-133: a PRD's "## Done when" lines, in order, as the outcome gave them. */
 export function doneWhenOf(text: string): string[] {
   const lines = text.split(/\r?\n/);

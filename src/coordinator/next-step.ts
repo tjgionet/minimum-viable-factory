@@ -9,6 +9,7 @@ import { openCriteriaChallenges } from "../product-owner/revise.ts";
 import { prdPathFor } from "../reviewer/review-run.ts";
 import { prdJobs } from "../reviewer/reviewer.ts";
 import { REVIEW_RECORD, SEND_BACK_RECORD, reviewHolds } from "../reviewer/rounds.ts";
+import { doneWhenOf } from "../planning/prd.ts";
 import { nextFault } from "../search/fault.ts";
 import { agentWork } from "../store/agent-work.ts";
 import { deliveredJobIds } from "../store/deliveries.ts";
@@ -21,6 +22,8 @@ export interface ProjectState {
   product: string;
   /** The project's approved outcomes, oldest first. */
   outcomes: readonly string[];
+  /** An approved outcome as it is now, and when it last changed (J-234). */
+  approved?(outcome: string): { text: string; at: string } | undefined;
   /** graph.md on the project's main, and its PRDs. Undefined until its first outcome is planned. */
   graph: string | undefined;
   prd(path: string): string | undefined;
@@ -63,8 +66,12 @@ export async function nextStep(p: ProjectState): Promise<Step | { none: string }
     for (const j of jobs) if (await p.tested(j)) tested.add(j);
     const { held } = await reviewHolds(p.store, jobs, tested);
     const free = jobs.filter((j) => !held.has(j));
+    // J-234: an outcome changed after its plan was made is read again beside it, once.
+    const approved = p.approved?.(outcome);
+    const edited = approved !== undefined && doneWhenOf(approved.text).join("\n") !== doneWhenOf(text).join("\n") ? approved.at : undefined;
     if (free.length === 0) continue;
     const changed = (j: string) => last([
+      edited,
       ...works.filter((w) => w.jobs.includes(j) && (w.role === "product-owner" || w.role === "reviser")).map((w) => w.at),
       ...nodes.filter((n) => n.kind === SEND_BACK_RECORD && n.payload?.["jobId"] === j).map((n) => String(n.payload!["at"])),
     ]);

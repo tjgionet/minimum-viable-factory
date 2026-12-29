@@ -21,7 +21,7 @@ import type { MeteredCall } from "../run/run.ts";
 import type { GraphStore } from "../store/graph-store.ts";
 import { badLines, CRITERION_FORM_RULES, FOR_OWNER, forOwner, FORM_RETRY_RULES, MAX_CRITERION, MAX_LIST } from "./product-owner.ts";
 import { servesProblem, shortenSubject, splitCriterion } from "../planning/criteria.ts";
-import { doneWhenOf, prdJobs } from "../planning/prd.ts";
+import { doneWhenOf, prdJobs, withDoneWhen } from "../planning/prd.ts";
 
 /** The reason codes (ADR-0015). */
 export const REVISE_REFUSALS = {
@@ -165,18 +165,19 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
  * Checks a revised PRD against the PRD it revises. Code decides (V6). The gate runs this again on the patch before
  * it applies it, with the challenges and proof it reads itself from the product's records.
  */
-export function checkRevision(before: string, after: string, ctx: { challenged: readonly string[]; proven: readonly string[]; /** The other jobs' criteria, where they are known (J-233). */ earlier?: readonly string[] }):
+export function checkRevision(before: string, after: string, ctx: { challenged: readonly string[]; proven: readonly string[]; /** The other jobs' criteria, where they are known (J-233). */ earlier?: readonly string[]; /** The approved outcome's Done when lines: the PRD's copy may become exactly these (J-234). */ doneWhen?: readonly string[] }):
   { ok: true; revised: string[] } | ReviseRefused {
   const b = sections(before);
   if (!b.ok) return refuse(REVISE_REFUSALS.badProductGraph, b.detail);
   if (Buffer.byteLength(after, "utf8") > MAX_PRD_BYTES) return refuse(REVISE_REFUSALS.outsideCriteria, `the revised PRD is over ${MAX_PRD_BYTES} bytes`);
   const a = sections(after);
   if (!a.ok) return refuse(REVISE_REFUSALS.outsideCriteria, a.detail);
-  if (!sameList(a.s.skeleton, b.s.skeleton)) {
+  const current = sections(withDoneWhen(before, ctx.doneWhen ?? []));
+  if (!sameList(a.s.skeleton, b.s.skeleton) && !(current.ok && sameList(a.s.skeleton, current.s.skeleton))) {
     return refuse(REVISE_REFUSALS.outsideCriteria, "the revision changes the PRD outside the challenged jobs' criteria lists");
   }
   // J-195: where the PRD names the lines its criteria serve, a revised criterion names one too.
-  const lines = doneWhenOf(before).length;
+  const lines = doneWhenOf(after).length;
   const named = prdNamesLines(before);
   const revised: string[] = [];
   const tags: string[] = [];
@@ -282,7 +283,7 @@ export function parseRevision(output: string): { ok: true; jobs: { id: string; c
 }
 
 /** Checks the model's output against the PRD, the open challenges and the proof, and returns the PRD's new text. */
-export function checkRevisionOutput(output: string, ctx: { prd: string; challenged: readonly string[]; proven: readonly string[]; earlier?: readonly string[] }):
+export function checkRevisionOutput(output: string, ctx: { prd: string; challenged: readonly string[]; proven: readonly string[]; earlier?: readonly string[]; doneWhen?: readonly string[] }):
   { ok: true; content: string; revised: string[] } | ReviseRefused {
   const parsed = parseRevision(output);
   if (!parsed.ok) return parsed;
@@ -290,7 +291,7 @@ export function checkRevisionOutput(output: string, ctx: { prd: string; challeng
     if (ctx.proven.includes(j.id)) return refuse(REVISE_REFUSALS.provenJob, `${j.id} is proven; a proven job's criteria are never revised`);
     if (!ctx.challenged.includes(j.id)) return refuse(REVISE_REFUSALS.notChallenged, `${j.id} has no open criteria challenge; only a challenged job is revised`);
   }
-  const built = reviseCriteria(ctx.prd, parsed.jobs);
+  const built = reviseCriteria(withDoneWhen(ctx.prd, ctx.doneWhen ?? []), parsed.jobs);
   if (!built.ok) return built;
   const checked = checkRevision(ctx.prd, built.content, ctx);
   if (!checked.ok) return checked;
@@ -362,11 +363,13 @@ export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: R
   const challenged = [...new Set(o.challenges.map((c) => c.job))].filter((j) => !o.proven.includes(j));
   const reasons = (o.ownerReasons ?? []).filter((r) => challenged.includes(r.job)).map((r) => ({ job: r.job, reason: r.reason }));
   const marker = o.marker ?? newMarker();
+  // J-234: an outcome changed after its plan was made is planned against as it is now.
+  const doneWhen = doneWhenOf(o.outcome.text), prdNow = withDoneWhen(o.prd.text, doneWhen);
   const here = new Set(prdJobs(o.prd.text).map((j) => j.id));
   const earlier = o.live?.filter((c) => !here.has(c.job));
   const blocks = [
     { label: `the outcome ${o.outcome.file}`, content: o.outcome.text },
-    { label: `${o.prd.path} in ${o.repository}`, content: o.prd.text },
+    { label: `${o.prd.path} in ${o.repository}`, content: prdNow },
     {
       label: "the reviewer's open challenges",
       content: JSON.stringify(o.challenges.filter((c) => challenged.includes(c.job)).map((c) => ({ job: c.job, missing: c.missing, why: c.why })), null, 2),
@@ -381,7 +384,7 @@ export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: R
     const prompt = buildPrompt(`${instructions}\n${REVISER_PLANNING_RULES}`, [...shown, indexBlock(o.planning)], marker);
     return planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
   };
-  const check = (output: string) => checkRevisionOutput(output, { prd: o.prd.text, challenged, proven: o.proven, ...(earlier === undefined ? {} : { earlier: earlier.map((c) => c.id) }) });
+  const check = (output: string) => checkRevisionOutput(output, { prd: o.prd.text, challenged, proven: o.proven, doneWhen, ...(earlier === undefined ? {} : { earlier: earlier.map((c) => c.id) }) });
   let output = await ask(rules, blocks);
   let checked = check(output);
   // J-206, J-230: a matter of form gets one more answer, and a second one only for another refusal; any other refusal stands.

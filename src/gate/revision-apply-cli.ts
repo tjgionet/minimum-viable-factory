@@ -5,7 +5,7 @@
 // applies it to its product repository as one pull request and merges it once its checks pass.
 // The key is read into memory from Secrets Manager and never printed or written.
 import { spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { decodeRevisionPatch } from "../product-owner/revise.ts";
 import { revisionWriter } from "./revision-writer.ts";
 import { applyAndMerge } from "./product-apply.ts";
@@ -28,7 +28,8 @@ if (r.status !== 0) throw new Error(`reading ${GATE_SECRET_ID} failed: ${(r.stde
 const privateKey = r.stdout;
 
 const app = { fetch: globalThis.fetch as any, appId, privateKey, factoryRepository: need("GITHUB_REPOSITORY"), now: () => new Date() };
-const writer = revisionWriter(app);
+// The patch's outcome is a file in outcomes/ (decodeRevisionPatch), read from this checkout of the factory's main.
+const writer = revisionWriter({ ...app, outcome: (file) => (existsSync(file) ? readFileSync(file, "utf8") : undefined) });
 const result = await applyAndMerge({
   writer, patch, attempts: 40, pollMs: 15_000,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
