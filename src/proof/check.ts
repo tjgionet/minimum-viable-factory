@@ -32,6 +32,7 @@ export async function proofVerdict(store: GraphStore, requiredChecks: readonly C
   const proven = new Set(await provenCriterionIds(store, requiredChecks, now));
   const replaced = await replacedCriteria(store as never);
   for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
+    if (c.status === "superseded") continue; // J-237: a revision removed it, and only the records still name it
     if (replaced.has(c.id) || proven.has(c.id) || allow.has(c.id)) continue;
     const tested = (await store.listEdges({ kind: "proves", dst: c.id })).length > 0;
     summary.push(`${c.id} is ${tested ? "not proven: a test naming it is red or has not run" : "not proven: no test names it"}`);

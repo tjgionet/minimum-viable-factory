@@ -11,7 +11,7 @@ export async function criteriaWithoutTests(store: GraphStore): Promise<string[]>
   const replaced = await replacedCriteria(store as never);
   const out: string[] = [];
   for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
-    if (replaced.has(c.id)) continue;
+    if (c.status === "superseded" || replaced.has(c.id)) continue;
     const job = String(c.payload?.["job"]);
     // J-135: a criterion by source has no job of its own; a test proves it directly.
     if ((await store.listEdges({ kind: "proves", dst: job })).length === 0 && (await store.listEdges({ kind: "proves", dst: c.id })).length === 0) out.push(c.id);
@@ -85,7 +85,7 @@ export async function criterionColours(store: GraphStore): Promise<Map<string, C
   const runs = new Map<string, Evidence[]>();
   const out = new Map<string, CriterionColour>();
   for (const c of await store.listNodes({ graph: "prd", kind: "criterion" })) {
-    if (replaced.has(c.id)) continue;
+    if (c.status === "superseded" || replaced.has(c.id)) continue;
     if (c.payload?.["job"] === undefined) {
       // J-135: a criterion by source has no job of its own; the tests that prove it decide (src/proof/tree.ts).
       const proving = (await store.listEdges({ kind: "proves", dst: c.id })).map((e) => e.src);
