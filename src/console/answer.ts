@@ -1,18 +1,22 @@
-// J-179 (ADR-0049 points 3 to 5): an answer changes one thing, as one entry in one of the owner's files. front shows the
+// J-179 (ADR-0049 points 3 to 5): an answer changes one thing, as one entry in one of the owner's files; the answers to one
+// project's findings may be confirmed together, as one entry (J-196). front shows the
 // entry, pusher makes it again and compares, and the gate checks that nothing else changed. Tests: tests/J-179.
 import { sha256Hex } from "./diff.ts";
 import { BUDGETS_PATH } from "./project.ts";
 import { parseBudgets, type BudgetApproval } from "../run/month-budget.ts";
 import { parseRunsDecisions, lastDecision, RUNS_PATH, type RunsDecision } from "../run/runs-control.ts";
 import { isDay, parseWaivers, type MandateWaiver } from "../enterprise/waiver-text.ts";
+import { MAX_ANSWER, type FindingAnswer } from "../reviewer/waiting.ts";
 
 export const WAIVERS_PATH = "enterprise/waivers.json";
 export const SEND_BACKS_PATH = "enterprise/send-backs.json";
 /** J-211 (ADR-0052 point 3): which follow-ups the owner accepted as work, or dismissed. */
 export const FOLLOW_UPS_PATH = "enterprise/follow-ups.json";
+/** J-196: the owner's answers to the findings of one project's jobs, confirmed together. */
+export const ANSWERS_PATH = "enterprise/answers.json";
 /** The file each answer's branch may change: answer/<name>-<hash>. */
-export const ANSWER_FILES: Readonly<Record<string, string>> = Object.freeze({ budgets: BUDGETS_PATH, waivers: WAIVERS_PATH, "send-backs": SEND_BACKS_PATH, "follow-ups": FOLLOW_UPS_PATH, runs: RUNS_PATH });
-export const ANSWER_BRANCH = /^answer\/(budgets|waivers|send-backs|follow-ups|runs)-[0-9a-f]{32}$/;
+export const ANSWER_FILES: Readonly<Record<string, string>> = Object.freeze({ budgets: BUDGETS_PATH, waivers: WAIVERS_PATH, "send-backs": SEND_BACKS_PATH, "follow-ups": FOLLOW_UPS_PATH, runs: RUNS_PATH, answers: ANSWERS_PATH });
+export const ANSWER_BRANCH = /^answer\/(budgets|waivers|send-backs|follow-ups|runs|answers)-[0-9a-f]{32}$/;
 
 export const ANSWER_REFUSALS = {
   badRequest: "bad_request", notAllowed: "answer_not_allowed", badAmount: "bad_amount", badReason: "bad_reason", badDay: "bad_day",
@@ -37,7 +41,9 @@ export interface Answer { answer: unknown; usd?: unknown; reason?: unknown; expi
 export interface SendBack { product: string; job: string; waiting: string; approvedBy: string; reason: string; on: string }
 /** The owner's decision on one follow-up (src/store/follow-ups.ts). An accepted one is work to plan. */
 export interface FollowUpDecision { product: string; followUp: string; title: string; decision: "accept" | "dismiss"; approvedBy: string; reason: string; on: string }
-export interface AnswerChange { ok: true; file: string; path: string; entry: BudgetApproval | MandateWaiver | SendBack | FollowUpDecision | RunsDecision; text: string; sha256: string }
+/** J-196: what the owner said of the findings of one project's jobs, in one confirmation. */
+export interface TogetherAnswers { product: string; answers: FindingAnswer[]; approvedBy: string; on: string }
+export interface AnswerChange { ok: true; file: string; path: string; entry: BudgetApproval | MandateWaiver | SendBack | FollowUpDecision | RunsDecision | TogetherAnswers; text: string; sha256: string }
 
 const REASON = "Set in the console when the month's budget was reached.";
 const PRODUCT = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
@@ -77,6 +83,45 @@ export function answerChange(q: Question, a: Answer, now: Date): AnswerChange | 
   if (q.kind === "runs") return made("runs", { product: q.project, runs: a.answer as RunsDecision["runs"], approvedBy: "owner", reason, on });
   if (typeof q.waiting !== "string" || !/^[0-9a-f]{32}$/.test(q.waiting) || !/^J-[0-9]{1,6}$/.test(q.subject)) return refuse(R.badRequest);
   return made("send-backs", { product: q.project, job: q.subject, waiting: q.waiting, approvedBy: "owner", reason, on });
+}
+
+const JOB = /^J-[0-9]{1,6}$/;
+/** More findings than this at once is not a person reading them. */
+const MAX_TOGETHER = 100;
+/** The answers with nothing else in them, or undefined if one is not whole or two are to the same finding. */
+function wholeAnswers(list: unknown): FindingAnswer[] | undefined {
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_TOGETHER) return undefined;
+  const out: FindingAnswer[] = [];
+  for (const v of list as Record<string, unknown>[]) {
+    const { job, finding, answer, reason } = v ?? {};
+    if (typeof job !== "string" || !JOB.test(job) || typeof finding !== "string" || !HEX32.test(finding) || out.some((x) => x.finding === finding)) return undefined;
+    if ((answer !== "answer" && answer !== "dismiss") || !plain(reason) || reason.length > MAX_ANSWER) return undefined;
+    out.push({ job, finding, answer, reason: reason.trim() });
+  }
+  return out;
+}
+
+/** J-196: the one entry that holds the owner's answers to one project's findings, and the hash the owner approves. */
+export function togetherChange(project: unknown, answers: unknown, now: Date): AnswerChange | { ok: false; reason: AnswerRefusal } {
+  if (typeof project !== "string" || !PRODUCT.test(project)) return { ok: false, reason: R.badRequest };
+  const whole = wholeAnswers(answers);
+  if (whole === undefined) return { ok: false, reason: Array.isArray(answers) && answers.some((a) => !plain(a?.reason)) ? R.badReason : R.badRequest };
+  const entry: TogetherAnswers = { product: project, answers: whole, approvedBy: "owner", on: now.toISOString().slice(0, 10) };
+  const text = JSON.stringify(entry, null, 2);
+  return { ok: true, file: "answers", path: ANSWERS_PATH, entry, text, sha256: sha256Hex(`${ANSWERS_PATH}\n${text}`) };
+}
+
+export function parseTogether(text: string): TogetherAnswers[] {
+  const list: unknown = JSON.parse(text);
+  if (!Array.isArray(list)) throw new Error("the answers file is not a list");
+  return list.map((v) => {
+    const t = (v ?? {}) as Record<string, unknown>;
+    const whole = wholeAnswers(t["answers"]);
+    // As togetherChange writes it: a field more, or one trimmed or ordered otherwise, is not.
+    if (Object.keys(t).join() !== "product,answers,approvedBy,on" || !PRODUCT.test(String(t["product"])) || whole === undefined || JSON.stringify(whole) !== JSON.stringify(t["answers"]) ||
+      t["approvedBy"] !== "owner" || !isDay(String(t["on"]))) throw new Error(`the answers for ${String(t["product"])} are not whole`);
+    return t as unknown as TogetherAnswers;
+  });
 }
 
 export function parseSendBacks(text: string): SendBack[] {
@@ -125,6 +170,12 @@ export function withAnswer(before: string | undefined, c: { file: string; entry:
     const f = c.entry as FollowUpDecision;
     return list.some((x) => same(x.product, f.product) && x.followUp === f.followUp) ? undefined : asText([...list, f]);
   }
+  if (c.file === "answers") {
+    const list = before === undefined ? [] : parseTogether(before);
+    const t = c.entry as TogetherAnswers;
+    // A finding may be answered again while no answer to it was applied; its ID changes when one is.
+    return list.some((x) => JSON.stringify(x) === JSON.stringify(t)) ? undefined : asText([...list, t]);
+  }
   if (c.file === "runs") {
     const list = before === undefined ? [] : parseRunsDecisions(before);
     const d = c.entry as RunsDecision;
@@ -143,7 +194,8 @@ export function isOneAnswer(file: string, before: string | undefined, after: str
     const q = { id: "", project: String(entry["product"]) };
     // The day it was made; a waiver does not say, and must still have time to run.
     const day = file === "waivers" ? o.now : new Date(`${entry["on"]}T00:00:00Z`);
-    const made = file === "budgets"
+    const made = file === "answers" ? togetherChange(entry["product"], entry["answers"], day)
+      : file === "budgets"
         ? answerChange({ ...q, kind: "budget", subject: String(entry["on"]).slice(0, 7) }, "monthlyUsd" in entry ? { answer: "month", usd: entry["monthlyUsd"] } : { answer: "extra", usd: entry["extraUsd"] }, day)
       : file === "waivers"
         ? answerChange({ ...q, kind: "mandate", subject: String(entry["mandate"]), owner: o.owners.get(String(entry["mandate"])) ?? "" }, { answer: "waive", reason: entry["reason"], expires: entry["expires"] }, day)

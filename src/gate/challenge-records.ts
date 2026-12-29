@@ -17,7 +17,7 @@
 // Tests: tests/J-106/challenge-records.test.ts.
 import { productRecords, RecordsRefusal, testedJobs } from "./product-records.ts";
 import { advise as adviseJob, reviewHolds, sendBack as sendJobBack } from "../reviewer/rounds.ts";
-import { waitingJobs } from "../reviewer/waiting.ts";
+import { openFindings, settle, waitingJobs, type FindingAnswer, type LeftOut } from "../reviewer/waiting.ts";
 import type { GateAppOptions } from "./product-writer.ts";
 import { checkReview, type ReviewedJob } from "../reviewer/reviewer.ts";
 import { dismissChallenge, recordReview } from "../reviewer/challenges.ts";
@@ -136,5 +136,39 @@ export function challengeRecords(o: GateAppOptions) {
     }
   }
 
-  return { recordChallenges, dismiss, sendBack, advise };
+  /**
+   * J-196: records the owner's answers to a project's findings, as one append. An answer to a finding that has changed since, or was
+   * applied already, is left out and the others stand. Dismissals first: a job whose every finding is dismissed waits no more.
+   */
+  async function answer(d: { repository: string; by: string; answers: readonly FindingAnswer[] }): Promise<{ ok: true; done: string[]; left: LeftOut[]; commit?: string } | Refused> {
+    const owner = o.factoryRepository.split("/")[0] ?? "";
+    const word = (reason: string) => ({ by: d.by, reason, at: o.now() });
+    try {
+      const ctx = await records.open(d.repository);
+      const jobs = [...new Set(d.answers.map((a) => a.job))].filter((j) => ctx.jobs.some((x) => x.id === j));
+      const tested = await testedJobs(ctx.c, ctx.mainSha, jobs);
+      const appended = await records.append(ctx, `the owner's answers to ${d.answers.length} finding(s)`, async (store) => {
+        const { take, left } = settle(await openFindings(store, jobs, async (j) => tested.has(j)), d.answers);
+        const done: string[] = [];
+        // Thrown, so that nothing of the append is written: settle has checked that each of these can be done.
+        const must = (what: string, r: { ok: true } | Refused) => { if (!r.ok) throw new RecordsRefusal(r.reason, r.detail); done.push(what); };
+        for (const { finding: f, answer: a } of take) if (a.answer === "dismiss") must(`dismissed a finding of ${f.job}`, await dismissChallenge(store, f.challenge!, word(a.reason), { owner }));
+        for (const job of jobs) {
+          const said = take.filter((t) => t.finding.job === job && t.answer.answer === "answer");
+          if (said.length === 0) continue;
+          if (said[0]!.finding.kind === "advice") { must(`advised ${job}`, await adviseJob(store, job, word(said[0]!.answer.reason), { owner })); continue; }
+          const missing = async (c: string) => String((await store.getNode(c))?.payload?.["missing"] ?? "");
+          const reason = said.length === 1 ? said[0]!.answer.reason : (await Promise.all(said.map(async (t, i) => `${i + 1}. On "${await missing(t.finding.challenge!)}": ${t.answer.reason}`))).join("\n");
+          must(`sent back ${job}`, await sendJobBack(store, job, word(reason), { owner, tested }));
+        }
+        return { done, left };
+      });
+      return { ok: true, ...appended.result, ...(appended.commit ? { commit: appended.commit } : {}) };
+    } catch (e) {
+      if (e instanceof RecordsRefusal) return refused(e.reason, e.message);
+      throw e;
+    }
+  }
+
+  return { recordChallenges, dismiss, sendBack, advise, answer };
 }
