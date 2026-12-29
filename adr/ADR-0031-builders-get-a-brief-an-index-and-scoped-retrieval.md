@@ -24,7 +24,7 @@ Both triggers have fired, and the interim control was never built:
 
 ## Decision
 
-1. **E11 is no longer deferred for the test writer and the implementer.** It stays deferred for the other roles, whose inputs are small and fixed: the product owner, the criteria reviewer, the design reviewer and the reporter.
+1. **The test writer and the implementer get a brief, an index and scoped retrieval (E11).** What stays deferred is listed in PRD-001.
 2. **The brief is pushed, computed by code, and capped** at 60,000 characters (`BRIEF_CHARS`). It holds:
    - the job, its criteria, anchors and `requires`;
    - the role's instructions, which are the constraints and are always pushed;
