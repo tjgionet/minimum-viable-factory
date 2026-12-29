@@ -179,7 +179,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-227 | A run that has nothing left to do ends | J-193, J-220 | ADR-0053, ADR-0054 | delivered ([\#599](https://github.com/tjgionet/minimum-viable-factory/pull/599), [\#600](https://github.com/tjgionet/minimum-viable-factory/pull/600)) |
 | J-228 | One fault is one entry in the mailbox | J-211, J-212, J-179 | ADR-0052, ADR-0049 | delivered ([\#604](https://github.com/tjgionet/minimum-viable-factory/pull/604), [\#605](https://github.com/tjgionet/minimum-viable-factory/pull/605)) |
 | J-229 | The console says first whether you have anything to do | J-178, J-179, J-196, J-228 | ADR-0049, ADR-0014 | delivered ([\#606](https://github.com/tjgionet/minimum-viable-factory/pull/606), [\#607](https://github.com/tjgionet/minimum-viable-factory/pull/607)) |
-| J-238 | What would be refused is mended in the same run | J-113, J-218 | ADR-0005, ADR-0029 | open |
+| J-238 | What would be refused is mended in the same run | J-113, J-218 | ADR-0005, ADR-0029 | delivered ([\#631](https://github.com/tjgionet/minimum-viable-factory/pull/631), [\#632](https://github.com/tjgionet/minimum-viable-factory/pull/632)) |
 | J-239 | An outcome is mapped before it is planned | J-190, J-179, J-193 | ADR-0055, ADR-0029 | open |
 | J-240 | Tests that cannot pass the type check are not accepted | J-219, J-218 | ADR-0027, ADR-0005 | open |
 | J-236 | The product owner settles what a last review raises | J-103, J-196, J-234 | ADR-0025, ADR-0029 | delivered ([\#624](https://github.com/tjgionet/minimum-viable-factory/pull/624), [\#625](https://github.com/tjgionet/minimum-viable-factory/pull/625)) |

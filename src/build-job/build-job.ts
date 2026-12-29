@@ -429,6 +429,18 @@ export async function proposeStage(o: {
     return p?.ok === true && p.strategy !== undefined && tried.some((t) => sameStrategy(t, p.strategy!)) ? p.strategy : undefined;
   };
 
+  /** What is handed over, as the patch the gate would be given, and the check it has to pass. */
+  const checkPatch = (patch: JobPatch) => checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: [o.repository], anchors: job.anchors, criteria: job.pursues ?? job.criteria.map((_, i) => `${job.id}#${i + 1}`), ...(productCriteriaOf(jobs).length > 0 ? { productCriteria: productCriteriaOf(jobs) } : {}) });
+  const patchOf = (parsed: { files: JobPatch["files"]; strategy?: string }): JobPatch => ({
+    repository: o.repository,
+    job: job.id,
+    stage: o.stage,
+    baseSha: o.snapshot.sha,
+    title: `${job.id}: ${o.stage === "tests" ? "tests" : "implementation"}`,
+    files: parsed.files,
+    ...(o.stage === "implementation" && parsed.strategy !== undefined ? { strategy: parsed.strategy } : {}),
+  });
+
   // J-218: why files handed over are not taken, and what the agent is told; it has its turns left to do better.
   const notTaken = (text: string): string | undefined => {
     if (repeats(text) !== undefined) return "Not written: that approach was already tried and did not work. Choose a different one.";
@@ -437,7 +449,10 @@ export async function proposeStage(o: {
     const unused = p.ok && o.stage === "implementation" ? unusedFiles(o.snapshot, p.files) : [];
     if (unused.length > 0) return `Not written: ${notUsed(unused)} Hand over the whole change again, with the files that use it.`;
     const blank = p.ok && o.stage === "tests" ? blankTest(p.files) : undefined;
-    return blank === undefined ? undefined : `Not written: ${blank} is empty. Give the whole text of every file, with its tests.`;
+    if (blank !== undefined) return `Not written: ${blank} is empty. Give the whole text of every file, with its tests.`;
+    // J-238: whatever else would have the files refused is said now, while it can be mended, not after the run is paid for.
+    const checked = p.ok ? checkPatch(patchOf(p)) : { ok: false as const, detail: p.detail };
+    return checked.ok ? undefined : `Not written: ${checked.detail}. Hand over the whole change again, each file once with its path and its whole text.`;
   };
 
   // The conversation (ADR-0031 point 6): each turn is one metered call; write_files ends it; the last turn must write.
@@ -474,16 +489,8 @@ export async function proposeStage(o: {
   if (unused.length > 0) return { ...refused(BUILD_REFUSALS.notUsed, notUsed(unused)), ...read() };
   const repeated = repeats(output);
   if (repeated !== undefined) return { ...refused(BUILD_REFUSALS.repeatedStrategy, `the approach was already tried: ${repeated}`), ...read() };
-  const patch: JobPatch = {
-    repository: o.repository,
-    job: job.id,
-    stage: o.stage,
-    baseSha: o.snapshot.sha,
-    title: `${job.id}: ${o.stage === "tests" ? "tests" : "implementation"}`,
-    files: parsed.files,
-    ...(o.stage === "implementation" && parsed.strategy !== undefined ? { strategy: parsed.strategy } : {}),
-  };
-  const checked = checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: [o.repository], anchors: job.anchors, criteria: job.pursues ?? job.criteria.map((_, i) => `${job.id}#${i + 1}`), ...(productCriteriaOf(jobs).length > 0 ? { productCriteria: productCriteriaOf(jobs) } : {}) });
+  const patch = patchOf(parsed);
+  const checked = checkPatch(patch);
   if (!checked.ok) return { ...refused(checked.reason, checked.detail), ...read() };
   return { ok: true, status: "proposed", job: job.id, patch, usage: usage(), ...read() };
 }
