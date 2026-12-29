@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { productRecords, type StatusSource } from "./status.ts";
 import { ALLOWED, parseFollowUps, type AnswerKind, type FollowUpDecision, type Question } from "./answer.ts";
-import { followUps } from "../store/follow-ups.ts";
+import { byFault, followUps } from "../store/follow-ups.ts";
 import type { ChatLedger } from "./chat-budget.ts";
 import { bindsProducts, parseOnProducts, parseRequirement, requirementOwner, type EnterpriseMandate } from "../enterprise/mandate-text.ts";
 import { parseWaivers, waiversFor, type MandateWaiver } from "../enterprise/waiver-text.ts";
@@ -100,11 +100,16 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
         }));
       }
       // J-211 (ADR-0052): what the records show of a fault, until the owner accepts it as work or dismisses it.
-      const decided = new Set((rules.followUps ?? []).filter((d) => d.product.toLowerCase() === project.toLowerCase()).map((d) => d.followUp));
-      for (const f of await followUps(store)) {
-        if (decided.has(f.id)) continue;
-        out.push(entry({ kind: "follow-up", project, subject: f.id }, f.triggers, {
-          title: `Follow-up: ${f.title}`, blocked: "Nothing waits for it. Accept it as work to plan, or dismiss it.", evidence: f.evidence,
+      // J-228: one entry for one fault. An answer to one of its follow-ups settles those known on that day; a later one is new.
+      const decided = (rules.followUps ?? []).filter((d) => d.product.toLowerCase() === project.toLowerCase());
+      for (const fault of byFault(await followUps(store))) {
+        const answers = decided.filter((d) => fault.some((f) => f.id === d.followUp));
+        const [f, ...more] = fault.filter((x) => !answers.some((d) => d.followUp === x.id || x.at.slice(0, 10) <= d.on));
+        if (f === undefined) continue;
+        out.push(entry({ kind: "follow-up", project, subject: f.id }, [f, ...more].map((x) => x.triggers), {
+          title: `Follow-up: ${f.title}${more.length === 0 ? "" : `, and ${more.length} more like it`}`,
+          blocked: `Nothing waits for it. Accept it as work to plan, or dismiss it.${more.length === 0 ? "" : " One answer is for all of them."}`,
+          evidence: [...f.evidence, ...more.flatMap((x) => x.evidence.map((e, i) => (i === 0 ? { ...e, text: `${x.title}: ${e.text}` } : e)))],
         }));
       }
       // J-193 (ADR-0053): a step that was paid for again and again and recorded nothing is not started again by the factory.

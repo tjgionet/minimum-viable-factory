@@ -3,7 +3,7 @@
 // whose story and change say best what was wrong. Tests: tests/J-212.
 import { createHash } from "node:crypto";
 import type { GraphStore } from "../store/graph-store.ts";
-import { followUps, type FollowUp } from "../store/follow-ups.ts";
+import { followUps, saysNothing, type FollowUp } from "../store/follow-ups.ts";
 import { untoldFaults, variantSearches } from "../store/variant-searches.ts";
 import type { FollowUpDecision } from "../console/answer.ts";
 
@@ -42,7 +42,9 @@ export async function nextFault(store: GraphStore, o: { product: string; decided
     return f === undefined ? undefined : faultOf(store, f);
   }
   const untold = await untoldFaults(store);
-  for (const f of all.filter((x) => x.rule !== "similar-fault" && !searched.has(x.id) && !dismissed.has(x.id)).reverse()) {
+  // J-228: runs that do not say why all tell the same, so one search is for all of them.
+  const silent = all.some((x) => saysNothing(x) && searched.has(x.id));
+  for (const f of all.filter((x) => x.rule !== "similar-fault" && !searched.has(x.id) && !dismissed.has(x.id) && !(silent && saysNothing(x))).reverse()) {
     const fault = await faultOf(store, f);
     // J-225: one that could not be told from what is known is not paid for again until more is.
     if (!untold.some((u) => u.fault === fault.fault && u.known === knownOf(fault))) return fault;

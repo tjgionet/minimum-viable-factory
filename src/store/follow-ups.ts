@@ -148,3 +148,23 @@ export async function followUps(store: GraphStore): Promise<FollowUp[]> {
     .map((f) => ({ id: createHash("sha256").update(JSON.stringify([f.rule, f.cause])).digest("hex").slice(0, 32), ...f }))
     .sort((a, b) => Number(a.at === "") - Number(b.at === "") || a.at.localeCompare(b.at));
 }
+
+/** A run that was refused before records said why (J-226): its cause is only the run, and it tells no more than another such run. */
+export const saysNothing = (f: Pick<FollowUp, "rule" | "cause">): boolean => f.rule === "run-stopped" && / https:\/\/\S+$/.test(f.cause);
+
+/**
+ * J-228: the follow-ups put together by the fault behind them, each list oldest first: what a search found with what it is like,
+ * the runs that do not say why, and one job's repeated failures. Each follow-up stays its own record.
+ */
+export function byFault(all: readonly FollowUp[]): FollowUp[][] {
+  const fault = (f: FollowUp): string => {
+    if (f.variantOf !== undefined) {
+      const like = all.find((x) => x.id === f.variantOf);
+      return like === undefined || like === f ? `like ${f.variantOf}` : fault(like);
+    }
+    return saysNothing(f) ? "says nothing" : f.rule === "same-failure" ? `${f.rule} ${f.cause.split(" ")[0]}` : f.id;
+  };
+  const groups = new Map<string, FollowUp[]>();
+  for (const f of all) { const k = fault(f); groups.set(k, [...(groups.get(k) ?? []), f]); }
+  return [...groups.values()];
+}
