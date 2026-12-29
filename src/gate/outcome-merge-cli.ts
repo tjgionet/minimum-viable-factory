@@ -12,6 +12,7 @@ if (!app || !/^[a-z0-9-]+$/.test(app)) throw new Error("CONSOLE_APP_SLUG must be
 const r = await untilChecked(() => gateOutcomes(githubGate({ fetch: globalThis.fetch as any, token, repository: REPOSITORY }), {
   appLogin: `${app}[bot]`,
   repository: REPOSITORY,
+  mapped: true,
   owners: mandateOwners(new URL("../../enterprise/", import.meta.url).pathname, new URL("../../adr/", import.meta.url).pathname),
   log: (line) => console.log(line),
 }), () => new Promise((done) => setTimeout(done, 15_000)));

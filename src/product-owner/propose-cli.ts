@@ -30,6 +30,7 @@ const result = await proposeForOutcome({
   // J-130 (ADR-0044): the constraints every product must keep, from this repository's enterprise/ and adr/.
   constraints: factoryConstraints(new URL("../../", import.meta.url)),
   outcomeFile,
+  mapped: true,
   readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),
   factoryRepository: need("GITHUB_REPOSITORY"),
   readGraph: githubGraphReader(globalThis.fetch as any),
