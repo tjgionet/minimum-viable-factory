@@ -10,6 +10,7 @@ import { prdPathFor } from "../reviewer/review-run.ts";
 import { prdJobs } from "../reviewer/reviewer.ts";
 import { HOLDS, REVIEW_RECORD, SEND_BACK_RECORD, reviewHolds } from "../reviewer/rounds.ts";
 import { doneWhenOf } from "../planning/prd.ts";
+import { mapProblem } from "../outcomes/map.ts";
 import { nextFault } from "../search/fault.ts";
 import { agentWork } from "../store/agent-work.ts";
 import { deliveredJobIds } from "../store/deliveries.ts";
@@ -106,7 +107,10 @@ export async function nextStep(p: ProjectState): Promise<Step | { none: string }
   // An outcome the owner went past, by having a later one planned, is not planned any more.
   const planned = p.outcomes.map((o) => alreadyProposed(p.graph, o));
   const waiting = p.outcomes.slice(planned.lastIndexOf(true) + 1)[0];
-  if (waiting !== undefined) return go("plan", waiting);
+  if (waiting !== undefined) {
+    const text = p.approved?.(waiting)?.text, why = text === undefined ? undefined : mapProblem(waiting, text);
+    return why === undefined ? go("plan", waiting) : { none: `${waiting} is not planned until its map is settled (ADR-0055): ${why}` };
+  }
   if (await nextFault(p.store, { product: p.product, decided: p.decided }) !== undefined) return go("search");
   return { none: "nothing is left to do, or what is left waits for the owner" };
 }

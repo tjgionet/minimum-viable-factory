@@ -57,6 +57,7 @@ export function makePusherHandler(rt: PusherRuntime) {
     },
     github,
     projects: github,
+    mapped: true,
     now: () => new Date(),
     log: rt.log,
   });

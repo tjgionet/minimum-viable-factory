@@ -121,6 +121,13 @@ export const REVIEWER_REPLACES_RULES = [
   "Do raise one where a criterion contradicts a locked test and replaces nothing: it must name what it replaces.",
 ].join("\n");
 
+/** J-239 (ADR-0055, ADR-0029): lesson from Pong, whose plans held rules that undid each other. */
+export const REVIEWER_MAP_RULES = [
+  "Each line of the outcome's \"## Settled\" is a decision the owner has made. Raise a challenge on a criterion that contradicts",
+  "one, quoting the line, and on two criteria that cannot both hold, naming each thing of the \"## Map\" they are about. Raise none",
+  "that asks the owner to decide again what is settled.",
+].join("\n");
+
 /** The criteria reviewer's rules with the constraints every product must keep (J-130, ADR-0044). */
 export const REVIEWER_CONSTRAINT_RULES = [
   "The constraints every product must keep are listed below, each with its ID (ER-nnn or ADR-nnnn). Raise a challenge on",
@@ -164,7 +171,7 @@ export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; chal
     ...(others.length > 0 ? [{ label: "the outcome's other jobs, not under review", content: JSON.stringify(others, null, 2) }] : []),
     ...(o.constraints !== undefined ? [constraintsBlock(o.constraints)] : []),
   ];
-  const instructions = [REVIEWER_INSTRUCTIONS, ...(others.length > 0 ? [REVIEWER_OTHER_JOBS_RULES] : []), ...(o.constraints !== undefined ? [REVIEWER_CONSTRAINT_RULES] : [])].join("\n");
+  const instructions = [REVIEWER_INSTRUCTIONS, ...(/^## Settled\s*$/im.test(o.outcome.text) ? [REVIEWER_MAP_RULES] : []), ...(others.length > 0 ? [REVIEWER_OTHER_JOBS_RULES] : []), ...(o.constraints !== undefined ? [REVIEWER_CONSTRAINT_RULES] : [])].join("\n");
   if (o.planning === undefined) {
     const response = await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, blocks, marker) });
     return checkReview(response.output, jobs.map((j) => j.id));
