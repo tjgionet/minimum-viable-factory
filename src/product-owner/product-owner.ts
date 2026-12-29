@@ -253,7 +253,7 @@ export function checkProposal(output: string, ctx: {
     const nonBlank = j.criteria.filter((c) => c.trim() !== "");
     if (nonBlank.length === 0) return refuse(REFUSALS.missingCriterion, `${j.id} has no acceptance criterion`);
     if (!j.criteria.every((c) => singleLine(c, MAX_CRITERION))) {
-      return refuse(REFUSALS.badProposal, `each of ${j.id}'s criteria must be one non-empty line of at most ${MAX_CRITERION} characters`);
+      return refuse(REFUSALS.badProposal, `each of ${j.id}'s criteria must be one non-empty line of at most ${MAX_CRITERION} characters: ${badLines(j.id, j.criteria)}`);
     }
   }
   for (const j of p.jobs) {
@@ -415,6 +415,21 @@ export const PRODUCT_OWNER_TAG_RETRY_RULES = [
   "lowercase letters, digits, spaces and hyphens, 60 characters at most, and N is a Done when line, counted from 1.",
 ].join("\n");
 
+/** J-230 (ADR-0029): what a criterion may be, told to each agent that writes one. Lesson from Pong v3 (run 52428559205). */
+export const CRITERION_FORM_RULES = [
+  `Each criterion is one line of at most ${MAX_CRITERION} characters, its tag included; aim for under 300. A longer one is refused.`,
+  "If it needs more, it holds more than one behaviour: make it two. An 'Owner: change locked test' line gives its reason in a",
+  "few words.",
+].join("\n");
+export const FORM_RETRY_RULES = [
+  "Your previous answer, shown below, was refused for its form, for the reason shown below it. Answer again with the whole",
+  "answer, changed only to mend what the refusal names. Leave out no field.",
+].join("\n");
+/** Which of a job's criteria is not one line of at most MAX_CRITERION characters, and how long it is. */
+export function badLines(id: string, criteria: readonly string[]): string {
+  return criteria.flatMap((c, i) => (singleLine(c as unknown, MAX_CRITERION) ? [] : [`${id}#${i + 1} has ${c.length} characters${/[\u0000-\u001f\u007f]/.test(c) ? " over more than one line" : ""}`])).join(", ");
+}
+
 /** J-129: the live criteria by subject, one line per criterion, "<subject>: <J-n#m> <text>", grouped by subject. */
 export function liveSubjectsBlock(nodes: readonly CriterionNode[]): string {
   const withSubject = nodes.filter((n) => n.subject !== undefined);
@@ -515,7 +530,8 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
     { label: `graph.md in ${repository}`, content: graph ?? "(none yet)" },
     ...(o.constraints !== undefined ? [constraintsBlock(o.constraints)] : []),
   ];
-  const instructions = o.constraints !== undefined ? `${PRODUCT_OWNER_INSTRUCTIONS}\n${PRODUCT_OWNER_CONSTRAINT_RULES}` : PRODUCT_OWNER_INSTRUCTIONS;
+  const base = `${PRODUCT_OWNER_INSTRUCTIONS}\n${CRITERION_FORM_RULES}`;
+  const instructions = o.constraints !== undefined ? `${base}\n${PRODUCT_OWNER_CONSTRAINT_RULES}` : base;
   let output: string;
   let live: CriterionNode[] = [];
   // J-139: the product's shape, and its live criterion IDs of either form, for criteria pursued by ID.
@@ -566,8 +582,13 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
     return paired.ok ? checked : paired;
   };
   let result = check(output);
-  if (!result.ok && retry !== undefined && (badTag || result.reason === REFUSALS.undecidedPair)) {
-    result = check(await retry(output, result, badTag ? PRODUCT_OWNER_TAG_RETRY_RULES : PRODUCT_OWNER_RETRY_RULES));
+  // J-230: a refusal for form is mended too. A second time only for another refusal: the same one twice is not getting better.
+  for (let mends = 0, last = ""; mends < 2 && !result.ok && retry !== undefined && result.detail !== last; mends++) {
+    const rules = badTag ? PRODUCT_OWNER_TAG_RETRY_RULES : result.reason === REFUSALS.undecidedPair ? PRODUCT_OWNER_RETRY_RULES : result.reason === REFUSALS.badProposal ? FORM_RETRY_RULES : undefined;
+    if (rules === undefined) break;
+    last = result.detail;
+    output = await retry(output.slice(0, MAX_OUTPUT_BYTES), result, rules);
+    result = check(output);
   }
   if (!result.ok) return result;
   return { ok: true, proposal: result.proposal, patch: buildPatch(result.proposal, outcome, o.factoryRepository, graph, shape) };
