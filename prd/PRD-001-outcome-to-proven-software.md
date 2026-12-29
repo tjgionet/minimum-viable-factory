@@ -574,6 +574,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found with Pong v3 (run 52510284939, 2026-12-29): a revision shortened J-17's list, and an old, closed challenge still named one of the criteria it dropped. The records keep that criterion as history, and the proof check asked for its test, so no job's code could merge.
 - Test: a criterion kept only as history is not in the proof check, the list of criteria without a test, or the colours; one that is in the plan still is.
 
+### J-238 What would be refused is mended in the same run (ADR-0005, ADR-0029)
+- Found with Pong v3 (runs 52510284939 and 52528328518, 2026-12-29): one test for three criteria, a file with no path and a file given twice were each refused after the run was paid for, and the next run began from nothing. Only an empty test file was sent back while the agent could still mend it (J-218).
+- Test: files that would be refused, for their paths, their form or the criteria their tests name, are sent back to the agent in the same run with the reason, and its next answer is taken; one never mended is still refused with that reason.
+
 ### J-240 Tests that cannot pass the type check are not accepted (ADR-0027, ADR-0005)
 - Found with Pong v3 (run 52528328518, 2026-12-29): the tests accepted for J-18 had a type error of their own. The code may not change them, so no code could pass, and a paid try was lost.
 - Test: tests whose own file fails the product's type check are refused with the error, and the next try is shown it; an error that only the missing code causes does not refuse them.
