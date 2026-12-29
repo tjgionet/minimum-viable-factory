@@ -13,6 +13,25 @@ const words = (v: unknown, max: number) => text(v, max) && v.trim() !== "";
 const count = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
 const REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
 
+/** J-225: a fault that what was known did not tell, so nothing was searched for. `known` is what was known, as a hash. */
+export const UNTOLD_FAULT = "untold-fault";
+export interface UntoldFault { fault: string; title: string; known: string; missing: string }
+
+/** Throws unless the value is a whole report of a fault that could not be told. */
+export function checkUntold(v: unknown): UntoldFault {
+  const r = v as UntoldFault;
+  if (!keys(v, "fault,known,missing,title") || !/^[0-9a-f]{32}$/.test(String(r.fault)) || !/^[0-9a-f]{64}$/.test(String(r.known)) || !words(r.title, 300) || !words(r.missing, 500)) throw new Error("not a report of a fault that could not be told");
+  return r;
+}
+export async function recordUntold(store: GraphStore, report: UntoldFault, at: Date): Promise<string> {
+  const r = checkUntold(report), id = randomUUID();
+  await store.addNode({ id, graph: "exploration", kind: UNTOLD_FAULT, title: `could not tell: ${r.title}`.slice(0, 200), payload: { ...r, at: at.toISOString() } });
+  return id;
+}
+export async function untoldFaults(store: GraphStore): Promise<UntoldFault[]> {
+  return (await store.listNodes({ graph: "exploration", kind: UNTOLD_FAULT })).map((n) => n.payload as unknown as UntoldFault);
+}
+
 /** Throws unless the value is a whole report of a search of the places it names. */
 export function checkSearch(v: unknown): SearchReport {
   const bad = (why: string): never => { throw new Error(`not a search's report: ${why}`); };

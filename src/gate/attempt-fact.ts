@@ -98,7 +98,7 @@ function fileDiff(path: string, before: string | undefined, after: string): stri
   ];
 }
 
-function failingTests(json: string): FailingTest[] | undefined {
+export function failingTests(json: string): FailingTest[] | undefined {
   let report: any;
   try {
     report = JSON.parse(json);
