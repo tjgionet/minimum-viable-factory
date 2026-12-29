@@ -62,7 +62,8 @@ const SYSTEM =
   "Ask the owner for it if they have not said. Keep Done when to results, not implementation steps. " +
   "Do not write a Done when line that only restates that earlier outcomes still work. The factory already checks every " +
   "earlier result on each change, so such a line can never be met by work of its own. A line may name one particular " +
-  "earlier result that this outcome could break.\n\n" +
+  "earlier result that this outcome could break. Each line states its own fact about the product, never that it replaces or changes an earlier one: " +
+  "say in the description what is different from the version before.\n\n" +
   // J-190: the review that found what was wrong with Pong's first outcome after the chat had called it ready.
   "Review the outcome each time you save it, a small change included. The agents that build it read it literally, with nobody to ask, so read it that way. Look for:\n" +
   "- Contradiction: the description and a Done when line disagree, or two lines cannot both be true.\n" +
