@@ -178,7 +178,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-226 | A refused run records why | J-124, J-211 | ADR-0052, ADR-0008 | delivered ([\#597](https://github.com/tjgionet/minimum-viable-factory/pull/597), [\#598](https://github.com/tjgionet/minimum-viable-factory/pull/598)) |
 | J-227 | A run that has nothing left to do ends | J-193, J-220 | ADR-0053, ADR-0054 | delivered ([\#599](https://github.com/tjgionet/minimum-viable-factory/pull/599), [\#600](https://github.com/tjgionet/minimum-viable-factory/pull/600)) |
 | J-228 | One fault is one entry in the mailbox | J-211, J-212, J-179 | ADR-0052, ADR-0049 | delivered ([\#604](https://github.com/tjgionet/minimum-viable-factory/pull/604), [\#605](https://github.com/tjgionet/minimum-viable-factory/pull/605)) |
-| J-229 | The console says first whether you have anything to do | J-178, J-179, J-196, J-228 | ADR-0049, ADR-0014 | open |
+| J-229 | The console says first whether you have anything to do | J-178, J-179, J-196, J-228 | ADR-0049, ADR-0014 | delivered ([\#606](https://github.com/tjgionet/minimum-viable-factory/pull/606), [\#607](https://github.com/tjgionet/minimum-viable-factory/pull/607)) |
 | J-230 | A plan refused for its form is mended, not lost | J-195, J-206, J-131 | ADR-0042, ADR-0029 | open |
 | J-106 | A first real outcome is met end to end | J-101, J-102, J-103, J-104, J-105 | all | delivered (tictactoe v1 to v8; accepted by the owner, 2026-12-24) |
 
