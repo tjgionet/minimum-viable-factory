@@ -17,6 +17,7 @@ import { reviseForOutcome, REVISE_RUN_REFUSALS } from "./revise-run.ts";
 import { githubTestsReader } from "../reviewer/review-run.ts";
 import { holdsSummary } from "../reviewer/rounds.ts";
 import { encodeRevisionPatch } from "./revise.ts";
+import { encodeSettlement } from "./settle.ts";
 
 const env = process.env;
 const need = (name: string) => {
@@ -64,6 +65,9 @@ if (!result.ok) {
   process.exit(waits ? 0 : 1);
 }
 const p = result.patch;
-console.log(`Revised the criteria of ${p.jobs.join(", ")} in ${p.repository} ${p.prd} (${usage}).`);
-summary([`### Product owner revision: ${p.jobs.join(", ")} in ${p.repository}`, "", `PRD: \`${p.prd}\``, "", ...holds, `Usage: ${usage}`].join("\n"));
-appendFileSync(need("GITHUB_OUTPUT"), `revision=${encodeRevisionPatch(p)}\n`);
+const said = result.settled.map((s) => `- ${s.job}, ${s.how === "owner" ? "left to the owner" : s.how}: ${s.reason}`);
+console.log(p.jobs.length === 0 ? `No criteria change in ${p.repository} ${p.prd} (${usage}).` : `Revised the criteria of ${p.jobs.join(", ")} in ${p.repository} ${p.prd} (${usage}).`);
+for (const s of said) console.log(s);
+summary([`### Product owner revision: ${p.jobs.join(", ") || "no criteria change"} in ${p.repository}`, "", `PRD: \`${p.prd}\``, "", ...(said.length > 0 ? ["How its last revision settles each challenge (J-236):", "", ...said, ""] : []), ...holds, `Usage: ${usage}`].join("\n"));
+if (p.jobs.length > 0) appendFileSync(need("GITHUB_OUTPUT"), `revision=${encodeRevisionPatch(p)}\n`);
+if (result.settled.length > 0) appendFileSync(need("GITHUB_OUTPUT"), `settlement=${encodeSettlement({ repository: p.repository, outcome: p.outcome, settled: result.settled })}\n`);

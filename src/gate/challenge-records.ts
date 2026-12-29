@@ -16,12 +16,13 @@
 // grants one waiting job one more round. Tests: tests/J-103/rounds-gate.test.ts.
 // Tests: tests/J-106/challenge-records.test.ts.
 import { productRecords, RecordsRefusal, testedJobs } from "./product-records.ts";
-import { advise as adviseJob, reviewHolds, sendBack as sendJobBack } from "../reviewer/rounds.ts";
+import { advise as adviseJob, HOLDS, lastReviewOf, reviewHolds, sendBack as sendJobBack } from "../reviewer/rounds.ts";
 import { openFindings, settle, waitingJobs, type FindingAnswer, type LeftOut } from "../reviewer/waiting.ts";
 import type { GateAppOptions } from "./product-writer.ts";
 import { checkReview, type ReviewedJob } from "../reviewer/reviewer.ts";
-import { dismissChallenge, recordReview } from "../reviewer/challenges.ts";
+import { dismissChallenge, recordReview, settleChallenges } from "../reviewer/challenges.ts";
 import type { ReviewPatch } from "../reviewer/review-patch.ts";
+import type { Settlement } from "../product-owner/settle.ts";
 
 /** The reason codes (ADR-0015), besides RECORDS_REFUSALS and src/reviewer/challenges.ts CHALLENGE_REFUSALS. */
 export const CHALLENGE_RECORD_REFUSALS = {
@@ -65,10 +66,31 @@ export function challengeRecords(o: GateAppOptions) {
           const { held } = await reviewHolds(store, jobs.map((j) => j.id), tested);
           const first = jobs.find((j) => held.has(j.id));
           if (first) return refused(held.get(first.id)!, `${first.id} is not reviewed again: ${held.get(first.id)} (ADR-0025)`);
-          return recordReview(store, { jobs, challenges: checked.challenges }, o.now());
+          return recordReview(store, { jobs, challenges: checked.challenges, last: await lastReviewOf(store, jobs.map((j) => j.id)) }, o.now());
         });
       if (!appended.result.ok) return appended.result;
       return { ok: true, opened: appended.result.opened, resolved: appended.result.resolved, ...(appended.commit ? { commit: appended.commit } : {}) };
+    } catch (e) {
+      if (e instanceof RecordsRefusal) return refused(e.reason, e.message);
+      throw e;
+    }
+  }
+
+  /** J-236: records how a last revision settled its jobs' challenges, once its criteria are on the product's main. */
+  async function settleLast(s: Settlement): Promise<{ ok: true; closed: string[]; forOwner: string[]; commit?: string } | Refused> {
+    try {
+      const ctx = await records.open(s.repository);
+      const jobs = [...new Set(s.settled.map((x) => x.job))];
+      const tested = await testedJobs(ctx.c, ctx.mainSha, jobs);
+      const appended = await records.append(ctx, `the last revision of ${jobs.join(", ")}: ${s.settled.length} challenge(s) settled`,
+        async (store): Promise<Awaited<ReturnType<typeof settleChallenges>> | Refused> => {
+          const { held } = await reviewHolds(store, jobs, tested);
+          const not = jobs.find((j) => held.get(j) !== HOLDS.lastRevision);
+          if (not !== undefined) return refused(CHALLENGE_RECORD_REFUSALS.notWaitingSo, `${not}'s challenges are not its last revision's to settle (ADR-0025)`);
+          return settleChallenges(store, s.settled, ctx.jobs, o.now());
+        });
+      if (!appended.result.ok) return appended.result;
+      return { ...appended.result, ...(appended.commit ? { commit: appended.commit } : {}) };
     } catch (e) {
       if (e instanceof RecordsRefusal) return refused(e.reason, e.message);
       throw e;
@@ -170,5 +192,5 @@ export function challengeRecords(o: GateAppOptions) {
     }
   }
 
-  return { recordChallenges, dismiss, sendBack, advise, answer };
+  return { recordChallenges, settleLast, dismiss, sendBack, advise, answer };
 }
