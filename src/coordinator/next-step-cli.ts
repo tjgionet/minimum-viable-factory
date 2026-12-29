@@ -123,6 +123,7 @@ for (const product of new Map(budgets.map((b) => [b.product.toLowerCase(), b.pro
     const state = {
       product, graph, prd: (p: string) => texts.get(p), store, tested: async (j: string) => tests.has(j), decided, now,
       outcomes: outcomes.filter((o) => o.repository === product.toLowerCase()).map((o) => o.file),
+      approved: (file: string) => ({ text: readFileSync(file, "utf8"), at: new Date(git("log", "-1", "--format=%cI", "--", file).trim()).toISOString() }),
     };
     const next = await nextStep(state);
     if ("none" in next) { say(`${product}: ${next.none}.`); continue; }
