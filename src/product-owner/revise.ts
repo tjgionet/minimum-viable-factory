@@ -19,8 +19,8 @@ import { createHash } from "node:crypto";
 import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
 import type { MeteredCall } from "../run/run.ts";
 import type { GraphStore } from "../store/graph-store.ts";
-import { badLines, CRITERION_FORM_RULES, FORM_RETRY_RULES, MAX_CRITERION, MAX_LIST } from "./product-owner.ts";
-import { servesProblem, shortenSubject } from "../planning/criteria.ts";
+import { badLines, CRITERION_FORM_RULES, FOR_OWNER, forOwner, FORM_RETRY_RULES, MAX_CRITERION, MAX_LIST } from "./product-owner.ts";
+import { servesProblem, shortenSubject, splitCriterion } from "../planning/criteria.ts";
 import { doneWhenOf } from "../planning/prd.ts";
 
 /** The reason codes (ADR-0015). */
@@ -157,6 +157,8 @@ function prdNamesLines(text: string): boolean {
   return s.ok && [...s.s.jobs.values()].some((j) => j.criteria.some((c) => servesProblem(c, lines) === undefined));
 }
 
+/** What a job's criteria say they replace. A tag that cannot be read says nothing. */
+const replacedBy = (criteria: readonly string[]): string[] => [...new Set(criteria.flatMap((c) => { try { return splitCriterion(c).replaces ?? []; } catch { return []; } }))];
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
@@ -191,6 +193,11 @@ export function checkRevision(before: string, after: string, ctx: { challenged: 
       }
     }
     if (named) for (const c of now.criteria) { const why = servesProblem(c, lines); if (why !== undefined) tags.push(`${id}, "${c.slice(0, 120)}" ${why}`); }
+    const told = now.criteria.find(forOwner);
+    if (told !== undefined) return refuse(REVISE_REFUSALS.badCriterion, `${id}, "${told.slice(0, 120)}" ${FOR_OWNER}`);
+    // J-231: a replacement the plan states is not lost on the way: without it the old criterion still stands.
+    const held = replacedBy(now.criteria), lost = replacedBy(old.criteria).filter((r) => !held.includes(r));
+    if (lost.length > 0) tags.push(`${id} no longer says that it replaces ${lost.join(", ")}`);
     if (sameList(now.criteria, old.criteria)) return refuse(REVISE_REFUSALS.unchangedCriteria, `${id}'s criteria are the same as before`);
     revised.push(id);
   }
@@ -328,14 +335,17 @@ export interface ReviseOptions {
 export const REVISER_TAG_RULES = [
   "Every criterion, kept or new, ends with a tag of exactly this form: \"[subject: <a few lowercase words>; serves N]\". N is",
   "the outcome's Done when line it serves, counted from 1. The words hold only lowercase letters, digits, spaces and hyphens,",
-  "60 characters at most, and differ between criteria.",
+  "60 characters at most, and differ between criteria. A criterion that cannot hold together with one the product already has",
+  "names that one too: \"[subject: <a few lowercase words>; replaces J-n#m; serves N]\". Keep every \"replaces\" the job has now,",
+  "on the criterion that says the new behaviour: without it, the old one's test forbids the new one (J-231).",
 ].join("\n");
 
 /** The reviser's rules with the locked tests' index (J-123, ADR-0040). */
 export const REVISER_PLANNING_RULES = [
   PLANNING_RULES,
-  "Revise each criterion so it holds beside the locked tests; where only a change to a locked test could satisfy a",
-  "challenge, say so in the criterion, beginning 'Owner: change locked test <path> \"<test name>\"', and why.",
+  "Revise each criterion so it holds beside the locked tests. Where the outcome itself changes what a locked test holds, the",
+  "criterion's tag replaces the one that test proves, and with the owner's yes the test may change. Never write a line that",
+  "tells the owner to change a test: remove one that is there.",
 ].join("\n");
 
 /** Asks the model once to revise the challenged jobs' criteria, checks its answer, and returns the patch as data. */
