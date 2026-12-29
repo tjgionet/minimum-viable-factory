@@ -114,6 +114,13 @@ export const REVIEWER_PLANNING_RULES = [
   "the test file and the test in it, and what the conflict is.",
 ].join("\n");
 
+/** J-231 (ADR-0042, ADR-0029): lesson from Pong v3 (run 52433832396), where each new rule was challenged for the old rule's test. */
+export const REVIEWER_REPLACES_RULES = [
+  "\"replaces\" lists the earlier criteria a job's criterion takes the place of, by that criterion's place in its list. With the",
+  "owner's yes an earlier criterion's test, named by its ID, changes with it: raise no challenge because the two contradict.",
+  "Do raise one where a criterion contradicts a locked test and replaces nothing: it must name what it replaces.",
+].join("\n");
+
 /** The criteria reviewer's rules with the constraints every product must keep (J-130, ADR-0044). */
 export const REVIEWER_CONSTRAINT_RULES = [
   "The constraints every product must keep are listed below, each with its ID (ER-nnn or ADR-nnnn). Raise a challenge on",
@@ -134,7 +141,10 @@ export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; chal
     return refuse(REVIEW_REFUSALS.notAnOutcome, (e as Error).message);
   }
   if (o.jobs.length === 0) return refuse(REVIEW_REFUSALS.noJobs, "there are no jobs to review");
-  const jobs = o.jobs.map((j) => ({ id: j.id, title: j.title, criteria: j.criteria }));
+  const jobs = o.jobs.map((j) => {
+    const replaces = Object.fromEntries((j.replaces ?? []).flatMap((r, i) => (r === undefined || r.length === 0 ? [] : [[String(i + 1), r]])));
+    return { id: j.id, title: j.title, criteria: j.criteria, ...(Object.keys(replaces).length === 0 ? {} : { replaces }) };
+  });
   const others = (o.others ?? []).map((j) => ({ id: j.id, title: j.title }));
   const marker = o.marker ?? newMarker();
   const blocks = [
@@ -148,7 +158,7 @@ export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; chal
     const response = await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, blocks, marker) });
     return checkReview(response.output, jobs.map((j) => j.id));
   }
-  const prompt = buildPrompt(`${instructions}\n${REVIEWER_PLANNING_RULES}`, [...blocks, indexBlock(o.planning)], marker);
+  const prompt = buildPrompt(`${instructions}\n${REVIEWER_PLANNING_RULES}\n${REVIEWER_REPLACES_RULES}`, [...blocks, indexBlock(o.planning)], marker);
   const output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
   return checkReview(output, jobs.map((j) => j.id));
 }

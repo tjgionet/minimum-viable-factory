@@ -255,6 +255,10 @@ export function checkProposal(output: string, ctx: {
     if (!j.criteria.every((c) => singleLine(c, MAX_CRITERION))) {
       return refuse(REFUSALS.badProposal, `each of ${j.id}'s criteria must be one non-empty line of at most ${MAX_CRITERION} characters: ${badLines(j.id, j.criteria)}`);
     }
+    const told = j.criteria.findIndex(forOwner);
+    if (told >= 0) {
+      return refuse(REFUSALS.badProposal, `${j.id}#${told + 1} ${FOR_OWNER}`);
+    }
   }
   for (const j of p.jobs) {
     if (j.anchors.length === 0) return refuse(REFUSALS.badAnchor, `${j.id} names no anchor`);
@@ -392,9 +396,9 @@ export const PRODUCT_OWNER_PLANNING_RULES = [
   "outcome does not have, is refused (J-133).",
   "A job may pursue a criterion the product already has by listing its ID alone, for example \"PRD-008-C3\", in place of",
   "a new criterion line; it is not written again (J-139).",
-  "Write criteria that hold beside the locked tests. Where the outcome itself requires a locked test to change, give",
-  "the job that needs it a criterion that begins 'Owner: change locked test <path> \"<test name>\"' and says why, so",
-  "the owner can approve that change before any build.",
+  "Write criteria that hold beside the locked tests. Where the outcome itself changes what a locked test holds, write the",
+  "new behaviour as a criterion whose tag replaces the old one: with the owner's yes to it, the old test may change. Never",
+  "write a line such as 'Owner: change locked test ...': no test can prove it, and it is refused (J-231).",
 ].join("\n");
 
 /**
@@ -418,13 +422,16 @@ export const PRODUCT_OWNER_TAG_RETRY_RULES = [
 /** J-230 (ADR-0029): what a criterion may be, told to each agent that writes one. Lesson from Pong v3 (run 52428559205). */
 export const CRITERION_FORM_RULES = [
   `Each criterion is one line of at most ${MAX_CRITERION} characters, its tag included; aim for under 300. A longer one is refused.`,
-  "If it needs more, it holds more than one behaviour: make it two. An 'Owner: change locked test' line gives its reason in a",
-  "few words.",
+  "If it needs more, it holds more than one behaviour: make it two. It says what the product does, never what the owner is to do.",
 ].join("\n");
 export const FORM_RETRY_RULES = [
   "Your previous answer, shown below, was refused for its form, for the reason shown below it. Answer again with the whole",
   "answer, changed only to mend what the refusal names. Leave out no field.",
 ].join("\n");
+/** J-231: a line that tells the owner to do something is no criterion: no test can prove it. */
+export const forOwner = (criterion: string): boolean => /^\s*Owner:/i.test(criterion);
+export const FOR_OWNER = "tells the owner to do something, which no test can prove; write what the product does instead, and name the criterion it replaces in its tag";
+
 /** Which of a job's criteria is not one line of at most MAX_CRITERION characters, and how long it is. */
 export function badLines(id: string, criteria: readonly string[]): string {
   return criteria.flatMap((c, i) => (singleLine(c as unknown, MAX_CRITERION) ? [] : [`${id}#${i + 1} has ${c.length} characters${/[\u0000-\u001f\u007f]/.test(c) ? " over more than one line" : ""}`])).join(", ");
