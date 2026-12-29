@@ -67,6 +67,13 @@ const writer = jobWriter({
   },
   // J-219 (ADR-0054): the job's tests and code reach main in one merge, tested on what main then holds.
   whole: { updated: (prUrl) => opened!(prUrl) },
+  // J-240: tests that cannot pass the type check are not accepted.
+  readTypecheck: async (runLink) => {
+    const token = env["GITHUB_TOKEN"]?.trim();
+    const a = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact: "typecheck-report", names: ["typecheck.txt"], ...(token ? { token } : {}) });
+    if (!a.ok) console.log(`The type check's report could not be read, so the tests are not held to it: ${a.detail}`);
+    return a.ok ? { ok: true, text: a.files["typecheck.txt"] ?? "" } : { ok: false, detail: a.detail };
+  },
 });
 // J-153: a job's code merges only with a green `proof` on its pull request, posted here as soon as it is open; the
 // writer then waits for every check, this one with them. The verdict leaves out the criteria the job pursues
@@ -105,11 +112,11 @@ if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### 
 if (result.status !== "merged") {
   // A refusal of the agent's own work counts toward the job's escalation (J-115, J-184): once its re-queues are
   // used, the frontier stops picking it until the owner sends it back.
-  if (result.status === "refused" && patch.stage === "implementation" && result.reason !== undefined && COUNTED_REFUSALS.includes(result.reason)) {
+  if (result.status === "refused" && (patch.stage === "implementation" || result.reason === JOB_WRITER_REFUSALS.checkFailed) && result.reason !== undefined && COUNTED_REFUSALS.includes(result.reason)) {
     // What the attempt learned, from its pull request's own checks (J-117, ADR-0035): the next attempt is shown it.
     // The reports are read with the workflow's own token, as for evidence; a fact that cannot be gathered is left out.
     let fact: AttemptFact | undefined;
-    if (result.pr) {
+    if (result.pr && patch.stage === "implementation") {
       const token = env["GITHUB_TOKEN"]?.trim();
       const NAMES = { "test-report": ["unit.txt", "playwright.json"], "typecheck-report": ["typecheck.txt"] } as const;
       try {
@@ -126,7 +133,7 @@ if (result.status !== "merged") {
     }
     const rec = await attemptRecords(app).refused({
       repository: patch.repository, job: patch.job, reason: result.reason, detail: result.detail.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 1000),
-      ...(result.pr ? { pr: result.pr } : {}), ...(fact !== undefined ? { fact } : {}),
+      ...(result.pr ? { pr: result.pr } : {}), ...(fact !== undefined ? { fact } : {}), ...(patch.stage === "tests" ? { stage: "tests" } : {}),
     });
     const said = rec.ok ? `Recorded the refused attempt at ${patch.job}${rec.commit ? ` (records commit ${rec.commit})` : ""}.` : `Did not record the refused attempt (${rec.reason}): ${rec.detail}`;
     console.log(said);

@@ -20,7 +20,7 @@ const MAX_DETAIL = 1000;
 export function attemptRecords(o: GateAppOptions) {
   const records = productRecords(o);
 
-  async function refusedAttempt(d: { repository: string; job: string; reason: string; detail: string; pr?: string; fact?: AttemptFact }): Promise<{ ok: true; commit?: string } | Refused> {
+  async function refusedAttempt(d: { repository: string; job: string; reason: string; detail: string; pr?: string; fact?: AttemptFact; stage?: "tests" }): Promise<{ ok: true; commit?: string } | Refused> {
     if (!JOB_ID.test(d.job)) return refused(ATTEMPT_RECORD_REFUSALS.badRequest, `${JSON.stringify(d.job)} is not a job ID`);
     if (!COUNTED_REFUSALS.includes(d.reason)) return refused(ATTEMPT_RECORD_REFUSALS.badRequest, `${d.reason} is not a refusal of the agent's work`);
     if (d.detail.length > MAX_DETAIL || /[\u0000-\u001f\u007f]/.test(d.detail)) {
@@ -30,7 +30,7 @@ export function attemptRecords(o: GateAppOptions) {
       const ctx = await records.open(d.repository);
       const appended = await records.append(ctx, `refused attempt at ${d.job}`, async (store) => {
         try {
-          await recordRefusedAttempt(store, { job: d.job, reason: d.reason, detail: d.detail, ...(d.pr !== undefined ? { pr: d.pr } : {}), at: o.now(), ...(d.fact !== undefined ? { fact: d.fact } : {}) });
+          await recordRefusedAttempt(store, { job: d.job, reason: d.reason, detail: d.detail, ...(d.pr !== undefined ? { pr: d.pr } : {}), at: o.now(), ...(d.fact !== undefined ? { fact: d.fact } : {}), ...(d.stage !== undefined ? { stage: d.stage } : {}) });
         } catch (e) {
           // Thrown, not returned: nothing is committed.
           throw new RecordsRefusal(ATTEMPT_RECORD_REFUSALS.badRequest, (e as Error).message);

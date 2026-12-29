@@ -131,6 +131,8 @@ jobs:
       AGENT_MODEL: ${{ needs.tests.outputs.model }}
       PATCH: ${{ needs.tests.outputs.patch }}
       READS: ${{ needs.tests.outputs.reads }}
+      # J-240: reads the type check's report of the tests, before they are accepted.
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
