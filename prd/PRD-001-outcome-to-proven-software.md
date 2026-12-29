@@ -530,6 +530,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found 2026-12-28 with Pong: a run whose work was refused said why only in its own summary, and its record did not. Twelve of the project's 17 follow-ups came from that: "The record does not say why; the run does." None could be acted on or searched for ([run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/52343281905)).
 - Test: the record of a refused run holds the reason and its detail, on one line and within its limit; one that finished holds none; every agent's command ends its record this way; the follow-up shows the reason.
 
+### J-227 A run that has nothing left to do ends (ADR-0053, ADR-0054)
+- Found 2026-12-29 with Pong: the second of a run's 20 steps found nothing more to do, and the other 18 each started a machine to find the same, for seven minutes. The project's next run waits for that ([run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/52418260520)).
+- Test: a step that finds nothing more to do says so; the steps come in groups, one after another, and once any step has said so no later group starts; a step that failed or said nothing stops none; there are still 20 steps, each with its own number.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.

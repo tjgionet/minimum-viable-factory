@@ -22,5 +22,13 @@
     "approvedBy": "owner",
     "reason": "The owner, in the build session: increase the budget to 15 and continue.",
     "on": "2026-12-28"
+  },
+  {
+    "product": "tjgionet/pong",
+    "extraUsd": 5,
+    "month": "2026-12",
+    "approvedBy": "owner",
+    "reason": "The owner, in the build session: add the 5 to the budget, for the fixes a consistency check found.",
+    "on": "2026-12-29"
   }
 ]
