@@ -109,7 +109,7 @@ test("an outcome with no settled map cannot be approved, and the page says why",
   assert.match(APPROVE_SAYS["not_mapped"]!, /map/);
   const yes = await approve(WHOLE);
   assert.equal(yes.r.ok, true, JSON.stringify(yes.r));
-  assert.equal((await approve(BARE, { "outcomes/pong-game.md": BARE + "\n" }, "outcomes/pong-game.md")).r.ok, false, "the next version of an old one is mapped");
+  assert.deepEqual((await approve(BARE, Object.fromEntries(["", "-v2", "-v3"].map((v) => [`outcomes/pong-game${v}.md`, `${BARE}\n${v}`])), "outcomes/pong-game.md")).r, { ok: false, reason: "not_mapped" }, "the next version of an old one is mapped");
 });
 
 test("the gate merges no outcome without a settled map", () => {
