@@ -13,6 +13,8 @@ export default defineConfig({
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
   forbidOnly: true,
   retries: 0,
+  // GitHub's runner has four processors; Playwright would use half of them.
+  ...(process.env["CI"] ? { workers: 4 } : {}),
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     screenshot: "on",
