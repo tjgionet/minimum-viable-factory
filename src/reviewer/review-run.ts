@@ -103,7 +103,7 @@ export async function reviewForOutcome(o: {
   caps: RunCaps;
   now: () => Date;
 }): Promise<
-  | { ok: true; repository: string; prd: string; jobs: ReviewedJob[]; challenges: Challenge[]; skipped: Skipped[]; waiting: WaitingChallenge[]; usage: RunUsage }
+  | { ok: true; repository: string; prd: string; jobs: ReviewedJob[]; challenges: Challenge[]; leftOut?: Challenge[]; skipped: Skipped[]; waiting: WaitingChallenge[]; usage: RunUsage }
   | { ok: false; reason: ReviewRefusal | RunRefusal; detail: string; skipped: Skipped[]; waiting: WaitingChallenge[]; usage: RunUsage }
 > {
   const meter = meteredCall(o.model, o.caps, o.now);
@@ -164,7 +164,7 @@ export async function reviewForOutcome(o: {
       ...(o.constraints !== undefined ? { constraints: o.constraints } : {}),
     });
     if (!r.ok) return refused(r.reason, r.detail);
-    return { ok: true, repository, prd, jobs, challenges: r.challenges, skipped, waiting, usage: { ...meter.usage } };
+    return { ok: true, repository, prd, jobs, challenges: r.challenges, ...(r.leftOut ? { leftOut: r.leftOut } : {}), skipped, waiting, usage: { ...meter.usage } };
   } catch (e) {
     if (e instanceof CapReached) return refused(REVIEW_RUN_REFUSALS.capReached, e.why);
     throw e;

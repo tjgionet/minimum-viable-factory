@@ -1,4 +1,4 @@
-// ADR-0025: the reviewer reviews only untested jobs, for at most two rounds; then the owner decides (PRD-001 J-103).
+// ADR-0025: the reviewer reviews only untested jobs, for at most two rounds; then the product owner settles what is open (PRD-001 J-103).
 // Which jobs the reviewer may read, and which the product owner may revise, decided by code from the product's main
 // and its records, never kept anywhere else:
 //   - a job with tests on the product's main (tests/<job>/), or with evidence in its records, is not reviewed or
@@ -7,8 +7,9 @@
 //     time ("at"): the review record src/reviewer/challenges.ts recordReview writes with the jobs it read, and, for
 //     reviews recorded before that record existed, the challenges it opened on the job and the challenges on the job
 //     it resolved. A review that changed nothing was not recorded, and is not a round;
-//   - after a job's ROUND_LIMIT-th round, the reviewer does not read it again ("rounds_used"), and its open criteria
-//     challenges wait for the owner ("waiting_for_owner"): the product owner does not revise it either. The owner
+//   - after a job's ROUND_LIMIT-th round, the reviewer does not read it again ("rounds_used"). Its open criteria
+//     challenges are settled by the product owner's last revision ("last_revision", J-236); those that revision leaves
+//     to the owner wait for them ("waiting_for_owner"), and the job is not revised meanwhile. The owner
 //     dismisses each one, or sends the job back, which grants it one more round from then on (sendBack below). Only
 //     the owner can send a job back, with a reason, and only a job that is waiting;
 //   - a job that has used its re-queues is waiting for the owner too (J-115): a send-back resets its count
@@ -19,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import type { GraphStore } from "../store/graph-store.ts";
 import { ADVICE_RECORD, isEscalated, refusedAttempts } from "../store/attempts.ts";
 import { challengesRaisedOn } from "../store/challenges.ts";
+import { FOR_OWNER_RECORD } from "../product-owner/settle.ts";
 
 export const ROUND_LIMIT = 2;
 
@@ -28,6 +30,8 @@ export const HOLDS = {
   hasEvidence: "has_evidence",
   roundsUsed: "rounds_used",
   waitingForOwner: "waiting_for_owner",
+  /** Not reviewed again; the product owner's last revision settles what is open on it (J-236). */
+  lastRevision: "last_revision",
 } as const;
 export type Hold = (typeof HOLDS)[keyof typeof HOLDS];
 
@@ -79,7 +83,7 @@ export async function countRounds(store: GraphStore, jobIds: readonly string[]):
     } else if (n.kind === "finding" && p["challenge"] === "criteria") {
       if (str(p["jobId"])) jobOf.set(n.id, p["jobId"]);
       round(p["jobId"], p["at"]);
-    } else if (n.kind === "challenge-resolution" && p["by"] === "product-owner" && str(p["challengeId"])) {
+    } else if (n.kind === "challenge-resolution" && p["by"] === "product-owner" && p["how"] === undefined && str(p["challengeId"])) {
       round(jobOf.get(p["challengeId"]), p["at"]);
     } else if (n.kind === SEND_BACK_RECORD && str(p["jobId"]) && seen.has(p["jobId"])) {
       sent.set(p["jobId"], (sent.get(p["jobId"]) ?? 0) + 1);
@@ -106,6 +110,28 @@ async function openCriteria(store: GraphStore, jobId: string): Promise<WaitingCh
   return out;
 }
 
+/** How many revisions a job's last challenges get before they wait for the owner after all. */
+export const LAST_REVISIONS = 2;
+
+/**
+ * J-236: whether the product owner's last revision settles a job's open challenges: its last review says it was the last, no
+ * challenge was left to the owner, and that revision has not been made in vain. A review recorded before J-236 does not say so.
+ */
+async function lastRevisionDue(store: GraphStore, job: string, open: readonly WaitingChallenge[]): Promise<boolean> {
+  const nodes = await store.listNodes({ graph: "exploration" });
+  if (nodes.some((n) => n.kind === FOR_OWNER_RECORD && open.some((c) => c.id === n.payload?.["challengeId"]))) return false;
+  const review = nodes.filter((n) => n.kind === REVIEW_RECORD && (n.payload?.["jobs"] as unknown[] | undefined)?.includes(job)).at(-1)?.payload;
+  if (!((review?.["last"] as unknown[] | undefined) ?? []).includes(job)) return false;
+  const since = nodes.map((n) => (n.kind === "agent-work" ? n.payload ?? {} : {})).filter((w) => w["role"] === "reviser" && (w["jobs"] as unknown[]).includes(job) && String(w["at"]) > String(review!["at"]));
+  return since.length < LAST_REVISIONS;
+}
+
+/** The jobs of a review for which it is the last one (J-236): it uses up the rounds they have. */
+export async function lastReviewOf(store: GraphStore, jobs: readonly string[]): Promise<string[]> {
+  const rounds = await countRounds(store, jobs);
+  return jobs.filter((j) => rounds.get(j)!.sentBack > 0 || rounds.get(j)!.rounds + 1 >= ROUND_LIMIT);
+}
+
 async function hasEvidence(store: GraphStore, jobId: string): Promise<boolean> {
   for (const e of await store.listEdges({ kind: "proves", dst: jobId })) {
     if ((await store.listEvidence(e.src)).length > 0) return true;
@@ -115,7 +141,8 @@ async function hasEvidence(store: GraphStore, jobId: string): Promise<boolean> {
 
 /**
  * Why each of the given jobs is held from review and revision, if it is: tested (its tests are on the product's
- * main, or accepted and waiting for their code), has_evidence, waiting_for_owner (rounds used, criteria challenges open) or rounds_used. Jobs not in the map
+ * main, or accepted and waiting for their code), has_evidence, last_revision (its last revision settles its challenges),
+ * waiting_for_owner (rounds used, criteria challenges open that it does not settle) or rounds_used. Jobs not in the map
  * may be reviewed. `waiting` lists the open criteria challenges of the jobs waiting for the owner.
  */
 export async function reviewHolds(store: GraphStore, jobIds: readonly string[], tested: ReadonlySet<string>):
@@ -129,6 +156,7 @@ export async function reviewHolds(store: GraphStore, jobIds: readonly string[], 
     if (await hasEvidence(store, job)) { held.set(job, HOLDS.hasEvidence); continue; }
     if (!rounds.get(job)!.used) continue;
     const open = await openCriteria(store, job);
+    if (open.length > 0 && await lastRevisionDue(store, job, open)) { held.set(job, HOLDS.lastRevision); continue; }
     held.set(job, open.length > 0 ? HOLDS.waitingForOwner : HOLDS.roundsUsed);
     waiting.push(...open);
   }

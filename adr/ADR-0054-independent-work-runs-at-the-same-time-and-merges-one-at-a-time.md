@@ -34,7 +34,6 @@ The budget is not in the way: the most a call may cost is set aside before it is
 - A project can spend its budget up to about three times as fast, and near the end of the month a call may be refused because others have money set aside.
 - Jobs that share a file cost an extra build now and then. How often is recorded, so the limit of three can be revisited.
 - The most one fault can spend before someone looks is up to three jobs' tries for each project, still within its budget.
-- Point 3 replaces the part of ADR-0005 that merged tests to main first. Points 1 and 2 replace "one paid run at a time" in ADR-0051.
 - Until the code for it is there, the factory goes on as before, one paid run at a time.
 
 ## Concepts

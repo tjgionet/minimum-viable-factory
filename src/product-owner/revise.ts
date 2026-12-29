@@ -20,7 +20,8 @@ import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
 import type { MeteredCall } from "../run/run.ts";
 import type { GraphStore } from "../store/graph-store.ts";
 import { badLines, CRITERION_FORM_RULES, FOR_OWNER, forOwner, FORM_RETRY_RULES, MAX_CRITERION, MAX_LIST } from "./product-owner.ts";
-import { servesProblem, shortenSubject, splitCriterion } from "../planning/criteria.ts";
+import { servesProblem, shortenSubject, splitCriterion, ABOUT_ANOTHER, aboutAnother } from "../planning/criteria.ts";
+import { readSettled, REVISER_LAST_RULES, type Settled } from "./settle.ts";
 import { doneWhenOf, prdJobs, withDoneWhen } from "../planning/prd.ts";
 
 /** The reason codes (ADR-0015). */
@@ -196,6 +197,8 @@ export function checkRevision(before: string, after: string, ctx: { challenged: 
     if (named) for (const c of now.criteria) { const why = servesProblem(c, lines); if (why !== undefined) tags.push(`${id}, "${c.slice(0, 120)}" ${why}`); }
     const told = now.criteria.find(forOwner);
     if (told !== undefined) return refuse(REVISE_REFUSALS.badCriterion, `${id}, "${told.slice(0, 120)}" ${FOR_OWNER}`);
+    const other = now.criteria.find((c) => aboutAnother(c) && !old.criteria.includes(c));
+    if (other !== undefined) return refuse(REVISE_REFUSALS.badCriterion, `${id}, "${other.slice(0, 120)}" ${ABOUT_ANOTHER}`);
     // J-231: a replacement the plan states is not lost on the way: without it the old criterion still stands.
     // J-233: only another job's criterion can be replaced; a job's own old wording is simply rewritten, and holds nothing.
     const own = (r: string) => r.startsWith(`${id}#`);
@@ -254,7 +257,7 @@ function exactKeys(v: unknown, keys: readonly string[]): v is Record<string, unk
 
 const TOO_MUCH = "must have exactly";
 /** Parses the model's output strictly: one {"jobs": [{"id", "criteria"}]} object. A single ```json fence is allowed. */
-export function parseRevision(output: string): { ok: true; jobs: { id: string; criteria: string[] }[] } | ReviseRefused {
+export function parseRevision(output: string, settles = false): { ok: true; jobs: { id: string; criteria: string[] }[]; settled?: unknown } | ReviseRefused {
   const bad = (why: string) => refuse(REVISE_REFUSALS.badRevision, why);
   if (Buffer.byteLength(output, "utf8") > MAX_OUTPUT_BYTES) return bad(`the output is over ${MAX_OUTPUT_BYTES} bytes`);
   let text = output.trim();
@@ -266,9 +269,10 @@ export function parseRevision(output: string): { ok: true; jobs: { id: string; c
   } catch {
     return bad("the output is not one JSON object");
   }
-  if (!exactKeys(value, ["jobs"])) return bad(`the output ${TOO_MUCH} jobs`);
+  if (settles && typeof value === "object" && value !== null && "jobs" in value && !("settled" in value)) return bad("the output leaves out settled");
+  if (!exactKeys(value, settles ? ["jobs", "settled"] : ["jobs"])) return bad(`the output ${TOO_MUCH} jobs`);
   const list = value["jobs"];
-  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_JOBS) return bad(`jobs must be a list of 1 to ${MAX_JOBS} jobs`);
+  if (!Array.isArray(list) || (list.length === 0 && !settles) || list.length > MAX_JOBS) return bad(`jobs must be a list of 1 to ${MAX_JOBS} jobs`);
   const jobs: { id: string; criteria: string[] }[] = [];
   for (const [n, j] of list.entries()) {
     // J-230: a field left out is a slip to mend; one too many asks for a change the reviser may not make.
@@ -279,23 +283,31 @@ export function parseRevision(output: string): { ok: true; jobs: { id: string; c
     if (!Array.isArray(criteria) || !criteria.every((c) => typeof c === "string")) return bad(`${j["id"]}'s criteria must be a list of strings`);
     jobs.push({ id: j["id"], criteria: (criteria as string[]).map(shortenSubject) });
   }
-  return { ok: true, jobs };
+  return { ok: true, jobs, ...(settles ? { settled: value["settled"] } : {}) };
 }
 
 /** Checks the model's output against the PRD, the open challenges and the proof, and returns the PRD's new text. */
-export function checkRevisionOutput(output: string, ctx: { prd: string; challenged: readonly string[]; proven: readonly string[]; earlier?: readonly string[]; doneWhen?: readonly string[] }):
-  { ok: true; content: string; revised: string[] } | ReviseRefused {
-  const parsed = parseRevision(output);
+export function checkRevisionOutput(output: string, ctx: { prd: string; challenged: readonly string[]; proven: readonly string[]; earlier?: readonly string[]; doneWhen?: readonly string[]; /** The challenges its last revision settles, as they are numbered. */ last?: readonly OpenCriteriaChallenge[] }):
+  { ok: true; content: string; revised: string[]; settled?: Settled[] } | ReviseRefused {
+  const last = ctx.last ?? [];
+  const parsed = parseRevision(output, last.length > 0);
   if (!parsed.ok) return parsed;
   for (const j of parsed.jobs) {
     if (ctx.proven.includes(j.id)) return refuse(REVISE_REFUSALS.provenJob, `${j.id} is proven; a proven job's criteria are never revised`);
     if (!ctx.challenged.includes(j.id)) return refuse(REVISE_REFUSALS.notChallenged, `${j.id} has no open criteria challenge; only a challenged job is revised`);
   }
+  let settled: Settled[] = [];
+  if (last.length > 0) {
+    const read = readSettled(parsed.settled, last, parsed.jobs.map((j) => j.id));
+    if (!read.ok) return refuse(REVISE_REFUSALS.badRevision, read.detail);
+    settled = read.settled;
+    if (parsed.jobs.length === 0) return { ok: true, content: ctx.prd, revised: [], settled };
+  }
   const built = reviseCriteria(withDoneWhen(ctx.prd, ctx.doneWhen ?? []), parsed.jobs);
   if (!built.ok) return built;
   const checked = checkRevision(ctx.prd, built.content, ctx);
   if (!checked.ok) return checked;
-  return { ok: true, content: built.content, revised: checked.revised };
+  return { ok: true, content: built.content, revised: checked.revised, ...(last.length > 0 ? { settled } : {}) };
 }
 
 // ---- the product's open challenges ----
@@ -325,6 +337,8 @@ export interface ReviseOptions {
   prd: { path: string; text: string };
   /** The open criteria challenges on the PRD's jobs. */
   challenges: readonly OpenCriteriaChallenge[];
+  /** The jobs whose last revision this is: it settles each of their challenges (J-236, src/product-owner/settle.ts). */
+  last?: readonly string[];
   /** The jobs the proof query says are proven. */
   proven: readonly string[];
   /** The owner's reasons for sending jobs back (src/reviewer/rounds.ts sendBackReasons); only a revisable job's is sent. */
@@ -359,9 +373,10 @@ export const REVISER_PLANNING_RULES = [
 ].join("\n");
 
 /** Asks the model once to revise the challenged jobs' criteria, checks its answer, and returns the patch as data. */
-export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: RevisionPatch } | ReviseRefused> {
+export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: RevisionPatch; settled: Settled[] } | ReviseRefused> {
   const challenged = [...new Set(o.challenges.map((c) => c.job))].filter((j) => !o.proven.includes(j));
   const reasons = (o.ownerReasons ?? []).filter((r) => challenged.includes(r.job)).map((r) => ({ job: r.job, reason: r.reason }));
+  const last = o.challenges.filter((c) => challenged.includes(c.job) && (o.last ?? []).includes(c.job));
   const marker = o.marker ?? newMarker();
   // J-234: an outcome changed after its plan was made is planned against as it is now.
   const doneWhen = doneWhenOf(o.outcome.text), prdNow = withDoneWhen(o.prd.text, doneWhen);
@@ -372,19 +387,19 @@ export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: R
     { label: `${o.prd.path} in ${o.repository}`, content: prdNow },
     {
       label: "the reviewer's open challenges",
-      content: JSON.stringify(o.challenges.filter((c) => challenged.includes(c.job)).map((c) => ({ job: c.job, missing: c.missing, why: c.why })), null, 2),
+      content: JSON.stringify(o.challenges.filter((c) => challenged.includes(c.job)).map((c) => ({ ...(last.includes(c) ? { last: last.indexOf(c) + 1 } : {}), job: c.job, missing: c.missing, why: c.why })), null, 2),
     },
     ...(reasons.length === 0 ? [] : [{ label: "the owner's reasons for sending jobs back", content: JSON.stringify(reasons, null, 2) }]),
   ];
   const named = prdNamesLines(o.prd.text);
   if (named && earlier !== undefined && earlier.length > 0) blocks.push({ label: "the earlier jobs' criteria", content: earlier.map((c) => `${c.id}: ${c.text}`).join("\n") });
-  const rules = `${REVISER_INSTRUCTIONS}\n${CRITERION_FORM_RULES}${named ? `\n${REVISER_TAG_RULES}` : ""}`;
+  const rules = `${REVISER_INSTRUCTIONS}\n${CRITERION_FORM_RULES}${named ? `\n${REVISER_TAG_RULES}` : ""}${last.length > 0 ? `\n${REVISER_LAST_RULES}` : ""}`;
   const ask = async (instructions: string, shown: typeof blocks): Promise<string> => {
     if (o.planning === undefined) return (await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, shown, marker) })).output;
     const prompt = buildPrompt(`${instructions}\n${REVISER_PLANNING_RULES}`, [...shown, indexBlock(o.planning)], marker);
     return planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
   };
-  const check = (output: string) => checkRevisionOutput(output, { prd: o.prd.text, challenged, proven: o.proven, doneWhen, ...(earlier === undefined ? {} : { earlier: earlier.map((c) => c.id) }) });
+  const check = (output: string) => checkRevisionOutput(output, { prd: o.prd.text, challenged, proven: o.proven, doneWhen, last, ...(earlier === undefined ? {} : { earlier: earlier.map((c) => c.id) }) });
   let output = await ask(rules, blocks);
   let checked = check(output);
   // J-206, J-230: a matter of form gets one more answer, and a second one only for another refusal; any other refusal stands.
@@ -396,7 +411,7 @@ export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: R
   }
   if (!checked.ok) return checked;
   return {
-    ok: true,
+    ok: true, settled: checked.settled ?? [],
     patch: {
       repository: o.repository, outcome: o.outcome.file, prd: o.prd.path,
       basePrdSha256: sha256Hex(o.prd.text), jobs: checked.revised, content: checked.content,

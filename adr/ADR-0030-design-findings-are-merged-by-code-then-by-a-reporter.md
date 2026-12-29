@@ -16,7 +16,7 @@ The kit's answer is section 5: "Findings with the same anchor, check type, and e
 
 ## Decision
 
-1. **E8 is no longer deferred for design findings.** Merging stays deferred for every other kind of finding, as PRD-001 says.
+1. **Design findings are merged (E8).** What stays deferred is listed in PRD-001.
 2. **Code merges exact duplicates first.** Two open design findings of the same product are exact duplicates when their text is the same after normalising: case, whitespace and punctuation are ignored. This is the kit's "same signature", for findings that have no anchor or check type. The earliest one is kept. Each later one is linked to it with `supersedes` and closed.
 3. **A reporter merges near-duplicates.** In one metered model call, the reporter reads the open design findings that are left, as marked data, and proposes groups of findings that say the same thing. Code checks each group:
    - every finding is open and belongs to that product;

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import type { GraphStore } from "../store/graph-store.ts";
 import { ADVICE_RECORD, isEscalated, refusedAttempts } from "../store/attempts.ts";
 import { countRounds, reviewHolds } from "./rounds.ts";
+import { FOR_OWNER_RECORD } from "../product-owner/settle.ts";
 
 export interface WaitingJob {
   job: string;
@@ -60,6 +61,7 @@ export async function openFindings(store: GraphStore, jobs: readonly string[], t
   const challenges = (await reviewHolds(store, jobs, new Set())).waiting;
   const rounds = await countRounds(store, jobs);
   const advised = await store.listNodes({ graph: "exploration", kind: ADVICE_RECORD });
+  const lefts = await store.listNodes({ graph: "exploration", kind: FOR_OWNER_RECORD });
   const id = (...rests: unknown[]) => createHash("sha256").update(JSON.stringify(["finding", ...rests])).digest("hex").slice(0, 32);
   const out: Finding[] = [], advice: Finding[] = [];
   for (const job of jobs) {
@@ -67,7 +69,8 @@ export async function openFindings(store: GraphStore, jobs: readonly string[], t
     if (w?.why === "open-challenges") {
       for (const c of challenges.filter((x) => x.job === job)) {
         const why = (await store.getNode(c.id))?.payload?.["why"];
-        out.push({ job, kind: "challenge", id: id(job, c.id, rounds.get(job)!.sentBack), challenge: c.id, text: typeof why === "string" ? `${c.missing} Why it matters: ${why}` : c.missing, suggested: suggestion("Change the criteria to settle this:", c.missing) });
+        const left = lefts.find((n) => n.payload?.["challengeId"] === c.id)?.payload?.["reason"];
+        out.push({ job, kind: "challenge", id: id(job, c.id, rounds.get(job)!.sentBack), challenge: c.id, text: `${c.missing}${typeof why === "string" ? ` Why it matters: ${why}` : ""}${typeof left === "string" ? ` What is yours to decide: ${left}` : ""}`, suggested: suggestion("Change the criteria to settle this:", c.missing) });
       }
       continue;
     }

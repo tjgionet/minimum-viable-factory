@@ -18,7 +18,7 @@ Raising the cap, keeping the first N per job, or reading each job's screenshots 
 
 ## Decision
 
-1. **E11 is no longer deferred for the design reviewer.** It stays deferred for the product owner, the criteria reviewer and the reporter, whose inputs are small and fixed.
+1. **The design reviewer gets a brief, an index and scoped retrieval (E11).** What stays deferred is listed in PRD-001.
 2. **The brief is pushed, computed by code, and capped as ADR-0031's is.** It holds:
    - the job, its criteria and `requires`, and the outcome with its personas;
    - the role's instructions, which are the constraints;

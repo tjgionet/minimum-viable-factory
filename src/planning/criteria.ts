@@ -45,6 +45,15 @@ export function splitCriterion(line: string): { text: string; subject?: string; 
 }
 
 /**
+ * J-235: whether a criterion's words, its tag aside, speak of another criterion: by its ID, or by saying that a rule is
+ * replaced. A criterion is a fact about the product; what it takes the place of is in its tag, where code reads it.
+ */
+const RULE = "(?:rules?|criteri(?:on|a)|requirements?|mandates?|Done when)";
+const OF_ANOTHER = new RegExp(`\\b${ID}\\b|\\b(?:replac|supersed|overrid|amend)\\w*\\b[^.]*\\b${RULE}\\b|\\b${RULE}\\b[^.]*\\b(?:replac|supersed|overrid|amend)\\w*`, "i");
+export const aboutAnother = (criterion: string): boolean => OF_ANOTHER.test(criterion.replace(TAG, ""));
+export const ABOUT_ANOTHER = "speaks of another criterion; a criterion states its own fact about the product, and only its tag names what it replaces";
+
+/**
  * J-208: an agent's criterion with its subject cut to 60 characters, at a word. A model cannot count characters, and a label
  * two characters too long lost Pong's revision of nine jobs (run 52144909496). Any other fault is left for the checks.
  */

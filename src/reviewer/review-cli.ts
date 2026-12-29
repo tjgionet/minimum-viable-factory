@@ -66,9 +66,11 @@ if (!result.ok) {
 }
 console.log(`Reviewed ${result.jobs.length} jobs in ${result.repository} ${result.prd}: ${result.challenges.length} challenge(s) (${usage}).`);
 for (const c of result.challenges) console.log(`  ${c.job}: ${c.missing} (${c.why})`);
+for (const c of result.leftOut ?? []) console.log(`  left out, the plan already replaces what it names (J-235): ${c.job}: ${c.missing}`);
 summary([`### Reviewer: ${result.challenges.length} challenge(s) on ${result.repository} ${result.prd}`, "", `Usage: ${usage}`, "",
   `Read: ${result.jobs.map((j) => j.id).join(", ")}`, "", ...holds,
   "| Job | Missing | Why |", "|---|---|---|",
-  ...result.challenges.map((c) => `| ${c.job} | ${cell(c.missing)} | ${cell(c.why)} |`)].join("\n"));
+  ...result.challenges.map((c) => `| ${c.job} | ${cell(c.missing)} | ${cell(c.why)} |`),
+  ...((result.leftOut ?? []).length > 0 ? ["", "Left out, because the plan already replaces what each one names (J-235):", "", ...result.leftOut!.map((c) => `- ${c.job}: ${c.missing}`)] : [])].join("\n"));
 const review = encodeReviewPatch({ repository: result.repository, outcome: outcomeFile, prd: result.prd, jobs: result.jobs, challenges: result.challenges });
 if (env["GITHUB_OUTPUT"]) appendFileSync(env["GITHUB_OUTPUT"], `review=${review}\n`);

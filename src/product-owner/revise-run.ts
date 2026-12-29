@@ -6,7 +6,7 @@
 // crosses to the gate's job as one base64 line, and the gate reads it back strictly and checks it again.
 // Nothing here writes anywhere. Tests: tests/J-103/revise-run.test.ts.
 // ADR-0025: it does not revise a job src/reviewer/rounds.ts holds: tested (tests on the product's main), with
-// evidence, or waiting for the owner after its rounds are used. If every challenged job is held, it makes no model
+// evidence, or waiting for the owner. A job's last revision settles its challenges (J-236, src/product-owner/settle.ts). If every challenged job is held, it makes no model
 // call and refuses with waiting_for_owner (or no_open_challenge if none is waiting). It returns the challenges waiting
 // for the owner either way. Tests: tests/J-103/rounds-run.test.ts.
 import type { PlanningContext } from "../planning/locked-tests.ts";
@@ -21,6 +21,7 @@ import { parseOutcome } from "../outcomes/parse.ts";
 import { meteredCall } from "./propose-run.ts";
 import { liveCriteria, outcomeRepository } from "./product-owner.ts";
 import { openCriteriaChallenges, reviseJobs, type ReviseRefusal, type RevisionPatch } from "./revise.ts";
+import type { Settled } from "./settle.ts";
 import { HOLDS, reviewHolds, sendBackReasons, type Hold, type WaitingChallenge } from "../reviewer/rounds.ts";
 
 export const REVISE_RUN_REFUSALS = {
@@ -55,7 +56,7 @@ export async function reviseForOutcome(o: {
   caps: RunCaps;
   now: () => Date;
 }): Promise<
-  | { ok: true; patch: RevisionPatch; skipped: { job: string; reason: Hold }[]; waiting: WaitingChallenge[]; usage: RunUsage }
+  | { ok: true; /** No jobs: nothing changes, and only the settlement is handed on (J-236). */ patch: RevisionPatch; settled: Settled[]; skipped: { job: string; reason: Hold }[]; waiting: WaitingChallenge[]; usage: RunUsage }
   | { ok: false; reason: ReviseRefusal | RunRefusal; detail: string; skipped: { job: string; reason: Hold }[]; waiting: WaitingChallenge[]; usage: RunUsage }
 > {
   const meter = meteredCall(o.model, o.caps, o.now);
@@ -82,6 +83,7 @@ export async function reviseForOutcome(o: {
 
   let proven: string[];
   let challenges;
+  let last: string[] = [];
   let ownerReasons: { job: string; reason: string }[] = [];
   let prdText: string | undefined;
   const prds = new Map<string, string | undefined>();
@@ -98,8 +100,9 @@ export async function reviseForOutcome(o: {
     const holds = await reviewHolds(store, ids, tested);
     waiting = holds.waiting;
     const open = (await openCriteriaChallenges(store, ids)).filter((c) => !proven.includes(c.job));
-    skipped = [...new Set(open.map((c) => c.job))].filter((j) => holds.held.has(j)).map((job) => ({ job, reason: holds.held.get(job)! }));
-    challenges = open.filter((c) => !holds.held.has(c.job));
+    skipped = [...new Set(open.map((c) => c.job))].filter((j) => holds.held.has(j) && holds.held.get(j) !== HOLDS.lastRevision).map((job) => ({ job, reason: holds.held.get(job)! }));
+    last = ids.filter((j) => holds.held.get(j) === HOLDS.lastRevision);
+    challenges = open.filter((c) => !holds.held.has(c.job) || last.includes(c.job));
     ownerReasons = [...(await sendBackReasons(store, ids))].map(([job, reason]) => ({ job, reason }));
   } catch (e) {
     return refused(REVISE_RUN_REFUSALS.badProductGraph, (e as Error).message);
@@ -114,12 +117,12 @@ export async function reviseForOutcome(o: {
   try {
     const r = await reviseJobs({
       intentId: `revise:${o.outcomeFile}`, outcome: { file: o.outcomeFile, text }, repository,
-      prd: { path: prd, text: prdText }, challenges, proven, ownerReasons, call: meter.call,
+      prd: { path: prd, text: prdText }, challenges, last, proven, ownerReasons, call: meter.call,
       live: await liveCriteria(graph, async (path) => prds.get(path)),
       ...(o.planning ? { planning: await o.planning(repository) } : {}),
     });
     if (!r.ok) return refused(r.reason, r.detail);
-    return { ok: true, patch: r.patch, skipped, waiting, usage: { ...meter.usage } };
+    return { ok: true, patch: r.patch, settled: r.settled, skipped, waiting, usage: { ...meter.usage } };
   } catch (e) {
     if (e instanceof CapReached) return refused(REVISE_RUN_REFUSALS.capReached, e.why);
     throw e;

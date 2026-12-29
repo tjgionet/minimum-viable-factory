@@ -1,6 +1,6 @@
 # ADR-0036: A send-back keeps the job's last fact, unless the job's tests changed
 
-Status: Accepted by the owner, 2026-12-21. Amends [ADR-0035](ADR-0035-a-refused-attempt-leaves-a-fact-the-next-attempt-reads.md) point 2.
+Status: Accepted by the owner, 2026-12-21.
 
 Fixes: whether a send-back keeps the job's last fact
 
@@ -8,7 +8,7 @@ Kit lineage: [SPEC section 5 (facts are stamped with the commit they were observ
 
 ## Context
 
-ADR-0035 shows the implementer its job's latest refused attempt "since the owner's last send-back". J-115 escalates a job after three refusals, and only the owner's send-back puts it back on the frontier. So the attempt after an escalation, the one that most needs the fact, never sees it: the send-back that allows it also hides every fact before it.
+A brief that showed only what was refused since the owner's last send-back would leave out what matters most. J-115 escalates a job after three refusals, and only the owner's send-back puts it back on the frontier. So the attempt after an escalation, the one that most needs the fact, never sees it: the send-back that allows it also hides every fact before it.
 
 That is J-17 now. Its third attempt (tictactoe #78) left J-17's first fact: the J-17 test "after game ends a new game restores uniform empty-cell appearance" failed on phone and desktop with "Expected rgb(255, 255, 255), received rgb(232, 232, 232)". J-17 is escalated, and a send-back would hide that fact from attempt four.
 
@@ -23,7 +23,7 @@ The reset was meant for one case: the owner fixed the job's tests, so an old fai
 
 ## Alternatives
 
-- **Keep ADR-0035's rule.** An escalated job's next attempt is always uninformed, which repeats J-17's three identical refusals after every escalation.
+- **Forget every fact at a send-back.** An escalated job's next attempt is always uninformed, which repeats J-17's three identical refusals after every escalation.
 - **Always show the latest fact.** After the owner fixes a wrong test, the builder would be told to fix failures that are no longer there.
 - **Let the owner choose, in the send-back's reason.** It is a judgement code can make from the tests themselves.
 

@@ -1,6 +1,6 @@
 # ADR-0014: Outcomes need the owner's approval; everything else reaches main through the gate
 
-Status: Accepted by the owner, 2026-12-14. Narrows ADR-0021: the `pusher` function opens pull requests only, and does not start factory runs.
+Status: Accepted by the owner, 2026-12-14.
 
 Fixes: what needs the owner's approval before it reaches main
 
@@ -14,7 +14,7 @@ The kit's rule is that code decides and LLMs propose (V6). The kit gives the hum
 
 1. **Outcomes are approved by the owner.** An outcome file reaches the repository only after the owner approves its exact content in the console. Approval sends the draft ID and a hash of the content the owner saw.
 2. **Everything else needs no approval,** except what only the owner may decide ([ADR-0049](ADR-0049-the-owner-answers-in-the-console.md)). PRD proposals from the product owner chat, jobs, tests, and code reach `main` when the gate passes them (ADR-0004). A person is not asked to approve them.
-3. **Deterministic code (the `pusher` function) opens the pull request.** It runs no model and holds no merge right. It refuses content whose hash no longer matches what the owner approved, or a file outside the paths the request may change.
+3. **Deterministic code (the `pusher` function) opens the pull request.** It runs no model, holds no merge right, and starts no factory run. It refuses content whose hash no longer matches what the owner approved, or a file outside the paths the request may change.
 4. **The Run button opens GitHub's own Run page.** The console holds no credential that can start a run (ADR-0021).
 
 ## Consequences

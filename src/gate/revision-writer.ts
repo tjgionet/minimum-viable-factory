@@ -9,7 +9,7 @@
 //   - src/product-owner/revise.ts checkRevision passes, with the open criteria challenges and the proof the gate
 //     reads from the product's records: only challenged, unproven jobs' criteria change, and nothing else;
 //   - the jobs the patch says it revises are exactly the jobs whose criteria it changes;
-//   - ADR-0025: a job src/reviewer/rounds.ts holds (tests on main, evidence, rounds used) is not counted as challenged,
+//   - ADR-0025: a job src/reviewer/rounds.ts holds, but for its last revision, is not counted as challenged,
 //     so revising it is refused (not_challenged).
 // The revision is one pull request on its own revise/ branch, changing exactly the one PRD file. The gate merges only
 // that pull request, opened by its own app, still exactly the patch, at the head commit it checked, once every check
@@ -26,7 +26,7 @@ import { provenJobIds } from "../proof/proven.ts";
 import { prdPathFor } from "../reviewer/review-run.ts";
 import { prdJobs } from "../reviewer/reviewer.ts";
 import { checkRevision, openCriteriaChallenges, sha256Hex, type RevisionPatch } from "../product-owner/revise.ts";
-import { reviewHolds } from "../reviewer/rounds.ts";
+import { HOLDS, reviewHolds } from "../reviewer/rounds.ts";
 import { doneWhenOf } from "../planning/prd.ts";
 import { testedJobs } from "./product-records.ts";
 
@@ -117,7 +117,7 @@ export function revisionWriter(o: GateAppOptions & { outcome?: (file: string) =>
       proven = await provenJobIds(store, PRODUCT_CHECKS, o.now());
       const ids = prdJobs(prd.text).map((j) => j.id);
       const { held } = await reviewHolds(store, ids, await testedJobs(c, mainSha, ids));
-      challenged = [...new Set((await openCriteriaChallenges(store, ids)).map((c) => c.job))].filter((j) => !held.has(j));
+      challenged = [...new Set((await openCriteriaChallenges(store, ids)).map((c) => c.job))].filter((j) => !held.has(j) || held.get(j) === HOLDS.lastRevision);
     } catch (e) {
       throw new Refusal(REVISION_WRITER_REFUSALS.badProductGraph, `the product's records: ${(e as Error).message}`);
     }
