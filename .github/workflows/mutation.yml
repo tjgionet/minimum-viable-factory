@@ -55,7 +55,12 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Install Chromium for the browser tests
         working-directory: product
-        run: if [ -n "$(find tests -name '*.spec.ts' -print -quit)" ]; then npx playwright install --with-deps chromium; fi
+        # As a product's own CI does (product-template/): system packages only if the browser does not start.
+        run: |
+          if [ -n "$(find tests -name '*.spec.ts' -print -quit)" ]; then
+            node_modules/.bin/playwright install --only-shell chromium
+            node -e 'require("@playwright/test").chromium.launch().then((b) => b.close())' || node_modules/.bin/playwright install-deps chromium
+          fi
       - name: Try this shard's changes
         env:
           SHARD: ${{ matrix.shard }}
