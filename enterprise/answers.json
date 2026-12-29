@@ -1,0 +1,75 @@
+[
+  {
+    "product": "tjgionet/pong",
+    "answers": [
+      {
+        "job": "J-14",
+        "finding": "0374b60beacabdbfe788304950e46b7e",
+        "answer": "answer",
+        "reason": "Change the criteria to settle this: Criterion bundles two distinct behaviours (elapsed-time calculation AND no speed inflation at higher refresh rate) that cannot be verified as one table row; split into: (a) speed is derived from elapsed wall-clock ms, and (b) crossing time is not shorter on a 120 Hz screen than on a 60 Hz screen"
+      },
+      {
+        "job": "J-14",
+        "finding": "bc3728dc4305f59c287cbf0b16b2dbf0",
+        "answer": "answer",
+        "reason": "Change the criteria to settle this: Criterion bundles three separate refresh-rate cases (60, 90, 120 Hz) that cannot all be proven by one test; split into one criterion (and test) per refresh rate, or one criterion that is a single parameterised assertion"
+      },
+      {
+        "job": "J-14",
+        "finding": "eafbb47aaffd7ca7cbdae19f0d2abd7c",
+        "answer": "answer",
+        "reason": "Change the criteria to settle this: Locked test J-8#1 asserts ball speed increases continuously and monotonically (and overall grows from start to end); J-14 criterion 4 asserts equal discrete steps every 20 s — a step ramp is not monotonically continuous; the criterion contradicts the locked test\nRemove the continuous language and use the steps the steps should replace the original continuous language"
+      },
+      {
+        "job": "J-15",
+        "finding": "85eff649ba712ed36b73ca3f742540bf",
+        "answer": "answer",
+        "reason": "The VX need not be zero at the start.\nIn fact the ball can bounce off the start bumper at any angle available from the bottom bumper."
+      },
+      {
+        "job": "J-15",
+        "finding": "36efb5643c215ec7c77e52293520a45e",
+        "answer": "answer",
+        "reason": "Change the criteria to settle this: Criterion bundles two distinct behaviours (new ball moves straight down AND inherits the last ball's speed) that a single test cannot check as one table of cases; split into: (a) new ball moves straight down (vy > 0, vx = 0), and (b) new ball speed equals the speed the last ball had when lost"
+      },
+      {
+        "job": "J-16",
+        "finding": "190f9c5da9fa82ec15caa7c2e9e6f122",
+        "answer": "answer",
+        "reason": "Change the criteria to settle this: No criterion covers that the fireworks element's z-order places it above the end-screen overlay AND that the score and Play Again button (which are part of the end screen) are not hidden behind the fireworks element itself; the z-layering requirement for the fireworks vs. the interactive UI elements is not tested"
+      },
+      {
+        "job": "J-17",
+        "finding": "b90ca7191202a96262773efc6fb7dcd9",
+        "answer": "answer",
+        "reason": "Change the criteria to settle this: ADR-0041 states a test may change only under a rule the gate checks and the owner approves outcomes not test edits;"
+      },
+      {
+        "job": "J-17",
+        "finding": "8d4b8ba2be2d44f0bf1fd735ff5a80fc",
+        "answer": "answer",
+        "reason": "Change the criteria to settle this: Same as criterion 1. Criteria can't be instructions they are either replacements or modifications if other criterion or new testable facts that compose a mandate"
+      },
+      {
+        "job": "J-17",
+        "finding": "96c8883ba29432867715321b7df2112b",
+        "answer": "answer",
+        "reason": "Change the criteria to settle this: Same as criteria 1–2: ADR-0041 — instructing the owner to edit locked test J-11#10 is not a provable acceptance criterion; additionally, locked test J-11#10 currently contains the assertion 'Computer speed at 100 s must be greater than at start', which directly contradicts the constant-speed requirement of Done line 4; this criterion acknowledges the conflict but is itself unverifiable by a single implementation test"
+      },
+      {
+        "job": "J-17",
+        "finding": "13f09c4ff45197c37736ded0a5732da1",
+        "answer": "answer",
+        "reason": "Change the criteria to settle this: fix as above"
+      },
+      {
+        "job": "J-17",
+        "finding": "d548792a4788f2b2138effc2f2c6e978",
+        "answer": "answer",
+        "reason": "Change the criteria to settle this: fix as above"
+      }
+    ],
+    "approvedBy": "owner",
+    "on": "2026-12-29"
+  }
+]
