@@ -180,7 +180,7 @@ export function renderStatus(s: FactoryStatus): string {
       j.refusedAttempts.map((r) => `<li>${escape(r.at)} ${escape(r.reason)}: ${escape(r.detail)}${r.pr !== undefined ? ` (${link(r.pr, r.pr)})` : ""}</li>`).join("") + "</ul>";
     return `<tr data-job="${escape(j.id)}" data-state="${j.proven ? "proven" : "unproven"}"${resting !== undefined ? ` data-built-on="${escape(resting)}"` : ""}${j.escalated ? ` data-escalated="true"` : ""}>` +
       `<td>${escape(j.id)}</td><td>${escape(j.title)}</td>` +
-      `<td>${j.proven ? "proven" : "not proven"}${j.frontier ? ", on the frontier" : ""}` +
+      `<td><span class="is" data-tone="${j.proven ? "done" : "go"}">${j.proven ? "proven" : "not proven"}</span>${j.frontier ? ", on the frontier" : ""}` +
       `${resting !== undefined ? `, built on unproven work: ${escape(j.builtOnUnproven.join(", "))}` : ""}${refusals}</td><td>${evidence}</td></tr>`;
   }).join("");
   const frontier = s.frontier.map((id) => `<li data-frontier="${escape(id)}">${escape(id)}</li>`).join("");
@@ -190,15 +190,15 @@ export function renderStatus(s: FactoryStatus): string {
     `<p>Decision asked for: ${escape(e.decision)}</p></li>`).join("");
   const actions = s.actions.map((r) =>
     `<li>${link(r.url, `${r.name} #${r.id}`)} ${escape(r.status)}${r.conclusion !== null ? ` ${escape(r.conclusion)}` : ""} ${escape(r.createdAt)}</li>`).join("");
-  return `<section id="status"><h2>Status of ${escape(s.repository)}</h2>` +
-    `<p>From the records at ${escape(s.computedAt)}; proven means the proof query says so under ${escape(s.requiredChecks.join(", "))}.</p>` +
-    `<h3>Jobs</h3>${s.jobs.length === 0 ? "<p>No jobs.</p>" : `<table><thead><tr><th>Job</th><th>Title</th><th>State</th><th>Evidence</th></tr></thead><tbody>${jobs}</tbody></table>`}` +
-    `<h3>Frontier</h3>${s.frontier.length === 0 ? "<p>Empty.</p>" : `<ol>${frontier}</ol>`}` +
+  return `<section id="status"><h2>The records</h2>` + (s.escalations.length === 0 ? "" : `<h3>Open escalations</h3><ul>${escalations}</ul>`) +
+    `<details class="more"><summary>Every job, check, run and cost of ${escape(s.repository)}</summary><p>From the records at ${escape(s.computedAt)}; proven means the proof query says so under ${escape(s.requiredChecks.join(", "))}.</p>` +
+    `<h3>Jobs</h3>${s.jobs.length === 0 ? "<p>No jobs.</p>" : `<div class="wide"><table><thead><tr><th>Job</th><th>Title</th><th>State</th><th>Evidence</th></tr></thead><tbody>${jobs}</tbody></table></div>`}` +
+    `<h3>Next to build</h3>${s.frontier.length === 0 ? "<p>Empty.</p>" : `<ol>${frontier}</ol>`}` +
     (s.unpursued.length === 0 ? "" : `<h3>Not proven, and no job covers it</h3><ul>${s.unpursued.map((c) => `<li data-unpursued="${escape(c.id)}">${escape(c.id)}: ${escape(c.text)}</li>`).join("")}</ul>`) +
-    `<h3>Open escalations</h3>${s.escalations.length === 0 ? "<p>None.</p>" : `<ul>${escalations}</ul>`}` +
+    (s.escalations.length === 0 ? `<h3>Open escalations</h3><p>None.</p>` : "") +
     `<h3>Cost so far</h3><p data-cost-usd="${escape(s.cost.usd)}">USD ${escape(s.cost.usd)} over ${escape(s.cost.runs)} runs: ` +
     `${escape(s.cost.calls)} model calls, ${escape(s.cost.tokens)} tokens.</p>` +
-    `<h3>Workflow runs</h3>${s.actions.length === 0 ? "<p>None.</p>" : `<ul>${actions}</ul>`}</section>`;
+    `<h3>Workflow runs</h3>${s.actions.length === 0 ? "<p>None.</p>" : `<ul>${actions}</ul>`}</details></section>`;
 }
 
 /** The section shown when the records cannot be read. */

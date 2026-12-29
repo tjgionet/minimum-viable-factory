@@ -20,7 +20,7 @@ export interface FollowUp {
   title: string;
   /** The records, by ID, or the runs that made it. */
   triggers: string[];
-  evidence: { text: string; url?: string }[];
+  evidence: { text: string; url?: string; /** The searcher, a model, wrote it (J-229). */ by?: "ai" }[];
   /** The fault it is like, for one a search found (J-212): a follow-up's ID, or a factory job's as src/search/fault.ts makes it. */
   variantOf?: string;
   /** When its cause was first seen. */
@@ -133,7 +133,7 @@ async function similarFaults(store: GraphStore): Promise<Found[]> {
       const commit = s.searched.find((p) => p.repository === m.repository)!.commit;
       byPlace.set(cause, {
         rule: "similar-fault", cause, variantOf: s.fault, at: s.at, triggers: [s.id], title: `Like "${s.title}": ${m.repository} ${m.path}:${m.line}`,
-        evidence: [{ text: m.reason }, { text: `Line ${m.line}: ${m.text}`, url: `https://github.com/${m.repository}/blob/${commit}/${m.path.split("/").map(encodeURIComponent).join("/")}#L${m.line}` }],
+        evidence: [{ text: m.reason, by: "ai" }, { text: `Line ${m.line}: ${m.text}`, url: `https://github.com/${m.repository}/blob/${commit}/${m.path.split("/").map(encodeURIComponent).join("/")}#L${m.line}` }],
       });
     }
   }

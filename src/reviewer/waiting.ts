@@ -9,7 +9,7 @@ export interface WaitingJob {
   job: string;
   /** used-its-attempts: refused as often as it may be (ADR-0050). open-challenges: its review rounds are used (ADR-0025). */
   why: "used-its-attempts" | "open-challenges";
-  evidence: { text: string; url?: string }[];
+  evidence: { text: string; url?: string; /** The Reviewer, a model, wrote it (J-229). */ by?: "ai" }[];
   id: string;
 }
 
@@ -27,7 +27,7 @@ export async function waitingJobs(store: GraphStore, jobs: readonly string[], te
       continue;
     }
     const open = waiting.filter((w) => w.job === job);
-    if (open.length > 0 && !(await tested(job))) add("open-challenges", open.map((w) => w.id), open.map((w) => ({ text: `Challenge: ${w.missing}` })));
+    if (open.length > 0 && !(await tested(job))) add("open-challenges", open.map((w) => w.id), open.map((w) => ({ text: `Challenge: ${w.missing}`, by: "ai" as const })));
   }
   return out;
 }

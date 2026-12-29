@@ -3,8 +3,15 @@
 import type { AnswerKind } from "./answer.ts";
 import type { Entry, Mailbox, Together } from "./mailbox.ts";
 import { MAX_ANSWER } from "../reviewer/waiting.ts";
+import { by, canWait, shortName, type Tone } from "./now.ts";
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** What an entry is, in a word or two, and its colour (J-229). */
+const IS: Record<Entry["kind"], { word: string; tone: Tone }> = {
+  mandate: { word: "A rule is broken", tone: "stop" }, budget: { word: "Out of money", tone: "stop" }, stalled: { word: "Stopped", tone: "stop" },
+  job: { word: "Needs your answer", tone: "need" }, "follow-up": { word: "Can wait", tone: "quiet" }, runs: { word: "", tone: "quiet" },
+};
 
 const ANSWER: Record<AnswerKind, { button: string; fields: string }> = {
   waive: { button: "Waive it", fields: `<label>Until <input name="expires" type="date" required></label> <label>Because <input name="reason" maxlength="1000" size="50" required></label>` },
@@ -22,32 +29,46 @@ function renderTogether(t: Together, link: (url: string) => string): string {
   const jobs = [...new Set(t.findings.map((f) => f.job))];
   const finding = (f: Together["findings"][number]) => {
     const option = (value: string, says: string) => `<option value="${value}"${value === (f.kind === "advice" ? "leave" : "answer") ? " selected" : ""}>${says}</option>`;
-    return `<li data-finding="${f.id}" data-job="${escape(f.job)}"><p>${escape(f.text)}${f.url === undefined ? "" : link(f.url)}</p>` +
+    return `<li data-finding="${f.id}" data-job="${escape(f.job)}">${f.kind === "challenge" ? `<p data-by="ai">${by("ai")}` : `<p>${by("code")} `}${escape(f.text)}${f.url === undefined ? "" : link(f.url)}</p>` +
       `<label>Decision <select>${option("answer", f.kind === "advice" ? "Tell its next tries" : "Answer it")}${f.kind === "challenge" ? option("dismiss", "Dismiss it") : ""}${option("leave", "Leave it for now")}</select></label> ` +
       `<label>Your words <textarea rows="3" cols="70" maxlength="${MAX_ANSWER}">${escape(f.suggested)}</textarea></label></li>`;
   };
-  return `<form data-together="${escape(t.project)}"><h3>${escape(t.project)}: answer its jobs together</h3>` +
+  return `<form data-together="${escape(t.project)}"${t.findings.some((f) => f.kind !== "advice") ? "" : " data-tip"}>${t.findings.some((f) => f.kind !== "advice") ? `<span class="is" data-tone="need">Needs your answer</span>` : ""}<h3>${escape(shortName(t.project))}: answer its questions together</h3>` +
     `<p>Each answer is a suggestion made from the finding. Change it, or dismiss the finding and say why. A job goes back once all its findings are answered.</p>` +
     jobs.map((j) => { const of = t.findings.filter((f) => f.job === j); return `<h4>${escape(`${j}: ${of[0]!.title}`)}${of[0]!.kind === "advice" ? " (still being tried)" : ""}</h4><ul>${of.map(finding).join("")}</ul>`; }).join("") +
     `<button type="submit">Show the change</button><div data-change hidden><p>This will be added to <span data-path></span>:</p><pre></pre><button type="button">Confirm them all</button></div><p data-said aria-live="polite"></p></form>`;
 }
 
-export function renderMailbox(m: Mailbox | undefined): string {
-  const open = `<section id="mailbox"><h2>Waiting for you</h2>`;
-  if (m === undefined) return `${open}<p>Unavailable: what waits for you could not be read. Try again.</p></section>`;
+/** between: what the page shows after what cannot wait and before what can. */
+export function renderMailbox(m: Mailbox | undefined, between = ""): string {
+  const open = `<section id="mailbox"><h2>Needs your decision</h2>`;
+  if (m === undefined) return `${open}<p>Unavailable: what waits for you could not be read. Try again.</p></section>${between}`;
   const link = (url: string) => (/^https:\/\/github\.com\//.test(url) ? ` <a href="${escape(url)}" target="_blank" rel="noopener noreferrer">See it on GitHub</a>` : "");
   const together = (e: Entry) => e.kind === "job" && m.together?.some((t) => t.project === e.project) === true;
+  const chip = (e: Entry) => {
+    const { word, tone } = e.kind === "runs" ? (e.answers.includes("start") ? { word: "Stopped", tone: "stop" } : { word: "Running", tone: "done" }) : IS[e.kind];
+    return (canWait(e) ? "" : `<span class="is" data-tone="${tone}">${word}</span>`) + (e.kind === "runs" || e.evidence.length === 0 || e.evidence.some((v) => v.by === "ai") ? "" : by("code"));
+  };
+  // The first pieces of evidence are enough to decide by; the rest is one press away.
+  const facts = (e: Entry) => {
+    const lines = e.evidence.map((v) => `<li${v.by === "ai" ? ` data-by="ai">${by("ai")}` : ">"}${escape(v.text)}${v.url === undefined ? "" : link(v.url)}</li>`), more = lines.length > 3 ? lines.splice(2) : [];
+    return (lines.length === 0 ? "" : `<ul>${lines.join("")}</ul>`) + (more.length === 0 ? "" : `<details class="more"><summary>Show ${more.length} more</summary><ul>${more.join("")}</ul></details>`);
+  };
   const article = (e: Entry) =>
-    `<article data-entry="${e.id}" data-kind="${e.kind}" data-project="${escape(e.project)}"><h3>${escape(e.project)}: ${escape(e.title)}</h3><p>${escape(e.blocked)}</p>` +
-      `<ul>${e.evidence.map((v) => `<li>${escape(v.text)}${v.url === undefined ? "" : link(v.url)}</li>`).join("")}</ul>` +
-      e.answers.map((a) => `<form data-answer="${a}">${ANSWER[a].fields} <button type="submit">${ANSWER[a].button}</button></form>`).join("") +
-      `<div data-change hidden><p>This will be added to <span data-path></span>:</p><pre></pre><button type="button">Confirm</button></div><p data-said aria-live="polite"></p></article>`;
-  return open + (m.entries.length === 0 && m.unread.length === 0 ? "<p>Nothing.</p>" : "") +
+    `<article data-entry="${e.id}" data-kind="${e.kind}" data-project="${escape(e.project)}">` +
+      (canWait(e) ? `<details class="more"><summary>${escape(shortName(e.project))}: ${escape(e.title.replace(/^Follow-up: /, ""))}</summary>${chip(e)}` : `${chip(e)}<h3>${escape(shortName(e.project))}${e.kind === "runs" ? "" : `: ${escape(e.title)}`}</h3>`) + `<p>${escape(e.blocked)}</p>` +
+      facts(e) + (e.answers.length === 0 ? "" : `<div class="answers">${e.answers.map((a) => `<details class="answer" name="${e.id}"><summary>${ANSWER[a].button}</summary><form data-answer="${a}">${ANSWER[a].fields} <button type="submit">Show the exact change</button></form></details>`).join("")}</div>`) +
+      `<div data-change hidden><p>Check it, then confirm. This will be added to <span data-path></span>:</p><pre></pre><button type="button">Confirm</button></div><p data-said aria-live="polite"></p>${canWait(e) ? "</details>" : ""}</article>`;
+  const later = m.entries.filter(canWait);
+  // Advice is on a job still being tried, so nothing waits for it; a project's findings are answered together when one of them does.
+  const held = (m.together ?? []).filter((t) => t.findings.some((f) => f.kind !== "advice")), tips = (m.together ?? []).filter((t) => !held.includes(t));
+  return open + (m.entries.length === later.length && m.unread.length === 0 ? "<p>Nothing.</p>" : "") +
     m.unread.map((p) => `<p data-unread="${escape(p)}">${escape(p)} could not be read, so what waits there is not shown. Try again.</p>`).join("") +
-    (m.together ?? []).map((t) => renderTogether(t, link)).join("") +
-    m.entries.filter((e) => !together(e)).map(article).join("") +
+    held.map((t) => renderTogether(t, link)).join("") +
+    m.entries.filter((e) => !together(e) && !canWait(e)).map(article).join("") +
     (m.entries.some(together) ? `<details><summary>Or send these jobs back one at a time</summary>${m.entries.filter(together).map(article).join("")}</details>` : "") + `</section>` +
-    (m.controls === undefined || m.controls.length === 0 ? "" : `<section id="runs"><h2>Automatic runs</h2>${m.controls.map(article).join("")}</section>`);
+    (m.controls === undefined || m.controls.length === 0 ? "" : `<section id="runs"><h2>Automatic runs</h2><p class="why">While these run, the factory plans and builds what you approved, up to each project's budget.</p>${m.controls.map(article).join("")}</section>`) + between +
+    (later.length + tips.length === 0 ? "" : `<section id="later"><h2>When you have time</h2><p class="why">What the factory noticed about its own work. Nothing waits for these. Open one to accept it as work or dismiss it.</p>${later.map(article).join("")}${tips.map((t) => `<details class="more"><summary>${escape(shortName(t.project))}: say something to the jobs still being tried</summary>${renderTogether(t, link)}</details>`).join("")}</section>`);
 }
 
 export const MAILBOX_SCRIPT = `
