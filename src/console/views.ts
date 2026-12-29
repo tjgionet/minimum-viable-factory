@@ -14,9 +14,9 @@ const LABEL: Record<View, string> = { owner: "Outcome owner", manager: "Factory 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The toggle and the drop-down. Each link keeps the project; choosing a project keeps the view. */
-export function projectsNav(view: View, p: { repository: string; all: readonly string[]; listed: boolean; /** How many entries wait for the owner; undefined when that is not known (J-179). */ waiting?: number | undefined }): string {
+export function projectsNav(view: View, p: { repository: string; all: readonly string[]; listed: boolean; /** How many entries wait for the owner; undefined when that is not known (J-179). */ waiting?: number | undefined; /** How many of the outcome owner's questions are open (J-232). */ asks?: number | undefined }): string {
   const link = (v: View) =>
-    `<a href="${escape(`/?${new URLSearchParams({ view: v, project: p.repository })}`)}" data-view="${v}"${v === view ? ' aria-current="page"' : ""}>${LABEL[v]}${v === "manager" && p.waiting !== undefined ? ` (<span data-waiting="${p.waiting}">${p.waiting} waiting</span>)` : ""}</a>`;
+    `<a href="${escape(`/?${new URLSearchParams({ view: v, project: p.repository })}`)}" data-view="${v}"${v === view ? ' aria-current="page"' : ""}>${LABEL[v]}${v === "manager" && p.waiting !== undefined ? ` (<span data-waiting="${p.waiting}">${p.waiting} waiting</span>)` : v === "owner" && p.asks ? ` (<span data-waiting="${p.asks}">${p.asks} waiting</span>)` : ""}</a>`;
   return `<nav id="views">${link("owner")}${link("manager")}</nav>` +
     `<p class="pick"><label for="project">Project</label> <select id="project">` +
     p.all.map((r) => `<option value="${escape(r)}"${r === p.repository ? " selected" : ""}>${escape(p.all.filter((x) => shortName(x) === shortName(r)).length > 1 ? r : shortName(r))}</option>`).join("") + `</select> ${link("new")}</p>` +

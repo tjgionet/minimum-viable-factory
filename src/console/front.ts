@@ -21,8 +21,8 @@ import { projectChange, PROJECT_REFUSALS, type ProjectRequest } from "./project.
 import { ANSWER_REFUSALS, answerChange, questionOf, togetherChange, type Answer, type Question } from "./answer.ts";
 import { settle, type FindingAnswer } from "../reviewer/waiting.ts";
 import type { Mailbox } from "./mailbox.ts";
-import { MAILBOX_SCRIPT, renderMailbox } from "./mailbox-page.ts";
-import { by, canWait, managerNow, ownerNow, shortName } from "./now.ts";
+import { MAILBOX_SCRIPT, renderMailbox, renderYours } from "./mailbox-page.ts";
+import { by, canWait, forOutcomeOwner, managerNow, ownerNow, shortName } from "./now.ts";
 import { STYLE, STYLE_PATH } from "./style.ts";
 import type { Step } from "../run/project-steps.ts";
 import type { BudgetApproval } from "../run/month-budget.ts";
@@ -110,7 +110,7 @@ document.getElementById("project").addEventListener("change", (e) => {
 });`;
 
 // The outcome owner's page: the Run button and the chat. Its one script streams the reply from POST /chat into the page.
-function consolePage(repository: string, nonce: string, status: string, results: string, now: string, chosen?: { nav: string; repository: string }): string {
+function consolePage(repository: string, nonce: string, status: string, results: string, now: string, chosen?: { nav: string; repository: string }, asks = false): string {
   const script = `
 const form = document.getElementById("chat"), project = form.dataset.repository, log = document.getElementById("log"), box = document.getElementById("text");
 let draftId = null;
@@ -157,7 +157,7 @@ approve.addEventListener("click", async () => {
     `<button type="submit">Send</button></form>` +
     `<section id="draft" hidden><h2>Read it, then approve it</h2><p>${by("ai")} It counts only once you approve it. This is exactly what the factory will build. To change it, say so above.</p><pre id="diff"></pre><button id="approve" type="button">Approve</button> <span id="result"></span></section>` +
     status + `<div class="part"><details class="more"><summary>Start a run by hand, and the rules every project keeps</summary><p>The factory starts its own runs. To start one now:</p><p>${runButton(repository)}</p>` +
-    `<p>Every project must also keep the <a href="https://github.com/${escape(repository)}/tree/main/enterprise" target="_blank" rel="noopener noreferrer">enterprise requirements</a>.</p></details></div>`, script + (chosen === undefined ? "" : PROJECT_SCRIPT));
+    `<p>Every project must also keep the <a href="https://github.com/${escape(repository)}/tree/main/enterprise" target="_blank" rel="noopener noreferrer">enterprise requirements</a>.</p></details></div>`, script + (chosen === undefined ? "" : PROJECT_SCRIPT) + (asks ? MAILBOX_SCRIPT : ""));
 }
 
 const pageHeaders = (nonce: string) => ({
@@ -381,7 +381,7 @@ export function frontApp(d: FrontDeps) {
       if (project === null) return send(open, 404, "No such project.");
       const view: View = project !== undefined && query.view === "manager" ? "manager" : project !== undefined && query.view === "new" ? "new" : "owner";
       const reading = project === undefined || d.mailbox === undefined ? undefined : d.mailbox(now).catch((e) => { failed("mailbox_failed", e); return undefined; });
-      const nav = project === undefined ? undefined : { nav: projectsNav(view, { ...project, waiting: (await reading)?.entries.filter((e) => !canWait(e)).length }), repository: project.repository };
+      const nav = project === undefined ? undefined : { nav: projectsNav(view, { ...project, waiting: (await reading)?.entries.filter((e) => !canWait(e) && !forOutcomeOwner(e)).length, asks: (await reading)?.entries.filter(forOutcomeOwner).length }), repository: project.repository };
       if (view === "new") {
         return send(open, 200, htmlPage(nonce, nav!.nav, newProjectPage(d.config.repository.split("/")[0]!), PROJECT_SCRIPT + NEW_PROJECT_SCRIPT), pageHeaders(nonce));
       }
@@ -399,7 +399,7 @@ export function frontApp(d: FrontDeps) {
         const r = read = s === null ? null : await readResults(s, project);
         results = r === null ? resultsUnavailable() : renderResults(r);
       }
-      return send(open, 200, consolePage(d.config.repository, nonce, status, results, s === undefined ? "" : ownerNow({ repository: project?.repository ?? d.status!.repository, status: s, results: read, mailbox: await reading }), nav), pageHeaders(nonce));
+      return send(open, 200, consolePage(d.config.repository, nonce, status, results, s === undefined ? "" : ownerNow({ repository: project?.repository ?? d.status!.repository, status: s, results: read, mailbox: await reading }) + (project === undefined ? "" : renderYours(await reading, project.repository)), nav, reading !== undefined), pageHeaders(nonce));
     }
 
     if (path === "/draft") {

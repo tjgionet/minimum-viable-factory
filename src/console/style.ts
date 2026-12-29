@@ -63,7 +63,7 @@ li[data-by=ai]>.by,p[data-by=ai]>.by{margin-right:8px}
 .ticks{list-style:none;padding:0}.ticks li{padding-left:28px;position:relative}.ticks li::before{content:"";position:absolute;left:4px;top:.32em;width:6px;height:11px;border:solid var(--done);border-width:0 3px 3px 0;rotate:42deg}
 form[data-together]{border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:0 0 14px}form[data-together]>.is{margin-bottom:8px}
 #mailbox:has(>h2+p:last-child){display:none}
-article[data-kind=job],form[data-together]:not([data-tip]){background:var(--need-soft);border-color:var(--need)}
+article[data-kind=job],article[data-kind=replacement],form[data-together]:not([data-tip]){background:var(--need-soft);border-color:var(--need)}
 article[data-kind=mandate],article[data-kind=budget],article[data-kind=stalled]{background:var(--stop-soft);border-color:var(--stop)}
 label{font-weight:600}
 input,textarea,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--soft);border-radius:8px;padding:10px 12px;min-height:44px;max-width:100%}
