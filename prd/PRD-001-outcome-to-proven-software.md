@@ -562,6 +562,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found with Pong v3, 2026-12-29: the owner added a line to an outcome that was already planned. The plan kept its own copy without it, no criterion could serve the line, and a revision may not touch the copy.
 - Test: an outcome whose Done when list differs from its plan's copy, and that changed after the last review, is reviewed again, once; a revision brings the copy up to the approved outcome, its criteria may serve the new lines, and the gate refuses a copy that is anything else.
 
+### J-235 A criterion states its own fact (ADR-0042, ADR-0029)
+- Found with Pong v3 (run 52450996322, 2026-12-29): two lines of its outcome said "This replaces version 2's rule", and four of the reviewer's nine challenges said only that a new rule contradicts earlier ones its tag already named as replaced. The owner: "they should be independent facts".
+- Test: a criterion whose words speak of another criterion or rule is mended, in a plan and in a revision, while its tag may still name what it replaces; a challenge that only says a criterion contradicts what its job already replaces is left out and listed in the run's summary; the outcome's conversation is told the same.
+
 ### J-237 A criterion a revision removed is asked for nowhere (ADR-0045)
 - Found with Pong v3 (run 52510284939, 2026-12-29): a revision shortened J-17's list, and an old, closed challenge still named one of the criteria it dropped. The records keep that criterion as history, and the proof check asked for its test, so no job's code could merge.
 - Test: a criterion kept only as history is not in the proof check, the list of criteria without a test, or the colours; one that is in the plan still is.
