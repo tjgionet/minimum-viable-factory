@@ -2,7 +2,7 @@
 
 A software factory, built to the [machines-that-learn](https://github.com/tjgionet/machines-that-learn) kit: you give it an outcome, it breaks the outcome into criteria and the jobs that pursue them, agents build and test them, and code decides what is done.
 
-**Status: running.** The factory built its first product, [tictactoe](https://github.com/tjgionet/tictactoe), v1 to v8, in that product's own repository. This repository holds the factory's code and the PRD and ADR graph it is built from; [`graph.md`](graph.md) lists what is delivered and what is open.
+**Status: running.** The factory has built two products, each in its own repository: [tictactoe](https://github.com/tjgionet/tictactoe), v1 to v8, and [Pong](https://github.com/tjgionet/pong), which you can [play](https://tjgionet.github.io/pong/). This repository holds the factory's code and the PRD and ADR graph it is built from; [`graph.md`](graph.md) lists what is delivered and what is open.
 
 ## What "minimum" means here
 
@@ -28,9 +28,9 @@ And underneath all of it, the factory has to build software at all: [PRD-001](pr
 
 ## How it works, in one paragraph
 
-You write an outcome. A product owner agent turns it into jobs with acceptance criteria. A testing agent writes tests for each job, and they are locked. The coordinator, which is code, picks the next job and hands one worker a small brief. The worker writes code and returns a patch; it never holds write access. The gate, which is code, refuses any patch that touches tests or CI, applies the rest to the job's branch, runs the checks, and records evidence. The proof query, which is code, decides whether each criterion the job pursues is proven: each has exactly one test. A reviewer agent looks for reasons the proof is hollow and can block it. The gate merges a job's code only when its checks and `proof` pass. Everything runs on GitHub Actions in this repository, started only by you.
+You write an outcome. A product owner agent turns it into jobs with acceptance criteria. A testing agent writes tests for each job, and they are locked. The coordinator, which is code, picks the next jobs, up to three at a time for one product, and hands each to a worker with a small brief. The worker writes code and returns a patch; it never holds write access. The gate, which is code, refuses any patch that touches tests or CI, applies the rest to the job's branch, runs the checks, and records evidence. The proof query, which is code, decides whether each criterion the job pursues is proven: each has exactly one test. A reviewer agent looks for reasons the proof is hollow and can block it. The gate merges a job's code only when its checks and `proof` pass. Everything runs on GitHub Actions in this repository. Once you approve an outcome its runs start by themselves, up to the product's monthly budget, and you can stop them at any time ([ADR-0053](adr/ADR-0053-an-approved-outcome-starts-its-own-runs.md)). Nobody else can start one.
 
-You drive it from a console: one page, served by a small serverless function on AWS, where you shape an outcome in a live conversation with the product owner agent, approve it, start it from GitHub's own Run page, watch the jobs move, and see what was delivered. The function that streams the conversation through Amazon Bedrock can't write anything. A separate function opens your pull request on approval, runs no model, and cannot start runs or change `main` ([ADR-0021](adr/ADR-0021-one-front-door-for-the-product-owner-interface.md), [ADR-0014](adr/ADR-0014-changes-reach-main-through-the-gate.md)).
+You drive it from a console: one page, served by a small serverless function on AWS, where you shape an outcome in a live conversation with the product owner agent, approve it, watch the jobs move, answer what waits for you, and see what was delivered. The function that streams the conversation through Amazon Bedrock can't write anything. A separate function opens your pull request on approval, runs no model, and cannot start runs or change `main` ([ADR-0021](adr/ADR-0021-one-front-door-for-the-product-owner-interface.md), [ADR-0014](adr/ADR-0014-changes-reach-main-through-the-gate.md)).
 
 ## Where things are
 
@@ -53,8 +53,8 @@ The kit says a control may be off only with a recorded reason and owner (H2). Ev
 
 | Deviation | Kit | Recorded in |
 |---|---|---|
-| Version 1 leaves nine controls for later: parallel workers, coverage-driven ranking, ensembles, retrieval scope, duplicate merging, batched escalations, mutation testing as a required check, agent evaluation sets, and static analysis and proof review for product jobs. | E5, E6, E8, E9, E11, E13, V1, V4, V5, V7 | [PRD-001](prd/PRD-001-outcome-to-proven-software.md) |
-| When parallel workers are built, the next step is chosen once per wave, not after every result, and follow-up work starts at the next wave. Result-to-dispatch time is measured to show the cost. | E2 | [PRD-001](prd/PRD-001-outcome-to-proven-software.md) |
+| Version 1 leaves eight controls for later: coverage-driven ranking, ensembles, retrieval scope, duplicate merging, batched escalations, mutation testing as a required check, agent evaluation sets, and static analysis and proof review for product jobs. | E5, E8, E9, E11, E13, V1, V4, V5, V7 | [PRD-001](prd/PRD-001-outcome-to-proven-software.md) |
+| Up to three jobs of one product are built at the same time ([ADR-0054](adr/ADR-0054-independent-work-runs-at-the-same-time-and-merges-one-at-a-time.md)), and the next step is chosen once per wave, not after every result, and follow-up work starts at the next wave. Result-to-dispatch time is measured to show the cost. | E2 | [PRD-001](prd/PRD-001-outcome-to-proven-software.md) |
 
 ## Setting it up
 
