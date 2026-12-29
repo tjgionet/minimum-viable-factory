@@ -56,6 +56,7 @@ const seen = await seenIn(fault, checkouts.find((c) => c.repository === product)
 const result = await runSearch({ fault: seen, places: searchPlaces(checkouts), model: ledger.model, caps, now });
 const untold = !result.ok && result.reason === SEARCH_REFUSALS.cannotTell;
 // That it cannot be told is an answer, not a run that was stopped, which would be one more fault to search for.
+ledger.cameTo(result);
 ledger.finish(untold ? "frontier-empty" : endedBy(result));
 const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
 const hand = (report: unknown) => { if (env["GITHUB_OUTPUT"]) appendFileSync(env["GITHUB_OUTPUT"], `search=${Buffer.from(JSON.stringify(report)).toString("base64")}\n`); };

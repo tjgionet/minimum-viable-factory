@@ -51,6 +51,7 @@ try {
   snapshot.dispose();
 }
 
+ledger.cameTo(result);
 ledger.finish(endedBy(result));
 const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, ${result.usage.cacheReadTokens ?? 0} read from cache, $${result.usage.costUsd.toFixed(4)}`;
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };

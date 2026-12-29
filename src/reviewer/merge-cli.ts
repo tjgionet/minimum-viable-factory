@@ -42,6 +42,7 @@ const result = await proposeMergesForOutcome({
   // Stale findings are left out (J-112): what changed on the product's default branch since each finding's run.
   changedSince: (repository) => githubChangedSince(githubApiCall(globalThis.fetch as any, repository, env["RECORDS_READ_TOKEN"]), "HEAD"),
 });
+ledger.cameTo(result);
 ledger.finish(endedBy(result));
 const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
 const summary = (text: string) => { if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], text + "\n"); };

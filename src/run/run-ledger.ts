@@ -19,6 +19,8 @@ export interface Ledger {
   /** The agent's model, counted. */
   model: Model;
   usage: RunUsage;
+  /** J-226: what the run came to, before it ends: if its work was refused, its record says why. */
+  cameTo(result: { ok: boolean; reason?: string; detail?: string }): void;
   /** The run's end: done ("frontier-empty"), refused ("no-progress"), at a cap, or an error. Writes the final record. */
   finish(endedBy: EndedBy, o?: { cap?: RunRecord["cap"]; intentId?: string; error?: string }): RunRecord;
 }
@@ -88,10 +90,14 @@ export function runLedger(o: { model: Model; runId: string; caps: RunCaps; now: 
     }
   };
   const model0 = o.model;
+  let why: string | undefined;
   return {
     model, usage,
+    cameTo(result) {
+      why = result.ok ? undefined : `${result.reason ?? "refused"}: ${result.detail ?? ""}`.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim();
+    },
     finish(endedBy, extra = {}) {
-      const r = record(endedBy, extra);
+      const r = record(endedBy, { ...(why === undefined || endedBy === "frontier-empty" ? {} : { error: why }), ...extra });
       // A run that made no model call has no cost to record, but one the budget stopped says what it needed.
       if (usage.calls > 0 || refused) o.write(encodeRunRecord(r));
       return r;
