@@ -18,7 +18,8 @@ import { renderStatus, statusFromRecords, statusUnavailable, type FactoryStatus,
 import { outcomeResults, renderResults, resultsUnavailable, type ResultSource, type Results } from "./result.ts";
 import { NEW_PROJECT_SCRIPT, newProjectPage, projectsNav, renderSetup, renderSpending, spendingOf, type Setup, type View } from "./views.ts";
 import { projectChange, PROJECT_REFUSALS, type ProjectRequest } from "./project.ts";
-import { ANSWER_REFUSALS, answerChange, questionOf, type Answer, type Question } from "./answer.ts";
+import { ANSWER_REFUSALS, answerChange, questionOf, togetherChange, type Answer, type Question } from "./answer.ts";
+import { settle, type FindingAnswer } from "../reviewer/waiting.ts";
 import type { Mailbox } from "./mailbox.ts";
 import { MAILBOX_SCRIPT, renderMailbox } from "./mailbox-page.ts";
 import type { Step } from "../run/project-steps.ts";
@@ -64,7 +65,7 @@ export interface FrontDeps {
   /** What waits for the owner in every project (J-179). Used only with projects. */
   mailbox?(now: Date): Promise<Mailbox>;
   /** Passes the owner's answer to pusher (J-179). */
-  answer?(request: { session: string; answer: { question: Question; answer: Answer }; sha256: string }): Promise<{ ok: boolean; pr?: string; reason?: string }>;
+  answer?(request: { session: string; answer: { question: Question; answer: Answer }; sha256: string } | { session: string; together: { project: string; answers: unknown }; sha256: string }): Promise<{ ok: boolean; pr?: string; reason?: string }>;
 }
 
 /** The project a request is about, and the ones there are to choose from (J-178). */
@@ -315,6 +316,32 @@ export function frontApp(d: FrontDeps) {
       if (asked["sha256"] === undefined) return send(open, 200, JSON.stringify({ ok: true, path: change.path, change: change.text, sha256: change.sha256 }), JSON_TYPE);
       if (asked["sha256"] !== change.sha256) return refuse(409, ANSWER_REFUSALS.changedAfterApproval);
       const r = await d.answer({ session: cookie(event, COOKIE_NAME)!, answer: { question, answer }, sha256: change.sha256 });
+      return r.ok ? send(open, 200, JSON.stringify({ ok: true, pr: r.pr }), JSON_TYPE) : refuse(409, String(r.reason));
+    }
+
+    // J-196: the same for the answers to one project's findings, confirmed together. An answer to a finding that has changed is left
+    // out and named; the others stand, and the hash the owner confirms covers exactly those.
+    if (path === "/answers") {
+      if (method !== "POST") return send(open, 405, "Method not allowed.", { allow: "POST" });
+      if (!/^application\/json\s*(;|$)/i.test(header(event, "content-type"))) return send(open, 415, "Send JSON.");
+      const refuse = (status: number, reason: string, more: object = {}) => send(open, status, JSON.stringify({ ok: false, reason, ...more }), JSON_TYPE);
+      if (d.mailbox === undefined || d.answer === undefined) return refuse(503, "mailbox_not_set_up");
+      let req: unknown;
+      try { req = JSON.parse(body(event)); } catch { return refuse(400, ANSWER_REFUSALS.badRequest); }
+      const asked = (typeof req === "object" && req !== null ? req : {}) as Record<string, unknown>;
+      const whole = togetherChange(asked["project"], asked["answers"], now);
+      if (!whole.ok) return refuse(400, whole.reason);
+      const given = whole.entry as unknown as { product: string; answers: FindingAnswer[] };
+      const mailbox = await d.mailbox(now).catch((e) => { failed("mailbox_failed", e); return undefined; });
+      if (mailbox === undefined || mailbox.unread.includes(given.product)) return refuse(502, "mailbox_unavailable");
+      const { take, left } = settle(mailbox.together?.find((t) => t.project === given.product)?.findings ?? [], given.answers);
+      if (take.length === 0) return refuse(409, ANSWER_REFUSALS.entryChanged, { left });
+      const answers = take.map((t) => t.answer);
+      const change = togetherChange(given.product, answers, now);
+      if (!change.ok) return refuse(400, change.reason);
+      if (asked["sha256"] === undefined) return send(open, 200, JSON.stringify({ ok: true, path: change.path, change: change.text, sha256: change.sha256, left }), JSON_TYPE);
+      if (asked["sha256"] !== change.sha256) return refuse(409, ANSWER_REFUSALS.changedAfterApproval, { left });
+      const r = await d.answer({ session: cookie(event, COOKIE_NAME)!, together: { project: given.product, answers }, sha256: change.sha256 });
       return r.ok ? send(open, 200, JSON.stringify({ ok: true, pr: r.pr }), JSON_TYPE) : refuse(409, String(r.reason));
     }
 

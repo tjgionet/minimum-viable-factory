@@ -162,6 +162,18 @@ export async function gateOutcomes(gh: GateGitHub, o: { appLogin: string; reposi
   return { merged, left };
 }
 
+/** J-196: looks again while an approved change only waits for its checks, so that the owner starts the gate once. At most ten minutes. */
+export async function untilChecked(gate: () => Promise<{ merged: number[]; left: { number: number; reason: string }[] }>, wait: () => Promise<void>, looks = 40): Promise<{ merged: number[]; left: { number: number; reason: string }[] }> {
+  const merged: number[] = [];
+  for (let n = 1; ; n++) {
+    const r = await gate();
+    merged.push(...r.merged);
+    // One whose checks have not begun has no test check yet.
+    if (n >= looks || !r.left.some((l) => l.reason === R.checksPending || l.reason === R.noTestCheck)) return { merged, left: r.left };
+    await wait();
+  }
+}
+
 type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<Response>;
 
 /** GitHub's REST API with the workflow's own token. */

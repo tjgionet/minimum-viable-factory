@@ -5,7 +5,7 @@
 import { guard } from "./session.ts";
 import { parseOutcome } from "../outcomes/parse.ts";
 import { BUDGETS_PATH, projectChange, PROJECT_REFUSALS, withProject, type ProjectRequest } from "./project.ts";
-import { ANSWER_REFUSALS, answerChange, withAnswer, type Answer, type AnswerChange, type Question } from "./answer.ts";
+import { ANSWER_REFUSALS, answerChange, togetherChange, withAnswer, type Answer, type AnswerChange, type Question } from "./answer.ts";
 import type { BudgetApproval } from "../run/month-budget.ts";
 import { nextVersion } from "./version.ts";
 import { newFileDiff as diffOf, sha256Hex as hashOf } from "./diff.ts";
@@ -107,7 +107,7 @@ export async function openOutcomePr(o: { draftId: string; sha256: string; path: 
 const openOn = async (github: GitHubProjectWrite, branch: string) => ((await github.openBranches?.()) ?? []).includes(branch);
 
 /** J-179: opens one pull request that makes exactly the change the owner was shown. */
-export async function openAnswerPr(o: { change: AnswerChange; question: Question; github: GitHubProjectWrite; now: Date }): Promise<{ ok: true; pr: string } | { ok: false; reason: string }> {
+export async function openAnswerPr(o: { change: AnswerChange; question: Pick<Question, "id" | "project" | "subject">; github: GitHubProjectWrite; now: Date }): Promise<{ ok: true; pr: string } | { ok: false; reason: string }> {
   const { change: c } = o;
   const branch = `answer/${c.file}-${c.sha256.slice(0, 32)}`;
   if (await openOn(o.github, branch)) return { ok: false, reason: ANSWER_REFUSALS.alreadyAnswered };
@@ -178,6 +178,15 @@ export function pusherApp(d: {
         : change.sha256 !== event.sha256 ? { ok: false as const, reason: ANSWER_REFUSALS.changedAfterApproval }
         : await openAnswerPr({ change, question, github: await d.projects(), now: d.now() });
       d.log(JSON.stringify({ fn: "pusher", event: "answer", ...(change.ok ? { entry: question.id } : {}), ...(r.ok ? { outcome: "opened", pr: r.pr } : { outcome: "refused", reason: r.reason }) }));
+      return r;
+    }
+    if (event?.together !== undefined && d.projects !== undefined) {
+      const { project, answers } = event.together ?? {};
+      const change = togetherChange(project, answers, d.now());
+      const r = !change.ok ? change
+        : change.sha256 !== event.sha256 ? { ok: false as const, reason: ANSWER_REFUSALS.changedAfterApproval }
+        : await openAnswerPr({ change, question: { id: `findings:${project}`, project, subject: `${answers.length} finding${answers.length === 1 ? "" : "s"}` }, github: await d.projects(), now: d.now() });
+      d.log(JSON.stringify({ fn: "pusher", event: "answers", ...(r.ok ? { outcome: "opened", pr: r.pr } : { outcome: "refused", reason: r.reason }) }));
       return r;
     }
     const { draftId, sha256 } = event ?? {};

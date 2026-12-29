@@ -6,6 +6,7 @@ name: Gate outcomes
 
 on:
   workflow_dispatch:
+  workflow_call:
   schedule:
     - cron: "17,47 * * * *"
 
