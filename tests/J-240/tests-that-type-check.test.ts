@@ -95,7 +95,7 @@ test("the next test writer is shown why the last tests were refused, and the cod
   const prompt = async (of: "tests" | "implementation") => {
     const m = scripted([write(of === "tests" ? TEST_FILES : CODE_FILES)]), snap = snapshot({}, { ownTests: of === "implementation" });
     const records = snap.records;
-    await proposeStage(stage({ stage: of, model: m.fn, snap: { ...snap, records: (f: string) => (f === "nodes.jsonl" ? `${records?.(f) ?? ""}${JSON.stringify(node)}\n` : records?.(f)) } as any }));
+    await proposeStage(stage({ stage: of, model: m.fn, snap: { ...snap, records: (f: any) => (f === "nodes.jsonl" ? `${records?.(f) ?? ""}${JSON.stringify(node)}\n` : records?.(f)) } as any }));
     return JSON.stringify(m.requests[0]);
   };
   const told = await prompt("tests");
