@@ -16,7 +16,7 @@ import type { RunUsage } from "../store/graph-store.ts";
 import type { ReadState } from "../store/records.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
 import { nextProductJob, parseProductJobs, productCriteriaOf, productStore, type ProductJob } from "./product-jobs.ts";
-import { attemptsReason, jobFacts } from "../store/attempts.ts";
+import { refusedTests, type RefusedAttempt, attemptsReason, jobFacts } from "../store/attempts.ts";
 import { EARLIER_ATTEMPTS, factText, oneLineStrategy, sameStrategy, testsHash, type AttemptFact } from "../gate/attempt-fact.ts";
 import { notUsed, unusedFiles } from "./unused.ts";
 import { blankTest, checkJobPatch, JOB_PATCH_REFUSALS, plainPath, type JobPatch, type JobPatchRefusal, type Stage } from "./job-patch.ts";
@@ -284,7 +284,7 @@ const fileItem = (path: string, content: string): OutsideContent =>
   ({ label: "a file in the product repository (its path is the first line)", content: `${path}\n\n${content}` });
 
 /** The first prompt: instructions, the job, the brief's files and the index, within BRIEF_CHARS (ADR-0031 points 2, 3). */
-function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; snapshot: ProductSnapshot; scope: readonly string[]; brief: unknown; marker: string; previous?: AttemptFact; earlier?: readonly AttemptFact[]; ownerReason?: string }): string {
+function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; snapshot: ProductSnapshot; scope: readonly string[]; brief: unknown; marker: string; previous?: AttemptFact; earlier?: readonly AttemptFact[]; ownerReason?: string; refusedTests?: readonly RefusedAttempt[] }): string {
   const sizes = new Map<string, string>();
   for (const p of o.scope) {
     const c = o.snapshot.read(p);
@@ -304,6 +304,11 @@ function briefPrompt(o: { stage: Stage; job: ProductJob; repository: string; sna
       ...(o.previous !== undefined ? [{
         label: "Your previous attempt at this job was refused: what the product's CI reported, and the change it made",
         content: factText(o.previous, o.earlier ?? []),
+      }] : []),
+      // J-240: a test writer mends what the gate refused of the last tests.
+      ...(o.refusedTests?.length ? [{
+        label: "The last tests written for this job were refused: why. Do not write the same fault again",
+        content: o.refusedTests.map((r) => `- ${r.detail}`).join("\n"),
       }] : []),
       ...(o.ownerReason !== undefined ? [{
         label: "the product's owner. What the owner said when sending this job back for more attempts, or since: do it this way, within the criteria and the locked tests",
@@ -420,7 +425,8 @@ export async function proposeStage(o: {
       earlier = facts.slice(0, -1).filter((f) => f.testsSha256 === hash).slice(-EARLIER_ATTEMPTS);
     }
   }
-  const prompt = briefPrompt({ stage: o.stage, job, repository: o.repository, snapshot: o.snapshot, scope, brief, marker, ...(previous !== undefined ? { previous, earlier } : {}), ...(ownerReason !== undefined ? { ownerReason } : {}) });
+  const badTests = o.stage === "tests" ? (await refusedTests(await productStore(jobs, o.snapshot.records), job.id)).slice(-3) : [];
+  const prompt = briefPrompt({ stage: o.stage, refusedTests: badTests, job, repository: o.repository, snapshot: o.snapshot, scope, brief, marker, ...(previous !== undefined ? { previous, earlier } : {}), ...(ownerReason !== undefined ? { ownerReason } : {}) });
 
   // J-184 (ADR-0050 point 2): an approach already tried against these tests is not tried again.
   const tried = [...earlier, ...(previous !== undefined ? [previous] : [])].flatMap((f) => f.strategy ?? []);
@@ -428,6 +434,18 @@ export async function proposeStage(o: {
     const p = o.stage === "implementation" ? parseFilesOutput(text) : undefined;
     return p?.ok === true && p.strategy !== undefined && tried.some((t) => sameStrategy(t, p.strategy!)) ? p.strategy : undefined;
   };
+
+  /** What is handed over, as the patch the gate would be given, and the check it has to pass. */
+  const checkPatch = (patch: JobPatch) => checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: [o.repository], anchors: job.anchors, criteria: job.pursues ?? job.criteria.map((_, i) => `${job.id}#${i + 1}`), ...(productCriteriaOf(jobs).length > 0 ? { productCriteria: productCriteriaOf(jobs) } : {}) });
+  const patchOf = (parsed: { files: JobPatch["files"]; strategy?: string }): JobPatch => ({
+    repository: o.repository,
+    job: job.id,
+    stage: o.stage,
+    baseSha: o.snapshot.sha,
+    title: `${job.id}: ${o.stage === "tests" ? "tests" : "implementation"}`,
+    files: parsed.files,
+    ...(o.stage === "implementation" && parsed.strategy !== undefined ? { strategy: parsed.strategy } : {}),
+  });
 
   // J-218: why files handed over are not taken, and what the agent is told; it has its turns left to do better.
   const notTaken = (text: string): string | undefined => {
@@ -437,7 +455,10 @@ export async function proposeStage(o: {
     const unused = p.ok && o.stage === "implementation" ? unusedFiles(o.snapshot, p.files) : [];
     if (unused.length > 0) return `Not written: ${notUsed(unused)} Hand over the whole change again, with the files that use it.`;
     const blank = p.ok && o.stage === "tests" ? blankTest(p.files) : undefined;
-    return blank === undefined ? undefined : `Not written: ${blank} is empty. Give the whole text of every file, with its tests.`;
+    if (blank !== undefined) return `Not written: ${blank} is empty. Give the whole text of every file, with its tests.`;
+    // J-238: whatever else would have the files refused is said now, while it can be mended, not after the run is paid for.
+    const checked = p.ok ? checkPatch(patchOf(p)) : { ok: false as const, detail: p.detail };
+    return checked.ok ? undefined : `Not written: ${checked.detail}. Hand over the whole change again, each file once with its path and its whole text.`;
   };
 
   // The conversation (ADR-0031 point 6): each turn is one metered call; write_files ends it; the last turn must write.
@@ -474,16 +495,8 @@ export async function proposeStage(o: {
   if (unused.length > 0) return { ...refused(BUILD_REFUSALS.notUsed, notUsed(unused)), ...read() };
   const repeated = repeats(output);
   if (repeated !== undefined) return { ...refused(BUILD_REFUSALS.repeatedStrategy, `the approach was already tried: ${repeated}`), ...read() };
-  const patch: JobPatch = {
-    repository: o.repository,
-    job: job.id,
-    stage: o.stage,
-    baseSha: o.snapshot.sha,
-    title: `${job.id}: ${o.stage === "tests" ? "tests" : "implementation"}`,
-    files: parsed.files,
-    ...(o.stage === "implementation" && parsed.strategy !== undefined ? { strategy: parsed.strategy } : {}),
-  };
-  const checked = checkJobPatch(patch, { factoryRepository: o.factoryRepository, granted: [o.repository], anchors: job.anchors, criteria: job.pursues ?? job.criteria.map((_, i) => `${job.id}#${i + 1}`), ...(productCriteriaOf(jobs).length > 0 ? { productCriteria: productCriteriaOf(jobs) } : {}) });
+  const patch = patchOf(parsed);
+  const checked = checkPatch(patch);
   if (!checked.ok) return { ...refused(checked.reason, checked.detail), ...read() };
   return { ok: true, status: "proposed", job: job.id, patch, usage: usage(), ...read() };
 }
