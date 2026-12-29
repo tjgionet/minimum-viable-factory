@@ -179,7 +179,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-227 | A run that has nothing left to do ends | J-193, J-220 | ADR-0053, ADR-0054 | delivered ([\#599](https://github.com/tjgionet/minimum-viable-factory/pull/599), [\#600](https://github.com/tjgionet/minimum-viable-factory/pull/600)) |
 | J-228 | One fault is one entry in the mailbox | J-211, J-212, J-179 | ADR-0052, ADR-0049 | delivered ([\#604](https://github.com/tjgionet/minimum-viable-factory/pull/604), [\#605](https://github.com/tjgionet/minimum-viable-factory/pull/605)) |
 | J-229 | The console says first whether you have anything to do | J-178, J-179, J-196, J-228 | ADR-0049, ADR-0014 | delivered ([\#606](https://github.com/tjgionet/minimum-viable-factory/pull/606), [\#607](https://github.com/tjgionet/minimum-viable-factory/pull/607)) |
-| J-236 | The product owner settles what a last review raises | J-103, J-196, J-234 | ADR-0025, ADR-0029 | open |
+| J-236 | The product owner settles what a last review raises | J-103, J-196, J-234 | ADR-0025, ADR-0029 | delivered ([\#624](https://github.com/tjgionet/minimum-viable-factory/pull/624), [\#625](https://github.com/tjgionet/minimum-viable-factory/pull/625)) |
 | J-235 | A criterion states its own fact | J-231, J-233 | ADR-0042, ADR-0029 | delivered ([\#620](https://github.com/tjgionet/minimum-viable-factory/pull/620), [\#621](https://github.com/tjgionet/minimum-viable-factory/pull/621)) |
 | J-237 | A criterion a revision removed is asked for nowhere | J-185, J-195 | ADR-0045 | delivered ([\#622](https://github.com/tjgionet/minimum-viable-factory/pull/622), [\#623](https://github.com/tjgionet/minimum-viable-factory/pull/623)) |
 | J-234 | A changed outcome reaches the plan made from it | J-103, J-133, J-193 | ADR-0022, ADR-0023 | delivered ([\#618](https://github.com/tjgionet/minimum-viable-factory/pull/618), [\#619](https://github.com/tjgionet/minimum-viable-factory/pull/619)) |
@@ -211,7 +211,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0022](adr/ADR-0022-each-product-has-its-own-repository.md) | Each product has its own repository, and its graph lives there | Accepted |
 | [ADR-0023](adr/ADR-0023-the-gate-signs-in-to-aws-for-its-key-only.md) | The gate signs in to AWS for its key, and nothing else | Accepted |
 | [ADR-0024](adr/ADR-0024-products-with-a-ui-are-tested-in-a-browser.md) | Products with a user interface are tested in a real browser, with Playwright | Accepted |
-| [ADR-0025](adr/ADR-0025-review-rounds-are-limited-then-the-owner-decides.md) | The reviewer reviews only untested jobs, for at most two rounds; then the owner decides | Accepted |
+| [ADR-0025](adr/ADR-0025-review-rounds-are-limited-then-the-owner-decides.md) | The reviewer reviews only untested jobs, for at most two rounds; then the product owner settles what is open | Accepted |
 | [ADR-0026](adr/ADR-0026-a-design-reviewer-reads-the-screenshots.md) | A design reviewer reads a proven UI job's screenshots; what it finds waits for the owner | Accepted |
 | [ADR-0027](adr/ADR-0027-a-product-job-is-proven-by-its-tests-and-its-type-check.md) | A product job is proven by its tests and its type check; product review is deferred, with a reason | Accepted |
 | [ADR-0029](adr/ADR-0029-agent-changes-are-versioned-and-lessons-must-be-general.md) | An agent's version is recorded on all its work; a lesson in a prompt must hold for any product of its kind | Accepted |

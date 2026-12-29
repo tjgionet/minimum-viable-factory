@@ -8,7 +8,7 @@ import { alreadyProposed } from "../product-owner/propose-run.ts";
 import { openCriteriaChallenges } from "../product-owner/revise.ts";
 import { prdPathFor } from "../reviewer/review-run.ts";
 import { prdJobs } from "../reviewer/reviewer.ts";
-import { REVIEW_RECORD, SEND_BACK_RECORD, reviewHolds } from "../reviewer/rounds.ts";
+import { HOLDS, REVIEW_RECORD, SEND_BACK_RECORD, reviewHolds } from "../reviewer/rounds.ts";
 import { doneWhenOf } from "../planning/prd.ts";
 import { nextFault } from "../search/fault.ts";
 import { agentWork } from "../store/agent-work.ts";
@@ -69,6 +69,8 @@ export async function nextStep(p: ProjectState): Promise<Step | { none: string }
     // J-234: an outcome changed after its plan was made is read again beside it, once.
     const approved = p.approved?.(outcome);
     const edited = approved !== undefined && doneWhenOf(approved.text).join("\n") !== doneWhenOf(text).join("\n") ? approved.at : undefined;
+    // J-236: a job's last revision is made even when it was revised since, until its challenges are settled.
+    if (jobs.some((j) => held.get(j) === HOLDS.lastRevision)) return go("revise", outcome);
     if (free.length === 0) continue;
     const changed = (j: string) => last([
       edited,

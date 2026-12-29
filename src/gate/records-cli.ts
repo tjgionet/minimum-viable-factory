@@ -1,9 +1,10 @@
-// node src/gate/records-cli.ts <evidence|review|dismiss|send-back|typecheck>
+// node src/gate/records-cli.ts <evidence|review|settle|dismiss|send-back|typecheck>
 // The gate's writes to a product's records (ADR-0022, ADR-0023; src/gate/product-records.ts). Runs in factory-gate
 // with the gate's AWS credentials, which can read the gate app's key and nothing else.
 //   evidence: records evidence for a job whose implementation pull request the gate already merged, after verifying
 //             it all again from GitHub (src/gate/job-evidence.ts). PRODUCT, PR (its number), JOB.
 //   review:   records the reviewer's challenges, handed over by the review job as REVIEW (src/gate/challenge-records.ts).
+//   settle:   records how the product owner's last revision settled its jobs' challenges (J-236), handed over as SETTLEMENT.
 //   dismiss:  dismisses one open challenge, for the owner only, with a reason. PRODUCT, CHALLENGE, REASON; the one
 //             dismissing is GITHUB_ACTOR, the user who started the workflow.
 //   send-back: sends one job whose challenges wait for the owner back for one more round (ADR-0025), for the owner
@@ -17,6 +18,7 @@ import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 import { jobEvidence } from "./job-evidence.ts";
 import { challengeRecords } from "./challenge-records.ts";
 import { recordWorkLine } from "./agent-work-records.ts";
+import { decodeSettlement } from "../product-owner/settle.ts";
 import { decodeReviewPatch } from "../reviewer/review-patch.ts";
 
 const env = process.env;
@@ -26,10 +28,11 @@ const need = (name: string) => {
   return v.trim();
 };
 const action = process.argv[2];
-if (action !== "evidence" && action !== "review" && action !== "dismiss" && action !== "send-back" && action !== "advise" && action !== "typecheck") {
-  throw new Error("the action is evidence, review, dismiss, send-back or typecheck");
+if (action !== "evidence" && action !== "review" && action !== "settle" && action !== "dismiss" && action !== "send-back" && action !== "advise" && action !== "typecheck") {
+  throw new Error("the action is evidence, review, settle, dismiss, send-back or typecheck");
 }
 const review = action === "review" ? decodeReviewPatch(need("REVIEW")) : undefined;
+const settlement = action === "settle" ? decodeSettlement(need("SETTLEMENT")) : undefined;
 const appId = Number(need("GATE_APP_ID"));
 if (!Number.isInteger(appId) || appId <= 0) throw new Error("GATE_APP_ID is not an app ID");
 
@@ -66,6 +69,10 @@ if (action === "evidence") {
   if (result.ok) line += "\n" + await recordWorkLine(app, env["AGENT_MODEL"], {
     repository: review!.repository, role: "reviewer", jobs: review!.jobs.map((j) => j.id), what: `review of ${review!.outcome} (${review!.prd})`,
   });
+} else if (action === "settle") {
+  const result = await challengeRecords(app).settleLast(settlement!);
+  ok = result.ok;
+  line = result.ok ? `Settled ${result.closed.length} challenge(s) in ${settlement!.repository}, and left ${result.forOwner.length} to the owner${result.commit ? `, records commit ${result.commit}` : ""}.` : `Refused (${result.reason}): ${result.detail}`;
 } else if (action === "advise") {
   const product = need("PRODUCT");
   const job = need("JOB");
