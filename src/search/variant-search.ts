@@ -29,6 +29,8 @@ export const SEARCHER_INSTRUCTIONS = [
   "other names. Give one to five patterns, each a POSIX extended regular expression as `git grep -E` reads it, matched",
   "against one line at a time, wide enough to find the same mistake written another way and narrow enough not to match",
   "ordinary code. Leave matches empty.",
+  "If what you are shown does not tell what went wrong, do not guess and give no pattern: set cannot_tell to true, and say in",
+  "missing what you would have to see. Nothing more is shown before you answer. Otherwise cannot_tell is false and missing is empty.",
   "Then you are shown the fault again with each line the patterns matched, numbered, with the lines around it. Answer for",
   "every number once: keep is true only if the same mistake is there and could do harm, and reason says how in one",
   "sentence, or why it is not. Leave patterns empty.",
@@ -43,6 +45,8 @@ export const SEARCHER_TOOL = Object.freeze({
   schema: object({
     patterns: { type: "array", items: object({ pattern: { type: "string" }, why: { type: "string" } }) },
     matches: { type: "array", items: object({ number: { type: "integer" }, keep: { type: "boolean" }, reason: { type: "string" } }) },
+    cannot_tell: { type: "boolean" },
+    missing: { type: "string" },
   }) as Record<string, unknown>,
 });
 
