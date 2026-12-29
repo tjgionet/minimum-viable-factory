@@ -3,6 +3,7 @@
 // nothing it is offered reaches pusher or GitHub. Each draft keeps the conversation that produced it.
 // Bedrock's ConverseStream request and event shapes are used as they are. Tests: tests/J-702/chat.test.ts.
 import { outcomeRepository } from "../outcomes/repository.ts";
+import { mapProblem } from "../outcomes/map.ts";
 import { constraintLines, type Constraint } from "../planning/constraint-text.ts";
 
 export interface Turn { role: "user" | "assistant"; text: string }
@@ -64,6 +65,20 @@ const SYSTEM =
   "earlier result on each change, so such a line can never be met by work of its own. A line may name one particular " +
   "earlier result that this outcome could break. Each line states its own fact about the product, never that it replaces or changes an earlier one: " +
   "say in the description what is different from the version before.\n\n" +
+  // J-239 (ADR-0055): Pong's rules were approved twice, and built, before anyone saw that a game nobody plays is won.
+  "Before you call an outcome ready, map its rules with the owner. The map covers the whole product, what earlier outcomes made included, not only what is new. It has two lists at the end of the file, in exactly this form:\n" +
+  "## Map\n- <a thing that can change>: <every rule that controls it>\n\n## Settled\n- <a conflict, a gap or a side effect>. Decided: <what the owner decided>\nTrial: <what the owner tried, or why nothing had to be tried>\n\n" +
+  "List each thing that can change, such as a speed, a count, a position, a score or what the screen shows, by one name used everywhere. Say what a measure is measured along, from and to. Then look where the rules meet:\n" +
+  "- Every pair of rules that touch the same thing: do both hold, or does one undo the other or make it pointless?\n" +
+  "- Each thing with no rule: say what then decides it.\n" +
+  "- Each extreme, worked out in numbers, and whether this outcome's people could manage it.\n" +
+  "- Events that happen at the same time, or in another order than expected.\n" +
+  "- A person who does nothing, one who leaves and comes back, and one who does the same thing all the time: what do they get?\n" +
+  "- What differs between devices: size, speed, keyboard or touch.\n" +
+  "Put what you find in one list, the most important first, each with what it causes elsewhere and what you suggest. When the owner makes a choice, tell them its side effects before you save it, and check the whole map again. " +
+  "Only the owner settles an entry: write Decided: only with what they said. They may decide to find out by building. " +
+  "If a rule can only be judged by feel, such as a speed or a layout, offer the owner something to try first: a worked example here, or a quick trial version made outside this conversation. Write what they tried, or that they said none is needed. " +
+  "If nothing was found, one entry says what was checked.\n\n" +
   // J-190: the review that found what was wrong with Pong's first outcome after the chat had called it ready.
   "Review the outcome each time you save it, a small change included. The agents that build it read it literally, with nobody to ask, so read it that way. Look for:\n" +
   "- Contradiction: the description and a Done when line disagree, or two lines cannot both be true.\n" +
@@ -182,7 +197,7 @@ export async function chat(o: {
       }
       draft.path = d.path;
       draft.content = d.content;
-      results.push({ toolResult: { toolUseId: u.toolUseId, content: [{ text: `Saved the draft as ${d.path}.` }], status: "success" } });
+      results.push({ toolResult: { toolUseId: u.toolUseId, content: [{ text: `Saved the draft as ${d.path}.${((why) => (why === undefined ? "" : ` It cannot be approved yet: ${why}.`))(mapProblem("", d.content))}` }], status: "success" } });
     }
     messages.push({ role: "user", content: results });
   }

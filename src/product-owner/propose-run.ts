@@ -7,12 +7,15 @@ import type { PlanningContext } from "../planning/locked-tests.ts";
 import type { Constraint } from "../planning/constraints.ts";
 import { CapReached, ModelCallError, type MeteredCall, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
+import { mapProblem } from "../outcomes/map.ts";
 import { outcomeRepository, proposeJobs, type ProductPatch, type Proposal, type Refusal } from "./product-owner.ts";
 
 export const PROPOSE_REFUSALS = {
   badOutcomePath: "bad_outcome_path",
   alreadyProposed: "already_proposed",
   capReached: "cap_reached",
+  /** J-239 (ADR-0055): its rules are not mapped and settled. */
+  notMapped: "not_mapped",
 } as const;
 type ProposeRefusal = (typeof PROPOSE_REFUSALS)[keyof typeof PROPOSE_REFUSALS];
 
@@ -113,6 +116,8 @@ export async function proposeForOutcome(o: {
   planning?(repository: string): Promise<PlanningContext>;
   /** The constraints every product must keep (J-130, ADR-0044); without them, as before. */
   constraints?: readonly Constraint[];
+  /** J-239: an outcome needs a settled map. */
+  mapped?: boolean;
   model: Model;
   caps: RunCaps;
   now: () => Date;
@@ -125,6 +130,8 @@ export async function proposeForOutcome(o: {
   if (!OUTCOME_FILE.test(o.outcomeFile)) return refused(PROPOSE_REFUSALS.badOutcomePath, `${o.outcomeFile} is not an outcome file in outcomes/`);
   const text = o.readOutcome(o.outcomeFile);
   const repository = outcomeRepository(text);
+  const unmapped = o.mapped === true ? mapProblem(o.outcomeFile, text) : undefined;
+  if (unmapped !== undefined) return refused(PROPOSE_REFUSALS.notMapped, `${o.outcomeFile} is not planned until its map is settled: ${unmapped}`);
 
   // The graph is read once: the same text decides "already proposed" and is the base the patch is built on.
   const graphs = new Map<string, Promise<string | undefined>>();

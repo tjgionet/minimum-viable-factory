@@ -9,6 +9,8 @@ import { bindsProducts, parseOnProducts, parseRequirement, requirementOwner, typ
 import { parseWaivers, waiversFor, type MandateWaiver } from "../enterprise/waiver-text.ts";
 import { forOutcomeOwner } from "./now.ts";
 import { factoryFiles } from "./factory-files.ts";
+import { touches } from "../outcomes/map.ts";
+import { outcomeRepository } from "../outcomes/repository.ts";
 import { mandateStatus } from "../proof/tree.ts";
 import { monthBudget, type BudgetApproval } from "../run/month-budget.ts";
 import { lastDecision, parseRunsDecisions, type RunsDecision } from "../run/runs-control.ts";
@@ -29,7 +31,7 @@ export interface Together { project: string; findings: (Finding & { title: strin
 export interface Mailbox { entries: Entry[]; /** Only when there are any. */ together?: Together[]; /** Projects that could not be read. */ unread: string[]; /** J-193: each project's automatic runs, for the owner to stop or start. Nothing waits for these. */ controls?: Entry[] }
 
 /** The factory's mandates, who may waive each, and the waivers there are. */
-export interface Rules { mandates: EnterpriseMandate[]; owners: Map<string, string>; waivers: MandateWaiver[]; /** J-211: the follow-ups decided already. */ followUps?: FollowUpDecision[]; /** J-193: whose automatic runs the owner stopped. */ runs?: RunsDecision[] }
+export interface Rules { mandates: EnterpriseMandate[]; owners: Map<string, string>; waivers: MandateWaiver[]; /** J-211: the follow-ups decided already. */ followUps?: FollowUpDecision[]; /** J-193: whose automatic runs the owner stopped. */ runs?: RunsDecision[]; /** J-239: the approved outcomes that have a map, oldest first. */ outcomes?: { file: string; text: string }[] }
 
 export interface MailboxSource {
   list(): Promise<string[]>;
@@ -91,6 +93,9 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
         }));
       }
 
+      // J-239 (ADR-0055 point 4): a conflict is shown with everything it meets, from the project's latest map.
+      const map = (rules.outcomes ?? []).filter((x) => outcomeRepository(x.text)?.toLowerCase() === project.toLowerCase() && /^## Map\s*$/im.test(x.text)).at(-1)?.text;
+      const met = (evidence: Entry["evidence"]): Entry["evidence"] => (map === undefined ? evidence : [...evidence, ...touches(map, evidence.map((e) => e.text).join("\n")).map((l) => ({ text: `From the map: ${l}` }))]);
       const jobs = (await store.listNodes({ graph: "prd", kind: "job" })).filter((j) => j.payload?.["history"] !== true);
       const ids = jobs.map((j) => j.id), tested = async (job: string) => (await source.hasTests?.(job)) === true;
       const findings = await openFindings(store, ids, tested);
@@ -98,7 +103,7 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
         out.push(entry({ kind: "job", project, subject: w.job, waiting: w.id }, w.id, {
           title: `${w.job} waits for you: ${jobs.find((j) => j.id === w.job)?.title ?? ""}`,
           blocked: w.why === "used-its-attempts" ? "No agent tries it again until you send it back with what to do differently." : "It is not built until you send it back for one more round, with a reason.",
-          evidence: w.evidence,
+          evidence: met(w.evidence),
         }));
       }
       // J-211 (ADR-0052): what the records show of a fault, until the owner accepts it as work or dismisses it.
@@ -118,7 +123,7 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
       for (const r of await openReplacements(store)) {
         out.push(entry({ kind: "replacement", project, subject: r.by, waiting: r.id }, r.id, {
           title: "A new rule would replace an old one", blocked: `${r.by.split("#")[0]} is not built until you say yes. To keep the old rule instead, say so where you ask for something.`,
-          evidence: [{ text: `New rule: ${r.text}`, by: "ai" }, ...r.replaces.map((o) => ({ text: `Old rule, ${o.id}: ${o.text}`, by: "ai" as const }))],
+          evidence: met([{ text: `New rule: ${r.text}`, by: "ai" }, ...r.replaces.map((o) => ({ text: `Old rule, ${o.id}: ${o.text}`, by: "ai" as const }))]),
         }));
       }
       // J-193 (ADR-0053): a step that was paid for again and again and recorded nothing is not started again by the factory.
@@ -153,8 +158,8 @@ export function githubRules(o: { fetch: (url: string, init?: any) => Promise<any
   const files = factoryFiles(o);
   return async () => {
     const read = await files();
-    const [requirements, adrs, waivers, decided, runs] = await Promise.all([
-      read(/^enterprise\/([^/]+)\/requirement\.json$/), read(/^adr\/(ADR-[0-9]{4})-[^/]*\.md$/), read(/^(enterprise\/waivers\.json)$/), read(/^(enterprise\/follow-ups\.json)$/), read(/^(enterprise\/runs\.json)$/),
+    const [requirements, adrs, waivers, decided, runs, outcomes] = await Promise.all([
+      read(/^enterprise\/([^/]+)\/requirement\.json$/), read(/^adr\/(ADR-[0-9]{4})-[^/]*\.md$/), read(/^(enterprise\/waivers\.json)$/), read(/^(enterprise\/follow-ups\.json)$/), read(/^(enterprise\/runs\.json)$/), read(/^(outcomes\/[^/]+\.md)$/),
     ]);
     const binding = adrs.filter((a) => bindsProducts(a.text));
     const owners = new Map([...requirements.map((r) => { const w = requirementOwner(r.id, r.text); return [w.id, w.owner] as const; }), ...binding.map((a) => [a.id, "owner"] as const)]);
@@ -163,6 +168,7 @@ export function githubRules(o: { fetch: (url: string, init?: any) => Promise<any
       owners, waivers: waivers.length === 0 ? [] : parseWaivers(waivers[0]!.text, owners),
       ...(decided.length === 0 ? {} : { followUps: parseFollowUps(decided[0]!.text) }),
       runs: runs.length === 0 ? [] : parseRunsDecisions(runs[0]!.text),
+      ...(outcomes.some((x) => /^## Map\s*$/im.test(x.text)) ? { outcomes: outcomes.filter((x) => /^## Map\s*$/im.test(x.text)).map((x) => ({ file: x.id, text: x.text })).sort((a, b) => a.file.localeCompare(b.file, "en", { numeric: true })) } : {}),
     };
   };
 }

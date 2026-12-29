@@ -421,6 +421,13 @@ export const PRODUCT_OWNER_TAG_RETRY_RULES = [
   "lowercase letters, digits, spaces and hyphens, 60 characters at most, and N is a Done when line, counted from 1.",
 ].join("\n");
 
+/** J-239 (ADR-0055, ADR-0029): lesson from Pong, whose plans held rules that undid each other. */
+export const PRODUCT_OWNER_MAP_RULES = [
+  "The outcome's \"## Map\" says what can change and what controls it, by the names to use. Each line of its \"## Settled\" is a",
+  "decision the owner has made: no criterion may contradict one, and one that no Done when line covers is said in a criterion",
+  "of the job it concerns, which serves the closest line.",
+].join("\n");
+
 /** J-230 (ADR-0029): what a criterion may be, told to each agent that writes one. Lesson from Pong v3 (run 52428559205). */
 export const CRITERION_FORM_RULES = [
   `Each criterion is one line of at most ${MAX_CRITERION} characters, its tag included; aim for under 300. A longer one is refused.`,
@@ -540,7 +547,7 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
     { label: `graph.md in ${repository}`, content: graph ?? "(none yet)" },
     ...(o.constraints !== undefined ? [constraintsBlock(o.constraints)] : []),
   ];
-  const base = `${PRODUCT_OWNER_INSTRUCTIONS}\n${CRITERION_FORM_RULES}`;
+  const base = [PRODUCT_OWNER_INSTRUCTIONS, CRITERION_FORM_RULES, ...(/^## Settled\s*$/im.test(o.outcome.text) ? [PRODUCT_OWNER_MAP_RULES] : [])].join("\n");
   const instructions = o.constraints !== undefined ? `${base}\n${PRODUCT_OWNER_CONSTRAINT_RULES}` : base;
   let output: string;
   let live: CriterionNode[] = [];
