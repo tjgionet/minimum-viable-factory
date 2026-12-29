@@ -6,11 +6,9 @@ Fixes: what the gate signs in to aws for
 
 Kit lineage: [SPEC §9 (H3)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [ADR-0012](ADR-0012-bedrock-through-oidc.md), [ADR-0022](ADR-0022-each-product-has-its-own-repository.md).
 
-Amends ADR-0012: AWS access through GitHub OIDC is allowed in two environments, not one.
-
 ## Context
 
-ADR-0012 lets only agent jobs, in the `factory-agents` environment, request GitHub's OIDC token, and the consistency check (J-304) enforces it. ADR-0022 point 6 gives the gate a GitHub App of its own, whose private key only the gate can read. SETUP.md rule 2 keeps every secret out of GitHub, so that key is in AWS Secrets Manager (the FactoryGate stack). A gate job therefore has to sign in to AWS to read it, which ADR-0012 does not allow.
+Agent jobs sign in to AWS through GitHub's OIDC token, in the `factory-agents` environment (ADR-0012). ADR-0022 point 6 gives the gate a GitHub App of its own, whose private key only the gate can read. SETUP.md rule 2 keeps every secret out of GitHub, so that key is in AWS Secrets Manager (the FactoryGate stack). A gate job therefore has to sign in to AWS to read it.
 
 ## Decision
 

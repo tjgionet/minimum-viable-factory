@@ -30,7 +30,7 @@ A new outcome is checked against earlier asks: the product owner and the criteri
 
 - **Let the planning agents retrieve ADRs themselves.** Rejected. Their retrieval is scoped to the product's `tests/` and `prd/` (ADR-0040). Widening it to the factory leaves reading constraints as the agent's choice, which is the gap this ADR closes.
 - **Give them every ADR.** Rejected. Of 33 ADRs, 27 bind only the factory's own workings, and listing them invites challenges about rules a product cannot break.
-- **Check criteria against constraints in code.** Rejected for now. No code reads what a criterion means. Code decides which constraints apply and that they are shown; the model reads them, and the owner decides a conflict, as with locked tests (ADR-0040).
+- **Judge by code whether a criterion's words break a constraint.** Rejected. No code reads what a criterion means; what code can check of a constraint is a criterion of its own ([ADR-0045](ADR-0045-sources-are-manifested-by-criteria-and-the-criterion-is-what-is-proven.md)). Code decides which constraints apply and that they are shown; the model reads them, and the owner decides a conflict, as with locked tests (ADR-0040).
 
 ## Consequences
 

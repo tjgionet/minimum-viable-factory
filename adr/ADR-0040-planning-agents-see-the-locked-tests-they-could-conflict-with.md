@@ -17,7 +17,7 @@ E11 is still deferred for the product owner and the criteria reviewer, "whose in
 
 ## Decision
 
-1. **E11 is no longer deferred for the product owner (proposing and revising) or the criteria reviewer.** It stays deferred for the reporter.
+1. **The product owner (proposing and revising) and the criteria reviewer get an index and scoped retrieval (E11).** What stays deferred is listed in PRD-001.
 2. **Index (pushed):**
    - one line per locked test file on the product's main: its path, its job, and the names of the tests in it, read by code from the file;
    - one line per existing job: its id, title and criteria.

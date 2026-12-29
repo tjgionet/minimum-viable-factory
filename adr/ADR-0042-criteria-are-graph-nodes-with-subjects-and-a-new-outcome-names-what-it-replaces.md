@@ -22,7 +22,7 @@ The product graph holds outcomes, PRDs, jobs and the tests that prove jobs. A jo
 
 ## Decision
 
-1. **Criteria are nodes of the product graph.** Each belongs to one job and, through it, to one outcome. A test proves the criteria it covers, not only its job. So each outcome is a tree: outcome, criteria, tests.
+1. **Criteria are nodes of the product graph.** What a criterion belongs to, and what proves it, is [ADR-0045](ADR-0045-sources-are-manifested-by-criteria-and-the-criterion-is-what-is-proven.md)'s to say. Each outcome is a tree: outcome, criteria, tests.
 2. **Each criterion has a subject:** a short label for the behaviour it fixes, such as "robot turn timing", "player panel visibility" or "words on screen". Subjects come from the product's own list, which the product owner extends only when no subject fits. They are compared exactly, by code.
 3. **When a new outcome comes in, every new criterion that shares a subject with a live one is a pair to decide.** For each pair, the product owner says one of:
    - **refines:** both hold, and the new one adds to the old;

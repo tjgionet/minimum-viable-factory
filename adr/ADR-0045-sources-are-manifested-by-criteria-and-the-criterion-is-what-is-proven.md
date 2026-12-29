@@ -12,7 +12,7 @@ The owner changed the kit itself (2026-12-24): "A job is a tranche of work deliv
 
 - **It proves jobs.** A test proves a job (`proves` test to job). J-133 and J-134 added per-criterion checks on top, but a criterion's ID belongs to its job (`J-33#2`), and nothing lets two jobs work on one criterion.
 - **Enterprise requirements are not held in production.** ER-001 to ER-003 are loaded, attached and enforced only inside tests (J-601 to J-603); no workflow calls them, so no product is held to them today. Where they are checked, a synthetic per-job test `ER-n:J-m` proves the job and `enforces` the requirement; the requirement has no criteria.
-- **ADR constraints reach agents only as prompt text** (ADR-0044, J-130). Several are checked by code at the gate (ADR-0005, ADR-0022, ADR-0027, ADR-0041), as refusals or as check types, but none is a source whose criteria are proven. ADR-0044 rejected checking criteria against constraints in code; this ADR supersedes that point for the constraints code can check.
+- **ADR constraints reach agents only as prompt text** (ADR-0044, J-130). Several are checked by code at the gate (ADR-0005, ADR-0022, ADR-0027, ADR-0041), as refusals or as check types, but none is a source whose criteria are proven.
 - **Measures are per job only.**
 
 ## Decision
@@ -39,7 +39,6 @@ Nowhere in intent. The kit keeps all graphs in one store; the factory keeps each
 ## Consequences
 
 - New jobs under PRD-001, in order, each tests first: J-135 the data model (criterion IDs by source, `Pursues:`, `serves`, `part_of`, `proves` to criteria), J-136 the proof query and one gap list (the J-128 job-level gaps go), J-137 sources beyond the PRD (requirement and constraint criteria, the checks run on each product's main), J-138 measures per outcome, J-139 the agents (product owner proposes criteria then jobs; test writer names `[PRD-n-Cm]`; reviewer reads criteria against lines), each agent's change its own PR (ADR-0029), J-140 tictactoe's migration, J-141 the consistency fixes the audits found, J-142 the required `proof` check, J-143 every factory ADR written as criteria with tests and concepts.
-- ADR-0042 point 1 (a criterion belongs to one job) and its point 5 gap list are superseded; ADR-0044's rejection of code checks is narrowed to judgment-only constraints. Each gets a superseded-by note when this is accepted.
 - Locked tests that pin job-owned criteria or `enforces` (J-126, J-133, J-134, J-201's contract, J-601 to J-603) change under ADR-0041: their criteria are replaced by this ADR, with the owner's yes.
 - Tictactoe's 160 criteria get PRD-owned IDs and its 425 test tags are rewritten; the gate allows the tags under `criterion-tags`.
 
