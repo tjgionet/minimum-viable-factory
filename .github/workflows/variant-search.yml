@@ -1,7 +1,7 @@
 # J-212 (ADR-0052, ADR-0051, ADR-0022): one search for more of one fault, over this factory, the files each new project
 # starts with, and every project with a budget. Started by the owner or the factory's own run (ADR-0053), for the project whose month pays for it.
-#   search (factory-agents): at most two model calls: one describes the fault's pattern, code searches for it, and one sorts
-#     what was found. It writes nothing. With no fault left to search for it makes no call.
+#   search (factory-agents): at most three model calls: one describes the fault's pattern, code searches for it, one sorts
+#     what was found, and one more sorts only the matches that answer left out (J-223). It writes nothing. With no fault left to search for it makes no call.
 #   record-search (factory-gate): the gate checks the report whole and records what was searched and found. It calls no
 #     model. Each match kept is a follow-up that waits for the owner.
 # Nothing secret is in GitHub: AWS credentials come from GitHub OIDC and expire within the hour.
