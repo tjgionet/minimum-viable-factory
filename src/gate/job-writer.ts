@@ -16,6 +16,7 @@
 import type { EarlyPass } from "./early-pass.ts";
 import { createHash } from "node:crypto";
 import { testsHash } from "./attempt-fact.ts";
+import { ownErrors } from "./tests-type-check.ts";
 import { mergeLock } from "./merge-lock.ts";
 import { heldTests } from "../store/held-tests.ts";
 import {
@@ -80,6 +81,8 @@ export function jobWriter(o: GateAppOptions & {
    * request's commit, and the code's pull request carries them. When main has moved, it is taken in and tested again.
    */
   whole?: { /** Called with the pull request whenever main was taken in, for the checks that the gate posts itself. */ updated(prUrl: string): Promise<void | { refused: string; detail: string }>; wait?(ms: number): Promise<void> };
+  /** J-240: the type check's report behind a check's link. Given, a job's tests are accepted only once their own files pass it. */
+  readTypecheck?(link: string): Promise<{ ok: true; text: string } | { ok: false; detail: string }>;
 }) {
   /** The commits this gate has checked or made itself, by pull request. */
   const known = new Map<string, { head: string; updated: boolean }>();
@@ -214,7 +217,19 @@ export function jobWriter(o: GateAppOptions & {
     if (o.whole !== undefined) known.set(prUrl, { head, updated: false });
     }
     // J-219: accepted tests stay where they are until their code is merged with them.
-    if (patch.stage === "tests" && o.whole !== undefined) return { status: "merged", sha: head };
+    if (patch.stage === "tests" && o.whole !== undefined) {
+      if (o.readTypecheck !== undefined) {
+        const checks = await readCheckRuns((path) => c.call(path), head);
+        if (!checks.ok) return { status: "pending", detail: checks.detail };
+        const run = checks.runs.find((r) => r.name === "typecheck");
+        if (run?.status !== "completed") return { status: "pending", detail: "waiting for the type check of the tests" };
+        // A report that cannot be read blocks nothing: the gate refuses only on evidence.
+        const report = PASSED.has(run.conclusion ?? "") || !run.html_url ? undefined : await o.readTypecheck(run.html_url);
+        const errors = report?.ok === true ? ownErrors(report.text, patch.files) : [];
+        if (errors.length > 0) return refused(JOB_WRITER_REFUSALS.checkFailed, `the tests fail the type check, and no code may change them: ${errors.join("; ")}`.slice(0, 900));
+      }
+      return { status: "merged", sha: head };
+    }
 
     if (patch.stage === "implementation") {
       const checks = await readCheckRuns((path) => c.call(path), head);
