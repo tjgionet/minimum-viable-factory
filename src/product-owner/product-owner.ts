@@ -445,7 +445,7 @@ export function liveSubjectsBlock(nodes: readonly CriterionNode[]): string {
 }
 
 /** The product's live criteria, from the PRDs graph.md links, read with the factory's own reads; replaced ones left out. */
-async function liveCriteria(graph: string | undefined, read: (path: string) => Promise<string | undefined>): Promise<CriterionNode[]> {
+export async function liveCriteria(graph: string | undefined, read: (path: string) => Promise<string | undefined>): Promise<CriterionNode[]> {
   if (graph === undefined) return [];
   const nodes: CriterionNode[] = [];
   for (const path of prdFiles(graph)) {

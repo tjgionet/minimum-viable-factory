@@ -21,7 +21,7 @@ import type { MeteredCall } from "../run/run.ts";
 import type { GraphStore } from "../store/graph-store.ts";
 import { badLines, CRITERION_FORM_RULES, FOR_OWNER, forOwner, FORM_RETRY_RULES, MAX_CRITERION, MAX_LIST } from "./product-owner.ts";
 import { servesProblem, shortenSubject, splitCriterion } from "../planning/criteria.ts";
-import { doneWhenOf } from "../planning/prd.ts";
+import { doneWhenOf, prdJobs } from "../planning/prd.ts";
 
 /** The reason codes (ADR-0015). */
 export const REVISE_REFUSALS = {
@@ -165,7 +165,7 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
  * Checks a revised PRD against the PRD it revises. Code decides (V6). The gate runs this again on the patch before
  * it applies it, with the challenges and proof it reads itself from the product's records.
  */
-export function checkRevision(before: string, after: string, ctx: { challenged: readonly string[]; proven: readonly string[] }):
+export function checkRevision(before: string, after: string, ctx: { challenged: readonly string[]; proven: readonly string[]; /** The other jobs' criteria, where they are known (J-233). */ earlier?: readonly string[] }):
   { ok: true; revised: string[] } | ReviseRefused {
   const b = sections(before);
   if (!b.ok) return refuse(REVISE_REFUSALS.badProductGraph, b.detail);
@@ -196,7 +196,11 @@ export function checkRevision(before: string, after: string, ctx: { challenged: 
     const told = now.criteria.find(forOwner);
     if (told !== undefined) return refuse(REVISE_REFUSALS.badCriterion, `${id}, "${told.slice(0, 120)}" ${FOR_OWNER}`);
     // J-231: a replacement the plan states is not lost on the way: without it the old criterion still stands.
-    const held = replacedBy(now.criteria), lost = replacedBy(old.criteria).filter((r) => !held.includes(r));
+    // J-233: only another job's criterion can be replaced; a job's own old wording is simply rewritten, and holds nothing.
+    const own = (r: string) => r.startsWith(`${id}#`);
+    const held = replacedBy(now.criteria), lost = replacedBy(old.criteria).filter((r) => !own(r) && !held.includes(r));
+    const wrong = held.filter((r) => own(r) || (ctx.earlier !== undefined && !replacedBy(old.criteria).includes(r) && !ctx.earlier.includes(r)));
+    if (wrong.length > 0) tags.push(`${id} says that it replaces ${wrong.join(", ")}, which is no earlier job's criterion: name the one whose behaviour changes, or nothing`);
     if (lost.length > 0) tags.push(`${id} no longer says that it replaces ${lost.join(", ")}`);
     if (sameList(now.criteria, old.criteria)) return refuse(REVISE_REFUSALS.unchangedCriteria, `${id}'s criteria are the same as before`);
     revised.push(id);
@@ -278,7 +282,7 @@ export function parseRevision(output: string): { ok: true; jobs: { id: string; c
 }
 
 /** Checks the model's output against the PRD, the open challenges and the proof, and returns the PRD's new text. */
-export function checkRevisionOutput(output: string, ctx: { prd: string; challenged: readonly string[]; proven: readonly string[] }):
+export function checkRevisionOutput(output: string, ctx: { prd: string; challenged: readonly string[]; proven: readonly string[]; earlier?: readonly string[] }):
   { ok: true; content: string; revised: string[] } | ReviseRefused {
   const parsed = parseRevision(output);
   if (!parsed.ok) return parsed;
@@ -329,6 +333,8 @@ export interface ReviseOptions {
   marker?: string;
   /** The product's locked tests, to read before revising (J-123, ADR-0040). Without it, one call as before. */
   planning?: PlanningContext;
+  /** The product's live criteria, to name the ones a new criterion replaces (J-233). */
+  live?: readonly { id: string; job: string; text: string }[];
 }
 
 /** J-206 (ADR-0029): the reviser's rules where the PRD names the lines its criteria serve. Lesson from run 52130842344. */
@@ -338,6 +344,9 @@ export const REVISER_TAG_RULES = [
   "60 characters at most, and differ between criteria. A criterion that cannot hold together with one the product already has",
   "names that one too: \"[subject: <a few lowercase words>; replaces J-n#m; serves N]\". Keep every \"replaces\" the job has now,",
   "on the criterion that says the new behaviour: without it, the old one's test forbids the new one (J-231).",
+  "J-n#m is always a criterion of an earlier job, as the earlier jobs' criteria list it: never one of the job you revise,",
+  "whose old wording you simply rewrite. Look for every earlier criterion that the new behaviour, or the owner's reason,",
+  "makes untrue, and name them all (J-233).",
 ].join("\n");
 
 /** The reviser's rules with the locked tests' index (J-123, ADR-0040). */
@@ -353,6 +362,8 @@ export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: R
   const challenged = [...new Set(o.challenges.map((c) => c.job))].filter((j) => !o.proven.includes(j));
   const reasons = (o.ownerReasons ?? []).filter((r) => challenged.includes(r.job)).map((r) => ({ job: r.job, reason: r.reason }));
   const marker = o.marker ?? newMarker();
+  const here = new Set(prdJobs(o.prd.text).map((j) => j.id));
+  const earlier = o.live?.filter((c) => !here.has(c.job));
   const blocks = [
     { label: `the outcome ${o.outcome.file}`, content: o.outcome.text },
     { label: `${o.prd.path} in ${o.repository}`, content: o.prd.text },
@@ -363,13 +374,14 @@ export async function reviseJobs(o: ReviseOptions): Promise<{ ok: true; patch: R
     ...(reasons.length === 0 ? [] : [{ label: "the owner's reasons for sending jobs back", content: JSON.stringify(reasons, null, 2) }]),
   ];
   const named = prdNamesLines(o.prd.text);
+  if (named && earlier !== undefined && earlier.length > 0) blocks.push({ label: "the earlier jobs' criteria", content: earlier.map((c) => `${c.id}: ${c.text}`).join("\n") });
   const rules = `${REVISER_INSTRUCTIONS}\n${CRITERION_FORM_RULES}${named ? `\n${REVISER_TAG_RULES}` : ""}`;
   const ask = async (instructions: string, shown: typeof blocks): Promise<string> => {
     if (o.planning === undefined) return (await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, shown, marker) })).output;
     const prompt = buildPrompt(`${instructions}\n${REVISER_PLANNING_RULES}`, [...shown, indexBlock(o.planning)], marker);
     return planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
   };
-  const check = (output: string) => checkRevisionOutput(output, { prd: o.prd.text, challenged, proven: o.proven });
+  const check = (output: string) => checkRevisionOutput(output, { prd: o.prd.text, challenged, proven: o.proven, ...(earlier === undefined ? {} : { earlier: earlier.map((c) => c.id) }) });
   let output = await ask(rules, blocks);
   let checked = check(output);
   // J-206, J-230: a matter of form gets one more answer, and a second one only for another refusal; any other refusal stands.
