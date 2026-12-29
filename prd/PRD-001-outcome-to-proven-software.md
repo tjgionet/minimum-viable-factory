@@ -574,6 +574,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found with Pong v3 (run 52510284939, 2026-12-29): a revision shortened J-17's list, and an old, closed challenge still named one of the criteria it dropped. The records keep that criterion as history, and the proof check asked for its test, so no job's code could merge.
 - Test: a criterion kept only as history is not in the proof check, the list of criteria without a test, or the colours; one that is in the plan still is.
 
+### J-238 What would be refused is mended in the same run (ADR-0005, ADR-0029)
+- Found with Pong v3 (runs 52510284939 and 52528328518, 2026-12-29): one test for three criteria, a file with no path and a file given twice were each refused after the run was paid for, and the next run began from nothing. Only an empty test file was sent back while the agent could still mend it (J-218).
+- Test: files that would be refused, for their paths, their form or the criteria their tests name, are sent back to the agent in the same run with the reason, and its next answer is taken; one never mended is still refused with that reason.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
