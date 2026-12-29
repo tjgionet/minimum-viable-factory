@@ -586,6 +586,18 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - The owner, 2026-12-29, on Pong: "This proves the need to really understand the problem space and the solution space before we start building", and "I want all initiatives to win from this learning."
 - Test: the conversation is told to map the whole product before it calls an outcome ready: each thing that can change and what controls it, every pair of rules, each extreme in numbers, events that happen together, what happens if the person does nothing or leaves, and what differs between devices; it tells the owner the side effects of a choice before saving it, and offers something to try where a rule must be felt; an outcome with no map, or with an entry the owner has not settled, cannot be approved, and is not planned; one approved before this still can be; a conflict raised by a review or a build is shown to the owner with every other entry it touches.
 
+### J-244 The operator proposes changes to the factory (ADR-0056, ADR-0029)
+- Step 3 of ADR-0056, built only after the owner's yes to it.
+- Test: a cause in the factory itself leads to a pull request of tests and one of code, each naming the failure; neither can merge without the owner.
+
+### J-243 The operator proposes changes to a product's plan and tests (ADR-0056, ADR-0041)
+- Step 2 of ADR-0056, built only after the owner's yes to it.
+- Test: the operator's change to a plan or a locked test is a pull request the gate holds to the same rules as any other; the owner's answer in the console, and nothing the operator writes, lets it go on.
+
+### J-242 The operator finds the cause when work is stuck (ADR-0056, ADR-0053, ADR-0051)
+- Step 1 of ADR-0056. Asked for by the owner, 2026-12-29.
+- Test: work that stops starts the operator once for each cause; it reads the run, the records and the code, and writes nothing to any repository; the owner is shown one question with what is stuck, why, what is proposed and what it costs, and is emailed; at the end of its own budget it is not started, and the owner is told that work stopped.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
