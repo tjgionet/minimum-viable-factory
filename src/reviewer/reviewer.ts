@@ -133,8 +133,19 @@ export const REVIEWER_OTHER_JOBS_RULES = [
   "what one of them covers is not missing from the jobs you review.",
 ].join("\n");
 
+const EARLIER = /\bJ-[0-9]+#[0-9]+\b|\bPRD-[0-9]+-C[0-9]+\b/g;
+/**
+ * J-235: whether a challenge only says that a job's criterion contradicts earlier ones, each of which the job already
+ * replaces. The owner is asked about those by themselves (J-232), so there is nothing left to answer.
+ */
+function planAnswers(c: Challenge, job: ReviewedJob | undefined): boolean {
+  const replaced = new Set((job?.replaces ?? []).flatMap((r) => r ?? []));
+  const named = (`${c.missing} ${c.why}`.match(EARLIER) ?? []).filter((id) => !id.startsWith(`${c.job}#`));
+  return named.length > 0 && named.every((id) => replaced.has(id)) && /\bcontradict|\bconflict/i.test(c.missing);
+}
+
 /** Asks the model once to read the jobs' criteria against the outcome, and returns its checked challenges. */
-export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; challenges: Challenge[] } | ReviewRefused> {
+export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; challenges: Challenge[]; /** What the plan already answers (J-235). */ leftOut?: Challenge[] } | ReviewRefused> {
   try {
     parseOutcome(o.outcome.file, "", o.outcome.text);
   } catch (e) {
@@ -160,5 +171,8 @@ export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; chal
   }
   const prompt = buildPrompt(`${instructions}\n${REVIEWER_PLANNING_RULES}\n${REVIEWER_REPLACES_RULES}`, [...blocks, indexBlock(o.planning)], marker);
   const output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
-  return checkReview(output, jobs.map((j) => j.id));
+  const checked = checkReview(output, jobs.map((j) => j.id));
+  if (!checked.ok) return checked;
+  const leftOut = checked.challenges.filter((c) => planAnswers(c, o.jobs.find((j) => j.id === c.job)));
+  return leftOut.length === 0 ? checked : { ok: true, challenges: checked.challenges.filter((c) => !leftOut.includes(c)), leftOut };
 }
