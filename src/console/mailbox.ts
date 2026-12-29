@@ -19,7 +19,7 @@ export interface Entry extends Question {
   key: string;
   title: string;
   blocked: string;
-  evidence: { text: string; url?: string }[];
+  evidence: { text: string; url?: string; /** A model wrote it (J-229). */ by?: "ai" }[];
   answers: readonly AnswerKind[];
 }
 /** J-196: one project's findings, for the owner to answer in one go. */

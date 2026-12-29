@@ -6,6 +6,7 @@ import { replayState } from "../store/records.ts";
 import type { Step, StepId } from "../run/project-steps.ts";
 import type { ChatLedger } from "./chat-budget.ts";
 import type { StatusSource } from "./status.ts";
+import { shortName } from "./now.ts";
 
 export type View = "owner" | "manager" | "new";
 const LABEL: Record<View, string> = { owner: "Outcome owner", manager: "Factory manager", new: "New project" };
@@ -16,9 +17,9 @@ const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)}
 export function projectsNav(view: View, p: { repository: string; all: readonly string[]; listed: boolean; /** How many entries wait for the owner; undefined when that is not known (J-179). */ waiting?: number | undefined }): string {
   const link = (v: View) =>
     `<a href="${escape(`/?${new URLSearchParams({ view: v, project: p.repository })}`)}" data-view="${v}"${v === view ? ' aria-current="page"' : ""}>${LABEL[v]}${v === "manager" && p.waiting !== undefined ? ` (<span data-waiting="${p.waiting}">${p.waiting} waiting</span>)` : ""}</a>`;
-  return `<nav id="views">${link("owner")} | ${link("manager")}</nav>` +
-    `<p><label for="project">Project</label> <select id="project">` +
-    p.all.map((r) => `<option value="${escape(r)}"${r === p.repository ? " selected" : ""}>${escape(r)}</option>`).join("") + `</select> ${link("new")}</p>` +
+  return `<nav id="views">${link("owner")}${link("manager")}</nav>` +
+    `<p class="pick"><label for="project">Project</label> <select id="project">` +
+    p.all.map((r) => `<option value="${escape(r)}"${r === p.repository ? " selected" : ""}>${escape(p.all.filter((x) => shortName(x) === shortName(r)).length > 1 ? r : shortName(r))}</option>`).join("") + `</select> ${link("new")}</p>` +
     (p.listed ? "" : `<p>The list of projects is unavailable: it could not be read. Try again.</p>`);
 }
 
@@ -41,21 +42,22 @@ export async function spendingOf(o: { repository: string; source: StatusSource; 
 
 export function renderSpending(rows: readonly Spending[], now: Date): string {
   const row = (r: Spending) => {
-    const name = `<th scope="row">${escape(r.repository)}</th>`;
+    const name = `<th scope="row">${escape(shortName(r.repository))}</th>`;
     if ("unavailable" in r) return `<tr data-project="${escape(r.repository)}" data-unavailable="true">${name}<td colspan="3">Unavailable: its records or the budgets could not be read.</td></tr>`;
     const budget = r.budget === undefined ? "none" : r.budget.toFixed(2);
     const left = r.budget === undefined ? "none" : r.left.toFixed(2);
-    return `<tr data-project="${escape(r.repository)}" data-budget-usd="${budget}" data-spent-usd="${r.spent.toFixed(2)}" data-left-usd="${left}"${r.chat === undefined ? "" : ` data-chat-usd="${r.chat.toFixed(2)}"`}>${name}` +
-      `<td>${r.budget === undefined ? "No budget: no paid run starts" : `$${budget}`}</td><td>$${r.spent.toFixed(2)}${r.chat ? ` ($${r.chat.toFixed(2)} by the chat)` : ""}</td><td>${r.budget === undefined ? "" : `$${left}`}</td></tr>`;
+    const tone = r.budget === undefined || r.left <= 0 ? "stop" : r.left < r.budget * 0.2 ? "need" : "go";
+    return `<tr data-tone="${tone}" data-project="${escape(r.repository)}" data-budget-usd="${budget}" data-spent-usd="${r.spent.toFixed(2)}" data-left-usd="${left}"${r.chat === undefined ? "" : ` data-chat-usd="${r.chat.toFixed(2)}"`}>${name}` +
+      `<td>${r.budget === undefined ? "No budget: no paid run starts" : `$${budget}`}</td><td>$${r.spent.toFixed(2)}${r.chat ? ` ($${r.chat.toFixed(2)} by the chat)` : ""}</td><td>${r.budget === undefined ? "" : `$${left}<progress max="${budget}" value="${Math.min(r.spent, r.budget).toFixed(2)}">$${r.spent.toFixed(2)} of $${budget}</progress>`}</td></tr>`;
   };
-  return `<section id="spending"><h2>Spending in ${now.toISOString().slice(0, 7)} (UTC)</h2><table><thead><tr>` +
-    ["Project", "Budget", "Spent by the factory's runs and the chat", "Left"].map((h) => `<th scope="col">${h}</th>`).join("") +
-    `</tr></thead><tbody>${rows.map(row).join("")}</tbody></table></section>`;
+  return `<section id="spending"><h2>Money</h2><p class="why">Spending in ${now.toISOString().slice(0, 7)} (UTC). A project whose budget is used up stops until the next month, or until you add to it.</p><div class="wide"><table><thead><tr>` +
+    ["Project", "Budget", "Spent", "Left"].map((h) => `<th scope="col">${h}</th>`).join("") +
+    `</tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div></section>`;
 }
 
 /** J-180: the page that starts a project. Its script asks front for the exact change, shows it, and sends its hash back. */
 export function newProjectPage(owner: string): string {
-  return `<section id="new"><h2>New project</h2><form id="start">` +
+  return `<section id="new"><h2>New project</h2><p class="why">Name its repository and say what it may spend. You see the exact change before anything happens.</p><form id="start">` +
     `<p><label for="repository">Repository (owner/name)</label> <input id="repository" value="${escape(owner)}/" autocomplete="off" spellcheck="false"></p>` +
     `<p><label for="usd">Budget in dollars</label> <input id="usd" type="number" min="0.01" step="0.01"></p>` +
     `<p><label for="every">For</label> <select id="every"><option value="month">every month</option><option value="once">this month only</option></select></p>` +
@@ -107,10 +109,10 @@ export function renderSetup(projects: readonly Setup[]): string {
   const step = (r: string, s: Step) => {
     const how = STEP[s.id].how(r);
     const state = s.done === true ? "Done" : s.done === false ? "To do" : "Cannot be checked from here";
-    return `<li data-step="${s.id}" data-done="${s.done ?? "unknown"}"><strong>${state}:</strong> ${STEP[s.id].what}.` +
+    return `<li data-step="${s.id}" data-done="${s.done ?? "unknown"}"><span class="is" data-tone="${s.done === true ? "done" : s.done === false ? "need" : "quiet"}">${state}</span> ${STEP[s.id].what}.` +
       (s.done === true ? "" : ` ${escape(how.text)}${how.url === undefined ? "" : ` <a href="${escape(how.url)}" target="_blank" rel="noopener noreferrer">Open on GitHub</a>`}`) + `</li>`;
   };
-  return `<section id="setup"><h2>Setup left</h2>` + projects.map((p) => `<article data-setup="${escape(p.repository)}"><h3>${escape(p.repository)}</h3>` +
+  return `<section id="setup"><h2>Finish setting up</h2>` + projects.map((p) => `<article data-setup="${escape(p.repository)}"><h3>${escape(p.repository)}</h3>` +
     ("unavailable" in p ? `<p>Unavailable: GitHub could not be read. Try again.</p>`
       : `<p>Not ready: a run stops before it spends anything until every step is done.</p><ol>${p.steps.map((s) => step(p.repository, s)).join("")}</ol>`) + `</article>`).join("") + `</section>`;
 }

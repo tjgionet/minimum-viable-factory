@@ -22,6 +22,8 @@ import { ANSWER_REFUSALS, answerChange, questionOf, togetherChange, type Answer,
 import { settle, type FindingAnswer } from "../reviewer/waiting.ts";
 import type { Mailbox } from "./mailbox.ts";
 import { MAILBOX_SCRIPT, renderMailbox } from "./mailbox-page.ts";
+import { by, canWait, managerNow, ownerNow, shortName } from "./now.ts";
+import { STYLE, STYLE_PATH } from "./style.ts";
 import type { Step } from "../run/project-steps.ts";
 import type { BudgetApproval } from "../run/month-budget.ts";
 import type { CheckType } from "../store/graph-store.ts";
@@ -87,8 +89,8 @@ async function send(open: Open, statusCode: number, body: string, headers: Recor
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function signInPage(): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Factory console</title></head>` +
-    `<body><h1>Factory console</h1><p><a href="/signin">Sign in with GitHub</a></p></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Factory console</title>` +
+    `<meta name="viewport" content="width=device-width, initial-scale=1"><style>${STYLE}</style></head><body class="door"><h1>Factory console</h1><p><a href="/signin">Sign in with GitHub</a></p></body></html>`;
 }
 
 function signedInPage(): string {
@@ -96,10 +98,10 @@ function signedInPage(): string {
     `<title>Signed in</title></head><body><p>Signed in. <a href="/">Open the console</a>.</p></body></html>`;
 }
 
-const htmlPage = (nonce: string, main: string, script: string) =>
+const htmlPage = (nonce: string, nav: string, main: string, script: string) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Factory console</title>` +
-  `<meta name="viewport" content="width=device-width, initial-scale=1"></head><body>` +
-  `<h1>Factory console</h1>${main}<script nonce="${escape(nonce)}">${script}</script></body></html>`;
+  `<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="${STYLE_PATH}"></head><body>` +
+  `<header class="top"><h1>Factory console</h1>${nav}</header><main>${main}</main><script nonce="${escape(nonce)}">${script}</script></body></html>`;
 
 // Choosing a project opens its page. The page's policy allows no form to be sent, so the script does it (J-178).
 const PROJECT_SCRIPT = `
@@ -108,7 +110,7 @@ document.getElementById("project").addEventListener("change", (e) => {
 });`;
 
 // The outcome owner's page: the Run button and the chat. Its one script streams the reply from POST /chat into the page.
-function consolePage(repository: string, nonce: string, status: string, results: string, chosen?: { nav: string; repository: string }): string {
+function consolePage(repository: string, nonce: string, status: string, results: string, now: string, chosen?: { nav: string; repository: string }): string {
   const script = `
 const form = document.getElementById("chat"), project = form.dataset.repository, log = document.getElementById("log"), box = document.getElementById("text");
 let draftId = null;
@@ -148,13 +150,14 @@ approve.addEventListener("click", async () => {
   if (r.ok && r.pr) { result.textContent = ""; const a = document.createElement("a"); a.href = r.pr; a.textContent = "Pull request opened"; a.target = "_blank"; a.rel = "noopener noreferrer"; result.append(a); }
   else { result.textContent = "Not opened. " + (SAYS[r.reason] || "Something went wrong that this page has no words for (" + (r.reason || res.status) + ")."); approve.disabled = false; }
 });`;
-  return htmlPage(nonce, (chosen?.nav ?? "") + `<p>${runButton(repository)}</p>` +
+  return htmlPage(nonce, chosen?.nav ?? "", now + results +
+    `<div class="part"><h2>Ask for something</h2><p class="why">Say the outcome you want, in your own words. An AI product owner asks what it needs to know and writes it up. Nothing is built until you approve that text.</p></div>` +
     `<section id="log" aria-live="polite"></section>` +
-    `<form id="chat"${chosen === undefined ? "" : ` data-repository="${escape(chosen.repository)}"`}><textarea id="text" rows="4" cols="60" aria-label="Message to the product owner"></textarea>` +
+    `<form id="chat"${chosen === undefined ? "" : ` data-repository="${escape(chosen.repository)}"`}><label for="text">What should ${escape(chosen === undefined ? "it" : shortName(chosen.repository))} do next?</label><textarea id="text" rows="4" cols="60" aria-label="Message to the product owner"></textarea>` +
     `<button type="submit">Send</button></form>` +
-    `<p>Every project must also keep the <a href="https://github.com/${escape(repository)}/tree/main/enterprise" target="_blank" rel="noopener noreferrer">enterprise requirements</a>.</p>` +
-    `<section id="draft" hidden><h2>Draft</h2><pre id="diff"></pre><button id="approve" type="button">Approve</button> <span id="result"></span></section>` +
-    status + results, script + (chosen === undefined ? "" : PROJECT_SCRIPT));
+    `<section id="draft" hidden><h2>Read it, then approve it</h2><p>${by("ai")} It counts only once you approve it. This is exactly what the factory will build. To change it, say so above.</p><pre id="diff"></pre><button id="approve" type="button">Approve</button> <span id="result"></span></section>` +
+    status + `<div class="part"><details class="more"><summary>Start a run by hand, and the rules every project keeps</summary><p>The factory starts its own runs. To start one now:</p><p>${runButton(repository)}</p>` +
+    `<p>Every project must also keep the <a href="https://github.com/${escape(repository)}/tree/main/enterprise" target="_blank" rel="noopener noreferrer">enterprise requirements</a>.</p></details></div>`, script + (chosen === undefined ? "" : PROJECT_SCRIPT));
 }
 
 const pageHeaders = (nonce: string) => ({
@@ -218,6 +221,11 @@ export function frontApp(d: FrontDeps) {
 
     const g = guard("front", event, { signingKey, ownerId: d.config.ownerId, now, log: d.log });
     if (!g.ok) return send(open, 401, signInPage(), { "content-type": "text/html; charset=utf-8" });
+
+    if (path === "/console.css") {
+      if (method !== "GET") return send(open, 405, "Method not allowed.", { allow: "GET" });
+      return send(open, 200, STYLE, { "content-type": "text/css; charset=utf-8", "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" });
+    }
 
     // The factory's status, computed from the product's records (J-705). The error's text is not logged: it may
     // name a URL or carry text from the records.
@@ -373,25 +381,25 @@ export function frontApp(d: FrontDeps) {
       if (project === null) return send(open, 404, "No such project.");
       const view: View = project !== undefined && query.view === "manager" ? "manager" : project !== undefined && query.view === "new" ? "new" : "owner";
       const reading = project === undefined || d.mailbox === undefined ? undefined : d.mailbox(now).catch((e) => { failed("mailbox_failed", e); return undefined; });
-      const nav = project === undefined ? undefined : { nav: projectsNav(view, { ...project, waiting: (await reading)?.entries.length }), repository: project.repository };
+      const nav = project === undefined ? undefined : { nav: projectsNav(view, { ...project, waiting: (await reading)?.entries.filter((e) => !canWait(e)).length }), repository: project.repository };
       if (view === "new") {
-        return send(open, 200, htmlPage(nonce, nav!.nav + newProjectPage(d.config.repository.split("/")[0]!), PROJECT_SCRIPT + NEW_PROJECT_SCRIPT), pageHeaders(nonce));
+        return send(open, 200, htmlPage(nonce, nav!.nav, newProjectPage(d.config.repository.split("/")[0]!), PROJECT_SCRIPT + NEW_PROJECT_SCRIPT), pageHeaders(nonce));
       }
       if (view === "manager") {
         const budgets = await d.projects!.budgets().catch((e) => { failed("budgets_failed", e); return undefined; });
         const rows = await Promise.all(project!.all.map((r) => spendingOf({
           repository: r, source: project!.listed ? d.projects!.open(r).status : project!.status, budgets, now, failed: (e) => failed("spending_failed", e), ...(d.budget === undefined ? {} : { chat: d.budget.ledger }),
         })));
-        return send(open, 200, htmlPage(nonce, nav!.nav + (reading === undefined ? "" : renderMailbox(await reading)) + renderSpending(rows, now) + renderSetup(await setupLeft(project!)), PROJECT_SCRIPT + (reading === undefined ? "" : MAILBOX_SCRIPT)), pageHeaders(nonce));
+        return send(open, 200, htmlPage(nonce, nav!.nav, (reading === undefined ? "" : managerNow(await reading)) + (reading === undefined ? renderSpending(rows, now) : renderMailbox(await reading, renderSpending(rows, now))) + renderSetup(await setupLeft(project!)), PROJECT_SCRIPT + (reading === undefined ? "" : MAILBOX_SCRIPT)), pageHeaders(nonce));
       }
       const s = await readStatus(project);
       const status = s === undefined ? "" : s === null ? statusUnavailable() : renderStatus(s);
-      let results = "";
+      let results = "", read: Results | null = null;
       if (d.results !== undefined && s !== undefined) {
-        const r = s === null ? null : await readResults(s, project);
+        const r = read = s === null ? null : await readResults(s, project);
         results = r === null ? resultsUnavailable() : renderResults(r);
       }
-      return send(open, 200, consolePage(d.config.repository, nonce, status, results, nav), pageHeaders(nonce));
+      return send(open, 200, consolePage(d.config.repository, nonce, status, results, s === undefined ? "" : ownerNow({ repository: project?.repository ?? d.status!.repository, status: s, results: read, mailbox: await reading }), nav), pageHeaders(nonce));
     }
 
     if (path === "/draft") {

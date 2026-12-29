@@ -13,6 +13,7 @@
 // - The release: the first published release at or after the outcome's last change (the last merge, or for a job
 //   with no matched pull request, its passing runs).
 // - The preview: an outcome describes a web app exactly when it has a "Preview: https://..." line; that is the link.
+import { by } from "./now.ts";
 import type { FactoryStatus } from "./status.ts";
 import { parseOutcome } from "../outcomes/parse.ts";
 import { jobFilePaths } from "../build-job/product-store.ts";
@@ -176,6 +177,7 @@ export async function outcomeResults(source: ResultSource, status: FactoryStatus
   return { repository: status.repository, outcomes };
 }
 
+const parts = (o: OutcomeResult) => { const done = o.jobs.filter((j) => j.proven).length; return `<progress max="${o.jobs.length}" value="${done}">${done} of ${o.jobs.length}</progress>`; };
 const escape = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const GITHUB = /^https:\/\/github\.com\/[^\s"'<>]*$/;
 const SHA = /^[0-9a-f]{7,64}$/;
@@ -184,17 +186,18 @@ const anchor = (attr: string, url: string, text: string) =>
 
 function renderOutcome(o: OutcomeResult, repository: string): string {
   const head = `<article data-outcome="${escape(o.outcome)}" data-state="${o.delivered ? "delivered" : "undelivered"}">` +
-    `<h3>${escape(o.title)}</h3><p>${escape(o.outcome)} · ${escape(o.prds.join(", "))}</p>`;
+    `<span class="is" data-tone="${o.delivered ? "done" : "go"}">${o.delivered ? "Done" : "Being built"}</span>${o.jobs.length === 0 ? "" : by("code")}<h3>${escape(o.title)}</h3>`;
+  const from = `<p>${escape(o.outcome)} · ${escape(o.prds.join(", "))}</p>`;
   if (!o.delivered || o.result === null) {
     const why = o.reason === "outcome_missing" ? "The outcome file could not be read."
       : o.reason === "other_repository" ? "The outcome names another repository."
       : o.reason === "no_jobs" ? "The outcome has no jobs yet."
       : "Not every job is proven.";
-    const jobs = o.jobs.filter((j) => !j.proven).map((j) => `<li data-unproven="${escape(j.id)}">${escape(j.id)} ${escape(j.title)}</li>`).join("");
-    return `${head}<p>No result yet. ${why}</p>${jobs === "" ? "" : `<h4>Not proven</h4><ul>${jobs}</ul>`}</article>`;
+    const jobs = o.jobs.filter((j) => !j.proven).map((j) => `<li data-unproven="${escape(j.id)}">${escape(j.title)} <small>${escape(j.id)}</small></li>`).join("");
+    return `${head}<p>${o.reason === undefined || o.jobs.length === 0 ? `No result yet. ${why}` : `${o.jobs.filter((j) => j.proven).length} of ${o.jobs.length} parts built and proven.`}</p>${o.jobs.length === 0 ? "" : parts(o)}${jobs === "" ? "" : `<h4>Still to do</h4><ul>${jobs}</ul>`}<details class="more"><summary>Where it is written</summary>${from}</details></article>`;
   }
   const r = o.result;
-  const summary = r.summary.map((s) => `<li>${escape(s)}</li>`).join("");
+  const lines = r.summary.map((s) => `<li>${escape(s)}</li>`), rest = lines.length > 6 ? lines.splice(4) : [];
   const changes = r.changes.map((c) => {
     const title = o.jobs.find((j) => j.id === c.job)?.title ?? "";
     const links = [
@@ -208,13 +211,18 @@ function renderOutcome(o: OutcomeResult, repository: string): string {
     : r.release !== null ? `<p>Release: ${escape(r.release.name || r.release.tag)} (${escape(r.release.tag)})</p>`
     : `<p>No release since it was delivered.</p>`;
   const preview = r.preview === null ? "" : `<p>Preview: ${anchor("data-preview", r.preview, r.preview)}</p>`;
-  return `${head}<p>Delivered: every job is proven.</p><ul>${summary}</ul><h4>Merged changes</h4><ul>${changes}</ul>${release}${preview}</article>`;
+  return `${head}<ul class="ticks">${lines.join("")}</ul>${rest.length === 0 ? "" : `<details class="more"><summary>Show ${rest.length} more</summary><ul class="ticks">${rest.join("")}</ul></details>`}${preview}<details class="more"><summary>How it was built</summary><p>Delivered: every job is proven.</p><h4>Merged changes</h4><ul>${changes}</ul>${release}${from}</details></article>`;
 }
 
 /** The results as a section of the page. Every value is escaped; no styles, no scripts. */
 export function renderResults(results: Results): string {
-  const body = results.outcomes.length === 0 ? "<p>No outcomes yet.</p>" : results.outcomes.map((o) => renderOutcome(o, results.repository)).join("");
-  return `<section id="results"><h2>Results</h2>${body}</section>`;
+  const body = results.outcomes.length === 0 ? "<p>No outcomes yet.</p>" : (() => {
+    // What is being built and the last one done are what the owner looks for; the ones before are a press away.
+    const last = results.outcomes.filter((o) => o.delivered).at(-1), earlier = results.outcomes.filter((o) => o.delivered && o !== last);
+    const show = (l: readonly OutcomeResult[]) => l.map((o) => renderOutcome(o, results.repository)).join("");
+    return show(results.outcomes.filter((o) => !o.delivered)) + (last === undefined ? "" : show([last])) + (earlier.length === 0 ? "" : `<details class="more"><summary>${earlier.length} earlier</summary>${show(earlier)}</details>`);
+  })();
+  return `<section id="results"><h2>What you asked for</h2>${body}</section>`;
 }
 
 /** The section shown when the results cannot be worked out. */
