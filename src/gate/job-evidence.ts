@@ -31,6 +31,7 @@ import type { Evidence } from "../store/graph-store.ts";
 import { browserResults, browserTestResults, mainEvidence, typeErrorFiles, unitResults, maySkip, notRun } from "./main-reports.ts";
 import { testedAs } from "./same-tree.ts";
 import { heldTests } from "../store/held-tests.ts";
+import { FACT_CAPS, failingTests } from "./attempt-fact.ts";
 import { openRegressions, REGRESSION_FINDING } from "../store/regressions.ts";
 import { randomUUID } from "node:crypto";
 
@@ -301,6 +302,7 @@ export function jobEvidence(o: GateAppOptions) {
           if (!namesAFailure) { unit = undefined; browser = undefined; browserTests = undefined; }
         }
       }
+      const failures = !tPassed && report.ok && report.files["playwright.json"] !== undefined ? failingTests(report.files["playwright.json"]) ?? [] : [];
       let errors: Set<string> | undefined;
       if (!kPassed) {
         const r = await req.readReports(k.html_url!, "typecheck-report");
@@ -377,9 +379,11 @@ export function jobEvidence(o: GateAppOptions) {
         const regressions = [...before].filter((j) => !after.has(j)).sort();
         for (const job of regressions) {
           const failing = recorded.filter((e) => !e.passed && jobOf(e.testNode) === job);
+          // J-225: what the tests said, for whoever looks for the fault: the names of the files alone do not tell it.
+          const said = failures.filter((f) => f.message !== "" && failing.some((e) => e.testNode === f.file)).slice(0, FACT_CAPS.tests);
           await store.addNode({
             id: randomUUID(), graph: "exploration", kind: REGRESSION_FINDING, title: `${job} is no longer proven at ${head.slice(0, 7)}`,
-            payload: { job, commit: head, runLink: failing[0]?.runLink ?? t.html_url!, failing: [...new Set(failing.map((e) => e.testNode))].sort() },
+            payload: { job, commit: head, runLink: failing[0]?.runLink ?? t.html_url!, failing: [...new Set(failing.map((e) => e.testNode))].sort(), ...(said.length > 0 ? { tests: said } : {}) },
           });
         }
         const resolved: string[] = [];

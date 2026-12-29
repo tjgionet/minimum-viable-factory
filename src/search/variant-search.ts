@@ -5,7 +5,7 @@ import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
 import type { MeteredCall } from "../run/run.ts";
 
 export const SEARCH_CAPS = Object.freeze({ patterns: 5, shown: 60, named: 100, line: 300, reason: 500, fault: 60_000 });
-export const SEARCH_REFUSALS = { badOutput: "bad_output", noPattern: "no_pattern" } as const;
+export const SEARCH_REFUSALS = { badOutput: "bad_output", noPattern: "no_pattern", cannotTell: "cannot_tell" } as const;
 
 export interface Match { repository: string; path: string; line: number; text: string }
 export type Sorted = Match & { reason: string };
@@ -50,7 +50,7 @@ type Refused = { ok: false; reason: (typeof SEARCH_REFUSALS)[keyof typeof SEARCH
 const refuse = (reason: Refused["reason"], detail: string): Refused => ({ ok: false, reason, detail });
 export const oneLine = (s: string, max: number) => s.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim().slice(0, max);
 
-function answer(output: string): { patterns: any[]; matches: any[] } | undefined {
+function answer(output: string): { patterns: any[]; matches: any[]; cannot_tell?: unknown; missing?: unknown } | undefined {
   try {
     const v = JSON.parse(output.trim());
     return Array.isArray(v?.patterns) && Array.isArray(v?.matches) ? v : undefined;
@@ -82,6 +82,8 @@ export async function searchVariants(o: {
 
   const first = await ask("patterns", []);
   if (first === undefined) return refuse(SEARCH_REFUSALS.badOutput, "the answer is not a search");
+  // J-225: a pattern given all the same is a guess, and a search for a guess would count as the fault's.
+  if (first.cannot_tell === true) return refuse(SEARCH_REFUSALS.cannotTell, oneLine(String(first.missing ?? ""), SEARCH_CAPS.reason) || "the agent does not say what is missing");
   const patterns: SearchReport["patterns"] = [];
   const lists: Match[][] = [];
   for (const p of first.patterns.slice(0, SEARCH_CAPS.patterns)) {

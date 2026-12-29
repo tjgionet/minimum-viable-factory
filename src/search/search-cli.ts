@@ -14,10 +14,11 @@ import { endedBy, githubLedger } from "../run/run-ledger.ts";
 import { FOLLOW_UPS_PATH, parseFollowUps } from "../console/answer.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
 import { replayState } from "../store/records.ts";
-import { jobFault, nextFault } from "./fault.ts";
+import { jobFault, knownOf, nextFault } from "./fault.ts";
 import { searchPlaces } from "./places.ts";
 import { runSearch } from "./search-run.ts";
-import { SEARCHER_TOOL } from "./variant-search.ts";
+import { seenIn } from "./seen.ts";
+import { oneLine, SEARCH_REFUSALS, SEARCHER_TOOL } from "./variant-search.ts";
 
 const env = process.env;
 const need = (name: string) => {
@@ -51,9 +52,19 @@ const checkouts = [{ repository: need("GITHUB_REPOSITORY"), dir: process.cwd() }
   return { repository, dir };
 })];
 const ledger = githubLedger({ env, role: "searcher", month, modelId: need("FACTORY_MODEL_ID"), model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 8000, tool: SEARCHER_TOOL }), caps, now, repository: product });
-const result = await runSearch({ fault, places: searchPlaces(checkouts), model: ledger.model, caps, now });
-ledger.finish(endedBy(result));
+const seen = await seenIn(fault, checkouts.find((c) => c.repository === product)!.dir);
+const result = await runSearch({ fault: seen, places: searchPlaces(checkouts), model: ledger.model, caps, now });
+const untold = !result.ok && result.reason === SEARCH_REFUSALS.cannotTell;
+// That it cannot be told is an answer, not a run that was stopped, which would be one more fault to search for.
+ledger.finish(untold ? "frontier-empty" : endedBy(result));
 const usage = `${result.usage.calls} call(s), ${result.usage.tokens} tokens, $${result.usage.costUsd.toFixed(4)}`;
+const hand = (report: unknown) => { if (env["GITHUB_OUTPUT"]) appendFileSync(env["GITHUB_OUTPUT"], `search=${Buffer.from(JSON.stringify(report)).toString("base64")}\n`); };
+if (!result.ok && untold) {
+  // J-225: no search was made, and none is recorded; that it could not be told is, so that it is not paid for again.
+  say(`### Search for more like: ${fault.title}\n\nNot searched: what is known does not tell what went wrong: ${result.detail} (${usage})`);
+  hand({ fault: fault.fault, title: oneLine(fault.title, 300), known: knownOf(fault), missing: result.detail });
+  process.exit(0);
+}
 if (!result.ok) {
   say(`### Search for more like: ${fault.title}\n\nRefused: \`${result.reason}\`: ${result.detail} (${usage})`);
   process.exit(1);
@@ -62,4 +73,4 @@ const r = result.report;
 const line = (m: { repository: string; path: string; line: number; reason: string }) => `- ${m.repository} ${m.path}:${m.line}: ${m.reason}`;
 say([`### Search for more like: ${r.title}`, "", `Searched ${r.searched.map((p) => `${p.repository} (${p.files} files)`).join(", ")} for:`, ...r.patterns.map((p) => `- \`${p.pattern}\`: ${p.why}`), "",
   `${r.kept.length} kept:`, ...r.kept.map(line), "", `${r.setAside.length} set aside:`, ...r.setAside.map(line), ...(r.notShown.length > 0 ? ["", `Found but not looked at: ${r.notShown.join(", ")}`] : []), "", usage].join("\n"));
-if (env["GITHUB_OUTPUT"]) appendFileSync(env["GITHUB_OUTPUT"], `search=${Buffer.from(JSON.stringify(r)).toString("base64")}\n`);
+hand(r);
