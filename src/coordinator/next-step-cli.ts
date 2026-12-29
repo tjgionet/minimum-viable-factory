@@ -2,7 +2,7 @@
 // J-193 (ADR-0053): chooses a project's next step, and hands it on as the step outputs step, outcome and, to build, jobs; step
 // is empty when there is none. J-220 (ADR-0054): the look hands on every project that has one, and each goes on by itself. It calls no model and writes nothing.
 // It starts nothing for a project that the owner stopped, whose month is used up, or whose step has just left everything as
-// it was. Once main has moved on, this run ends, and the next one goes on from there.
+// it was. A step with nothing to do says done=yes, and the run starts no later group of steps (J-227). Once main has moved on, this run ends, and the next one goes on from there.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -49,7 +49,7 @@ const finish = (c: Chosen, o: { outcome?: string; jobs?: string[] } = {}): never
     mkdirSync(ARTIFACT, { recursive: true });
     writeFileSync(`${ARTIFACT}/step.json`, JSON.stringify(c));
   }
-  if (env["GITHUB_OUTPUT"]) appendFileSync(env["GITHUB_OUTPUT"], `step=${c.step}\noutcome=${o.outcome ?? ""}\njobs=${JSON.stringify(o.jobs ?? [])}\n`);
+  if (env["GITHUB_OUTPUT"]) appendFileSync(env["GITHUB_OUTPUT"], `step=${c.step}\noutcome=${o.outcome ?? ""}\njobs=${JSON.stringify(o.jobs ?? [])}\n${c.step === "" && round !== "" ? "done=yes\n" : ""}`);
   if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### The factory's next step\n\n${lines.join("\n")}\n`);
   process.exit(0);
 };

@@ -1,5 +1,7 @@
 # J-220 (ADR-0054 point 1): the factory's work on one project, one step after another. Called by factory.yml for each project
 # that has a next step. A project that is still being worked on is not started again: the run that would waits for it.
+# J-227: 20 steps, in groups. Once a step has nothing more to do, no later group starts. A matrix cannot be ended early, and
+# GitHub gives the last value set of a matrix's output, so one step that says so is heard whatever comes after it.
 name: Factory, one project
 
 on:
@@ -27,7 +29,75 @@ jobs:
       # A step that fails, such as code the gate refused, does not end the run: what comes next is decided from the records.
       fail-fast: false
       matrix:
-        round: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        round: [1, 2]
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/factory-step.yml
+    with:
+      product: ${{ inputs.product }}
+      round: "${{ inputs.round }}.${{ matrix.round }}"
+
+  then:
+    if: ${{ !cancelled() && github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.steps.outputs.done != 'yes' }}
+    needs: [steps]
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        round: [3, 4, 5]
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/factory-step.yml
+    with:
+      product: ${{ inputs.product }}
+      round: "${{ inputs.round }}.${{ matrix.round }}"
+
+  next:
+    if: ${{ !cancelled() && github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.steps.outputs.done != 'yes' && needs.then.outputs.done != 'yes' }}
+    needs: [steps, then]
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        round: [6, 7, 8, 9]
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/factory-step.yml
+    with:
+      product: ${{ inputs.product }}
+      round: "${{ inputs.round }}.${{ matrix.round }}"
+
+  later:
+    if: ${{ !cancelled() && github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.steps.outputs.done != 'yes' && needs.then.outputs.done != 'yes' && needs.next.outputs.done != 'yes' }}
+    needs: [steps, then, next]
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        round: [10, 11, 12, 13, 14]
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/factory-step.yml
+    with:
+      product: ${{ inputs.product }}
+      round: "${{ inputs.round }}.${{ matrix.round }}"
+
+  last:
+    if: ${{ !cancelled() && github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.steps.outputs.done != 'yes' && needs.then.outputs.done != 'yes' && needs.next.outputs.done != 'yes' && needs.later.outputs.done != 'yes' }}
+    needs: [steps, then, next, later]
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        round: [15, 16, 17, 18, 19, 20]
     permissions:
       contents: read
       id-token: write

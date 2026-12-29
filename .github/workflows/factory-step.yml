@@ -12,6 +12,10 @@ on:
       round:
         required: true
         type: string
+    outputs:
+      # J-227: "yes" once there is nothing more to do; otherwise not set.
+      done:
+        value: ${{ jobs.next.outputs.done }}
 
 permissions:
   contents: read
