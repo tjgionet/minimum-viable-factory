@@ -19,7 +19,7 @@ import { prdPathFor } from "../reviewer/review-run.ts";
 import { prdJobs } from "../reviewer/reviewer.ts";
 import { parseOutcome } from "../outcomes/parse.ts";
 import { meteredCall } from "./propose-run.ts";
-import { outcomeRepository } from "./product-owner.ts";
+import { liveCriteria, outcomeRepository } from "./product-owner.ts";
 import { openCriteriaChallenges, reviseJobs, type ReviseRefusal, type RevisionPatch } from "./revise.ts";
 import { HOLDS, reviewHolds, sendBackReasons, type Hold, type WaitingChallenge } from "../reviewer/rounds.ts";
 
@@ -84,8 +84,8 @@ export async function reviseForOutcome(o: {
   let challenges;
   let ownerReasons: { job: string; reason: string }[] = [];
   let prdText: string | undefined;
+  const prds = new Map<string, string | undefined>();
   try {
-    const prds = new Map<string, string | undefined>();
     for (const path of prdFiles(graph)) prds.set(path, await o.readFile(repository, path));
     for (const path of jobFilePaths(graph, prds.values())) prds.set(path, await o.readFile(repository, path));
     prdText = prds.get(prd);
@@ -115,6 +115,7 @@ export async function reviseForOutcome(o: {
     const r = await reviseJobs({
       intentId: `revise:${o.outcomeFile}`, outcome: { file: o.outcomeFile, text }, repository,
       prd: { path: prd, text: prdText }, challenges, proven, ownerReasons, call: meter.call,
+      live: await liveCriteria(graph, async (path) => prds.get(path)),
       ...(o.planning ? { planning: await o.planning(repository) } : {}),
     });
     if (!r.ok) return refused(r.reason, r.detail);
