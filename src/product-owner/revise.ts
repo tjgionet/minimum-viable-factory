@@ -20,7 +20,7 @@ import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
 import type { MeteredCall } from "../run/run.ts";
 import type { GraphStore } from "../store/graph-store.ts";
 import { badLines, CRITERION_FORM_RULES, FOR_OWNER, forOwner, FORM_RETRY_RULES, MAX_CRITERION, MAX_LIST } from "./product-owner.ts";
-import { servesProblem, shortenSubject, splitCriterion } from "../planning/criteria.ts";
+import { servesProblem, shortenSubject, splitCriterion, ABOUT_ANOTHER, aboutAnother } from "../planning/criteria.ts";
 import { readSettled, REVISER_LAST_RULES, type Settled } from "./settle.ts";
 import { doneWhenOf, prdJobs, withDoneWhen } from "../planning/prd.ts";
 
@@ -197,6 +197,8 @@ export function checkRevision(before: string, after: string, ctx: { challenged: 
     if (named) for (const c of now.criteria) { const why = servesProblem(c, lines); if (why !== undefined) tags.push(`${id}, "${c.slice(0, 120)}" ${why}`); }
     const told = now.criteria.find(forOwner);
     if (told !== undefined) return refuse(REVISE_REFUSALS.badCriterion, `${id}, "${told.slice(0, 120)}" ${FOR_OWNER}`);
+    const other = now.criteria.find((c) => aboutAnother(c) && !old.criteria.includes(c));
+    if (other !== undefined) return refuse(REVISE_REFUSALS.badCriterion, `${id}, "${other.slice(0, 120)}" ${ABOUT_ANOTHER}`);
     // J-231: a replacement the plan states is not lost on the way: without it the old criterion still stands.
     // J-233: only another job's criterion can be replaced; a job's own old wording is simply rewritten, and holds nothing.
     const own = (r: string) => r.startsWith(`${id}#`);

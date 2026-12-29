@@ -13,7 +13,7 @@
 // requires, anchors and criteria.
 import { constraintsBlock, type Constraint } from "../planning/constraints.ts";
 import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
-import { criteriaOf, CRITERION_ID, servesProblem, shortenSubject, splitCriterion, undecidedPairs, type CriterionNode } from "../planning/criteria.ts";
+import { ABOUT_ANOTHER, aboutAnother, criteriaOf, CRITERION_ID, servesProblem, shortenSubject, splitCriterion, undecidedPairs, type CriterionNode } from "../planning/criteria.ts";
 import { prdCriteria, prdJobs } from "../reviewer/reviewer.ts";
 import { prdFiles } from "../build-job/product-jobs.ts";
 import { createHash } from "node:crypto";
@@ -259,6 +259,8 @@ export function checkProposal(output: string, ctx: {
     if (told >= 0) {
       return refuse(REFUSALS.badProposal, `${j.id}#${told + 1} ${FOR_OWNER}`);
     }
+    const other = j.criteria.findIndex(aboutAnother);
+    if (other >= 0) return refuse(REFUSALS.badProposal, `${j.id}#${other + 1} ${ABOUT_ANOTHER}`);
   }
   for (const j of p.jobs) {
     if (j.anchors.length === 0) return refuse(REFUSALS.badAnchor, `${j.id} names no anchor`);
@@ -422,7 +424,8 @@ export const PRODUCT_OWNER_TAG_RETRY_RULES = [
 /** J-230 (ADR-0029): what a criterion may be, told to each agent that writes one. Lesson from Pong v3 (run 52428559205). */
 export const CRITERION_FORM_RULES = [
   `Each criterion is one line of at most ${MAX_CRITERION} characters, its tag included; aim for under 300. A longer one is refused.`,
-  "If it needs more, it holds more than one behaviour: make it two. It says what the product does, never what the owner is to do.",
+  "If it needs more, it holds more than one behaviour: make it two. It says what the product does, never what the owner is to do,",
+  "and never that it replaces or changes another criterion: only its tag names that one (J-235).",
 ].join("\n");
 export const FORM_RETRY_RULES = [
   "Your previous answer, shown below, was refused for its form, for the reason shown below it. Answer again with the whole",
