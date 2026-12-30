@@ -26,6 +26,7 @@ export const APPROVE_SAYS: Readonly<Record<string, string>> = Object.freeze({
   too_large: "The outcome is too long: 16 KB is the most. Ask the product owner to shorten it.",
   not_an_outcome: "The draft is not in an outcome's form: a title, who it is for, and what is true when it is done. Ask the product owner to mend it.",
   not_mapped: "The outcome's rules are not mapped and settled yet. Ask the product owner what is still open, and decide it there.",
+  not_promised: "The outcome does not yet say what the product starts from, or what you would be upset to lose. Ask the product owner what is missing, and answer it there.",
   no_repository: "The draft does not name the project's own repository. Ask the product owner to add it.",
   already_exists: "You approved exactly this already, and nothing in it has changed.",
   name_taken: "Another project has an outcome of this name. Ask the product owner to save it under another name.",

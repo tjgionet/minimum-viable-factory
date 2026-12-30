@@ -179,7 +179,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-227 | A run that has nothing left to do ends | J-193, J-220 | ADR-0053, ADR-0054 | delivered ([\#599](https://github.com/tjgionet/minimum-viable-factory/pull/599), [\#600](https://github.com/tjgionet/minimum-viable-factory/pull/600)) |
 | J-228 | One fault is one entry in the mailbox | J-211, J-212, J-179 | ADR-0052, ADR-0049 | delivered ([\#604](https://github.com/tjgionet/minimum-viable-factory/pull/604), [\#605](https://github.com/tjgionet/minimum-viable-factory/pull/605)) |
 | J-229 | The console says first whether you have anything to do | J-178, J-179, J-196, J-228 | ADR-0049, ADR-0014 | delivered ([\#606](https://github.com/tjgionet/minimum-viable-factory/pull/606), [\#607](https://github.com/tjgionet/minimum-viable-factory/pull/607)) |
-| J-247 | A new project starts with something to use | J-179, J-239 | ADR-0058, ADR-0029 | open |
+| J-247 | A new project starts with something to use | J-179, J-239 | ADR-0058, ADR-0029 | delivered ([\#653](https://github.com/tjgionet/minimum-viable-factory/pull/653), [\#654](https://github.com/tjgionet/minimum-viable-factory/pull/654)) |
 | J-248 | The key promises are found before any test is written | J-239, J-133 | ADR-0058, ADR-0029 | open |
 | J-249 | A first version's tests are shown to catch a broken promise | J-172, J-247 | ADR-0058, ADR-0039 | open |
 | J-241 | A plan is reviewed item by item, and the review has an exam | J-239, J-123 | ADR-0058, ADR-0029 | delivered ([\#643](https://github.com/tjgionet/minimum-viable-factory/pull/643), [\#644](https://github.com/tjgionet/minimum-viable-factory/pull/644)) |

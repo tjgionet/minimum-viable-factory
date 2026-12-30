@@ -4,6 +4,7 @@
 // Bedrock's ConverseStream request and event shapes are used as they are. Tests: tests/J-702/chat.test.ts.
 import { outcomeRepository } from "../outcomes/repository.ts";
 import { mapProblem } from "../outcomes/map.ts";
+import { promisesProblem } from "../outcomes/promises.ts";
 import { constraintLines, type Constraint } from "../planning/constraint-text.ts";
 
 export interface Turn { role: "user" | "assistant"; text: string }
@@ -65,6 +66,15 @@ const SYSTEM =
   "earlier result on each change, so such a line can never be met by work of its own. A line may name one particular " +
   "earlier result that this outcome could break. Each line states its own fact about the product, never that it replaces or changes an earlier one: " +
   "say in the description what is different from the version before.\n\n" +
+  // J-247 (ADR-0058): Pong's rules were locked before its owner had played anything; they then preferred the trial.
+  "A person often learns what they want by using something, not by reading about it. So before you write a Done when line for a new product, ask who it is for, how it should feel, what must never happen, and what a mistake would cost. " +
+  "Then ask the owner to get a version to use, made outside this conversation, with a switch for each choice that is still open, and to tell you what they like and what feels wrong. Write the lines from that. " +
+  "Do the same for a change that only use can judge, on a copy of the product. The file says what the product starts from, in this form:\n" +
+  "## Promises\nStarts from: <one of the three below>\n\n" +
+  "- Starts from: a version the owner liked: <which version, and when they said so>. That version is kept, and becomes the product's first version.\n" +
+  "- Starts from: tests first: <what a mistake would cost, and what the owner tried>. For money, personal data, safety, or what cannot be undone; the version they tried is not kept.\n" +
+  "- Starts from: the product as it is: <what the owner tried, or why nothing had to be tried>. For a change to a product that exists.\n" +
+  "Fill it with only what the owner said. Never write that they liked a version they have not told you about.\n\n" +
   // J-239 (ADR-0058): Pong's rules were approved twice, and built, before anyone saw that a game nobody plays is won.
   "Before you call an outcome ready, map its rules with the owner. The map covers the whole product, what earlier outcomes made included, not only what is new. It has two lists at the end of the file, in exactly this form:\n" +
   "## Map\n- <a thing that can change>: <every rule that controls it>\n\n## Settled\n- <a conflict, a gap or a side effect>. Decided: <what the owner decided>\nTrial: <what the owner tried, or why nothing had to be tried>\n\n" +
@@ -133,7 +143,7 @@ function draftInput(input: unknown): { path: string; content: string } | undefin
 
 /** One owner message: streams the reply through write, runs the draft tool, and saves the conversation. */
 export async function chat(o: {
-  draftId?: string; /** The project chosen in the console (J-178). */ project?: string; /** What every product must keep (J-191). */ constraints?: KnownConstraints; text: string; drafts: DraftStore; model: Model; modelId: string;
+  draftId?: string; /** The project chosen in the console (J-178). */ project?: string; /** What every product must keep (J-191). */ constraints?: KnownConstraints; text: string; /** J-247: an outcome says what it promises. */ promised?: boolean; drafts: DraftStore; model: Model; modelId: string;
   write: (chunk: string) => void | Promise<void>; now: Date; newId: () => string; log: Log;
 }): Promise<{ ok: true; draftId: string; reply: string } | { ok: false; reason: string }> {
   let draft: Draft;
@@ -197,7 +207,7 @@ export async function chat(o: {
       }
       draft.path = d.path;
       draft.content = d.content;
-      results.push({ toolResult: { toolUseId: u.toolUseId, content: [{ text: `Saved the draft as ${d.path}.${((why) => (why === undefined ? "" : ` It cannot be approved yet: ${why}.`))(mapProblem("", d.content))}` }], status: "success" } });
+      results.push({ toolResult: { toolUseId: u.toolUseId, content: [{ text: `Saved the draft as ${d.path}.${((why) => (why === undefined ? "" : ` It cannot be approved yet: ${why}.`))(mapProblem("", d.content) ?? (o.promised === true ? promisesProblem("", d.content) : undefined))}` }], status: "success" } });
     }
     messages.push({ role: "user", content: results });
   }

@@ -9,6 +9,7 @@
 // J-179 (ADR-0049): and for an answer/ branch, whose one change is one answer in the file the branch names. Tests: tests/J-179.
 import { checkDraft, REFUSALS, sha256Hex } from "../console/pusher.ts";
 import { mapProblem } from "../outcomes/map.ts";
+import { promisesProblem } from "../outcomes/promises.ts";
 import { addsOneProject, BUDGETS_PATH } from "../console/project.ts";
 import { ANSWER_BRANCH, ANSWER_FILES, isOneAnswer } from "../console/answer.ts";
 
@@ -59,14 +60,15 @@ export type Decision = { merge: true } | { merge: false; reason: string };
 type Kind = { branch: RegExp; status: readonly string[]; content: () => string | undefined };
 
 /** Whether the gate may merge this pull request, from what GitHub reports about it. */
-export function decideOutcomePr(f: OutcomeFacts, o: { appLogin: string; repository: string; /** J-239: an outcome needs a settled map. */ mapped?: boolean }): Decision {
+export function decideOutcomePr(f: OutcomeFacts, o: { appLogin: string; repository: string; /** J-239: an outcome needs a settled map. */ mapped?: boolean; /** J-247: and says what it promises. */ promised?: boolean }): Decision {
   return decide(f, o, {
     branch: OUTCOME_BRANCH, status: ["added"],
     // The same checks pusher applied before it committed the file.
     content: () => {
       const checked = checkDraft({ id: f.pull.head.ref, path: f.files[0]!.filename, content: f.content }, sha256Hex(f.content), o.repository);
       if (!checked.ok) return checked.reason;
-      return o.mapped === true && mapProblem(checked.path, checked.content) !== undefined ? REFUSALS.notMapped : undefined;
+      if (o.mapped === true && mapProblem(checked.path, checked.content) !== undefined) return REFUSALS.notMapped;
+      return o.promised === true && promisesProblem(checked.path, checked.content) !== undefined ? REFUSALS.notPromised : undefined;
     },
   });
 }
@@ -128,7 +130,7 @@ export interface GateGitHub {
 type Log = (line: string) => void;
 
 /** Merges every open pull request that is an approved outcome, a project the owner started, or an answer the owner gave, with its checks passed. */
-export async function gateOutcomes(gh: GateGitHub, o: { appLogin: string; repository: string; mapped?: boolean; log: Log; owners?: ReadonlyMap<string, string>; now?: Date }):
+export async function gateOutcomes(gh: GateGitHub, o: { appLogin: string; repository: string; mapped?: boolean; promised?: boolean; log: Log; owners?: ReadonlyMap<string, string>; now?: Date }):
   Promise<{ merged: number[]; left: { number: number; reason: string }[] }> {
   const merged: number[] = [];
   const left: { number: number; reason: string }[] = [];

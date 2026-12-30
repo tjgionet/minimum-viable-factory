@@ -8,6 +8,7 @@ import type { Constraint } from "../planning/constraints.ts";
 import { CapReached, ModelCallError, type MeteredCall, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
 import { mapProblem } from "../outcomes/map.ts";
+import { promisesProblem } from "../outcomes/promises.ts";
 import { outcomeRepository, proposeJobs, type ProductPatch, type Proposal, type Refusal } from "./product-owner.ts";
 
 export const PROPOSE_REFUSALS = {
@@ -16,6 +17,8 @@ export const PROPOSE_REFUSALS = {
   capReached: "cap_reached",
   /** J-239 (ADR-0058): its rules are not mapped and settled. */
   notMapped: "not_mapped",
+  /** J-247 (ADR-0058): it does not say what it promises. */
+  notPromised: "not_promised",
 } as const;
 type ProposeRefusal = (typeof PROPOSE_REFUSALS)[keyof typeof PROPOSE_REFUSALS];
 
@@ -118,6 +121,8 @@ export async function proposeForOutcome(o: {
   constraints?: readonly Constraint[];
   /** J-239: an outcome needs a settled map. */
   mapped?: boolean;
+  /** J-247: and says what it promises. */
+  promised?: boolean;
   model: Model;
   caps: RunCaps;
   now: () => Date;
@@ -132,6 +137,8 @@ export async function proposeForOutcome(o: {
   const repository = outcomeRepository(text);
   const unmapped = o.mapped === true ? mapProblem(o.outcomeFile, text) : undefined;
   if (unmapped !== undefined) return refused(PROPOSE_REFUSALS.notMapped, `${o.outcomeFile} is not planned until its map is settled: ${unmapped}`);
+  const unpromised = o.promised === true ? promisesProblem(o.outcomeFile, text) : undefined;
+  if (unpromised !== undefined) return refused(PROPOSE_REFUSALS.notPromised, `${o.outcomeFile} is not planned until its promises are clear: ${unpromised}`);
 
   // The graph is read once: the same text decides "already proposed" and is the base the patch is built on.
   const graphs = new Map<string, Promise<string | undefined>>();

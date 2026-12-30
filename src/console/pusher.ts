@@ -5,6 +5,7 @@
 import { guard } from "./session.ts";
 import { parseOutcome } from "../outcomes/parse.ts";
 import { mapProblem } from "../outcomes/map.ts";
+import { promisesProblem } from "../outcomes/promises.ts";
 import { BUDGETS_PATH, projectChange, PROJECT_REFUSALS, withProject, type ProjectRequest } from "./project.ts";
 import { ANSWER_REFUSALS, answerChange, togetherChange, withAnswer, type Answer, type AnswerChange, type Question } from "./answer.ts";
 import type { BudgetApproval } from "../run/month-budget.ts";
@@ -28,6 +29,7 @@ export const REFUSALS = {
   notAnOutcome: "not_an_outcome",
   noRepository: "no_repository",
   notMapped: "not_mapped",
+  notPromised: "not_promised",
   alreadyExists: "already_exists",
   nameTaken: "name_taken",
   alreadyOpen: "already_open",
@@ -160,7 +162,7 @@ type Log = (line: string) => void;
 export function pusherApp(d: {
   signingKey(): Promise<string>; ownerId: number; repository: string;
   drafts: { get(id: string): Promise<DraftLike | undefined> };
-  github(): Promise<GitHubWrite>; /** For starting a project (J-180) and for answers (J-179). */ projects?(): Promise<GitHubProjectWrite>; /** J-239: an outcome needs a settled map. */ mapped?: boolean; now(): Date; log: Log;
+  github(): Promise<GitHubWrite>; /** For starting a project (J-180) and for answers (J-179). */ projects?(): Promise<GitHubProjectWrite>; /** J-239: an outcome needs a settled map. */ mapped?: boolean; /** J-247: and says what it promises. */ promised?: boolean; now(): Date; log: Log;
 }) {
   return async function handle(event: any): Promise<{ ok: true; pr: string } | { ok: false; reason: string }> {
     const g = guard("pusher", event, { signingKey: await d.signingKey(), ownerId: d.ownerId, now: d.now(), log: d.log });
@@ -213,6 +215,7 @@ export function pusherApp(d: {
       path = next.path;
     }
     if (d.mapped === true && mapProblem(path, checked.content) !== undefined) return record({ ok: false, reason: REFUSALS.notMapped });
+    if (d.promised === true && promisesProblem(path, checked.content) !== undefined) return record({ ok: false, reason: REFUSALS.notPromised });
     const version = path === checked.path ? "" : /-v[0-9]+(?=\.md$)/.exec(path)![0];
     return record(await openOutcomePr({ draftId, sha256, path, content: checked.content, title: checked.title, branch: `outcome/${draftId}${version}`, github: await d.github() }));
   };
