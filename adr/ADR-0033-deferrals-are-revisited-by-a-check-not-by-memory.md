@@ -52,7 +52,7 @@ The rule was right; nothing enforced it. The owner's direction (2026-12-21) is t
 ## Consequences
 
 - PRD-001's deferral table gains the two columns and the revisit above, once accepted.
-- A job under PRD-002 builds the consistency check, tests first.
+- A job under PRD-001 builds the consistency check, tests first.
 - The E9 interim control becomes its own small job.
 - The factory now fails its own CI when it has drifted from a promise it made about the kit, the way it already fails on an unsafe workflow.
 

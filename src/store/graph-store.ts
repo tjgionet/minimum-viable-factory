@@ -1,5 +1,5 @@
 // The graph store interface (kit SPEC section 2, schema.sql). Every read and write of the factory's graph goes
-// through it; only a store's implementation, under src/store/, knows where the graph is kept (PRD-002, J-201).
+// through it; only a store's implementation, under src/store/, knows where the graph is kept (PRD-001, J-201).
 // Ids are opaque strings. Evidence is append-only: a newer record replaces an older one only in what
 // the queries read, never by editing it.
 
@@ -155,7 +155,7 @@ export interface OutcomeValue {
   value: number | null;
 }
 
-/** The workflow outcomes a run computed over a period (PRD-005, J-502). */
+/** The workflow outcomes a run computed over a period (PRD-001, J-502). */
 export interface OutcomesRecord {
   computedAt: Date;
   periodStart: Date;

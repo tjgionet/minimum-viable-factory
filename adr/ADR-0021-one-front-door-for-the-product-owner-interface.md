@@ -4,7 +4,7 @@ Status: Accepted by the owner, 2026-12-14.
 
 Fixes: where the product owner interface is served
 
-Kit lineage: [SPEC §9 (H3)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
+Kit lineage: [SPEC §9 (H3)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md).
 
 ## Context
 
@@ -13,7 +13,7 @@ The owner needs a page where they shape an outcome in a live conversation with t
 ## Decision
 
 1. **One public address.** A single AWS function, the front door, serves the console page and the chat. It is the only part of the factory the internet can reach.
-2. **Only the owner gets in.** Every request is checked for a GitHub sign-in as the owner before anything else runs. Sessions are short-lived (PRD-007 J-701).
+2. **Only the owner gets in.** Every request is checked for a GitHub sign-in as the owner before anything else runs. Sessions are short-lived (PRD-001 J-701).
 3. **The front door runs the model and holds no GitHub write credential.** The chat's model can draft proposals to the drafts store and nothing else. Its tools are an allowlist (ADR-0007), and outside content reaches it as marked data.
 4. **Approvals go through a separate pull-request function.** The `pusher` function runs no model, has no public address, and is invoked only by the front door's approval handler, on an owner request that carries the hash of the content the owner approved. It refuses content whose hash differs, and any path the request may not change. It is the only part of the factory holding a credential that writes to GitHub.
 5. **The model cannot call `pusher`.** It is not in the chat's tool list. Only the approval handler is.

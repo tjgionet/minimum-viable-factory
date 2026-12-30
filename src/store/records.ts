@@ -1,5 +1,5 @@
-// The state records: the factory's graph as append-only JSON Lines in state/, one file per kind of record (PRD-002
-// J-201, PRD-004 J-401). Replaying them applies each record through the same rules the live store applies. A line
+// The state records: the factory's graph as append-only JSON Lines in state/, one file per kind of record (PRD-001
+// J-201, PRD-001 J-401). Replaying them applies each record through the same rules the live store applies. A line
 // that cannot be read, or a record that breaks a rule, stops the replay with the file and line: the store never
 // guesses. No file access here: the caller reads each file (from disk in file.ts, from GitHub for the console, J-705).
 import { MemoryGraphStore } from "./memory.ts";

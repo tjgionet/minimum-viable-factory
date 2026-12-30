@@ -1,4 +1,4 @@
-// J-404 (PRD-004; ADR-0008): a run can be replayed from its records. For any intent, the content the gate stored
+// J-404 (PRD-001; ADR-0008): a run can be replayed from its records. For any intent, the content the gate stored
 // (src/run/trace.ts RunContent, from the agent job's trace artifact) is rebuilt into the calls the trace records, and each
 // is compared by hash, in order: what the agent was given (its brief and every model request), and what it did (every
 // model reply and every tool call the harness answered). Model replies cannot be regenerated: a replay confirms that the

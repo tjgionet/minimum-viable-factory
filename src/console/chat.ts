@@ -1,4 +1,4 @@
-// J-702: the product owner conversation (PRD-007, ADR-0021 points 3 and 5, ADR-0007).
+// J-702: the product owner conversation (PRD-001, ADR-0021 points 3 and 5, ADR-0007).
 // Replies stream to the browser as Bedrock writes them. The model's one tool writes a draft to the drafts table;
 // nothing it is offered reaches pusher or GitHub. Each draft keeps the conversation that produced it.
 // Bedrock's ConverseStream request and event shapes are used as they are. Tests: tests/J-702/chat.test.ts.

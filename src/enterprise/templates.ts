@@ -1,4 +1,4 @@
-// ER-003 Reachable only from the intended source, by the intended identity (PRD-006, J-603; ADR-0016 rule 5).
+// ER-003 Reachable only from the intended source, by the intended identity (PRD-001, J-603; ADR-0016 rule 5).
 // The template check reads CloudFormation templates in JSON. It fails closed: a template it cannot read, and
 // infrastructure in any other form (Terraform, YAML templates, CDK, Serverless, Pulumi), is a problem until a new
 // ADR adds a check for it.

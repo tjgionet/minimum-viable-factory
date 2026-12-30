@@ -1,4 +1,4 @@
-// The file store: the factory's graph in state/ (PRD-002 J-201, PRD-004 J-401; kit E4, E12). Append-only JSON Lines,
+// The file store: the factory's graph in state/ (PRD-001 J-201, PRD-001 J-401; kit E4, E12). Append-only JSON Lines,
 // one file per kind of record, replayed into memory on open through the same rules the live store applies
 // (src/store/records.ts). A line it cannot read, or a record that breaks a rule, stops the open with the file and
 // line: the store never guesses. Only code under src/store/ knows where the graph is kept.

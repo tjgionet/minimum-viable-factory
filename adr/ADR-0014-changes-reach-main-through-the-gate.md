@@ -4,7 +4,7 @@ Status: Accepted by the owner, 2026-12-14.
 
 Fixes: what needs the owner's approval before it reaches main
 
-Kit lineage: [SPEC §1 (Human role), §10 (V6)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-000](../prd/PRD-000-kit-lineage.md).
+Kit lineage: [SPEC §1 (Human role), §10 (V6)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md).
 
 ## Context
 

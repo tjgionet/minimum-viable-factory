@@ -1,4 +1,4 @@
-// J-700: the console stack (PRD-007, ADR-0021, ADR-0015, ADR-0012).
+// J-700: the console stack (PRD-001, ADR-0021, ADR-0015, ADR-0012).
 // Plain TypeScript, no packages: returns a CloudFormation template as a plain object. Deployed by the owner (ADR-0021).
 // Tests: tests/J-700/console-stack.test.ts.
 //

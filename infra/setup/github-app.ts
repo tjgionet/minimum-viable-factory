@@ -1,4 +1,4 @@
-// The console's GitHub App, created with GitHub's app manifest flow (PRD-007 J-700, ADR-0021, SETUP.md 4.2).
+// The console's GitHub App, created with GitHub's app manifest flow (PRD-001 J-700, ADR-0021, SETUP.md 4.2).
 // The owner clicks Create on a pre-filled GitHub page; GitHub sends a one-time code to a local address; the code is
 // exchanged for the app's credentials, which go straight to Secrets Manager. Nothing secret is returned, printed,
 // written to disk or put on a command line. Tests: tests/J-700/github-app-setup.test.ts.

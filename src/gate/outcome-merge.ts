@@ -1,4 +1,4 @@
-// J-703 (part B): the gate merges an approved outcome's pull request without a person (PRD-007, ADR-0014, ADR-0004).
+// J-703 (part B): the gate merges an approved outcome's pull request without a person (PRD-001, ADR-0014, ADR-0004).
 // pusher opens the pull request only after the owner approves the exact file, and commits only those bytes, as the
 // console app. So the gate merges a pull request when GitHub itself vouches for it: opened by the console app, on an
 // outcome/<draft ID> branch into main from this repository, one commit the app authored and GitHub committed and signed, adding

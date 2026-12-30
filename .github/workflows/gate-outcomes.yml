@@ -1,4 +1,4 @@
-# The gate merges approved outcome pull requests (PRD-007 J-703, ADR-0014, ADR-0004), new projects' (J-180) and the owner's answers (J-179, ADR-0049). pusher opens one only after the
+# The gate merges approved outcome pull requests (PRD-001 J-703, ADR-0014, ADR-0004), new projects' (J-180) and the owner's answers (J-179, ADR-0049). pusher opens one only after the
 # owner approves the exact file in the console; this merges it once GitHub vouches for it and its checks pass
 # (src/gate/outcome-merge.ts). Started by the owner, or on a schedule. No secret, no model, no AWS: the workflow's
 # own token, limited below, does the merge.

@@ -57,7 +57,7 @@ The owner's direction (2026-12-21): mark evidence failed whenever the code it re
 
 - The records grow: one evidence line per test file per check type per change to main. About 40 lines a change for Tic Tac Toe, which is fine for JSONL on the records branch.
 - Proofs become current. The kit's rework rate and escaped-defects measures (WO3) can be computed for the first time.
-- The owner's CI change (point 2) comes first, then a job under PRD-002 for the gate's sweep and per-file recording, then one for staleness and the "built on unproven" flag. Tests first, as usual.
+- The owner's CI change (point 2) comes first, then a job under PRD-001 for the gate's sweep and per-file recording, then one for staleness and the "built on unproven" flag. Tests first, as usual.
 - The design reviewer's "review once per proving run" check changes: a review is due when the job's newest run has screenshots that no review has read.
 
 ## Criteria

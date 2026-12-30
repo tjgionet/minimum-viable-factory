@@ -1,4 +1,4 @@
-// A run, within its caps (PRD-005, J-501; ADR-0012 rule 6; kit SPEC section 8, E7).
+// A run, within its caps (PRD-001, J-501; ADR-0012 rule 6; kit SPEC section 8, E7).
 // The run dispatches intents from the frontier one at a time; independent work is other runs (ADR-0054). Every model call
 // goes through a meter that checks the caps first: a call starts only if no cap is reached. At a cap the run stops,
 // records which cap and the intent it was on, and changes nothing else; the frontier is computed from the graph, so

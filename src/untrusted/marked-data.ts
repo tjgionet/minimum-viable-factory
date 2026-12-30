@@ -1,4 +1,4 @@
-// Outside content reaches agents only as marked data (PRD-003 J-301; ADR-0007 point 1; kit SPEC section 9, H1).
+// Outside content reaches agents only as marked data (PRD-001 J-301; ADR-0007 point 1; kit SPEC section 9, H1).
 // Every piece of outside content in a prompt is wrapped in a block whose marker is random per run. Before wrapping,
 // every occurrence of the marker is removed from the content, repeatedly, so that removal cannot create a new one.
 // Agent instructions come only from this repository's prompts; the content block is the only place outside text goes.

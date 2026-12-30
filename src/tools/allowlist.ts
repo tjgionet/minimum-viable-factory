@@ -1,4 +1,4 @@
-// Each role runs with an explicit tool allowlist and no MCP servers (PRD-003 J-302; ADR-0007 point 2; kit H2).
+// Each role runs with an explicit tool allowlist and no MCP servers (PRD-001 J-302; ADR-0007 point 2; kit H2).
 // A call is checked against its role's list before it runs. A refused call changes nothing, and it is recorded
 // as a finding (ADR-0007 point 4).
 // Running a project's test or build command is allowed only through run_project_command, which the runner limits to

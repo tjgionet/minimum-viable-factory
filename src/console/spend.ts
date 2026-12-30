@@ -1,4 +1,4 @@
-// J-707: the console's spend is capped per day, and every model call leaves one log line (PRD-007, ADR-0012,
+// J-707: the console's spend is capped per day, and every model call leaves one log line (PRD-001, ADR-0012,
 // ADR-0021 points 7 and 9, ADR-0008). Tests: tests/J-707/spend.test.ts.
 import { createHash } from "node:crypto";
 import type { Model, ModelInput, StreamEvent } from "./chat.ts";

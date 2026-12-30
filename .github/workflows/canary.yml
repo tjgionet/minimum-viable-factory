@@ -1,4 +1,4 @@
-# The stub canary (PRD-002, J-204; ADR-0005 rule 4): on every push to main that changes the gate or its checks,
+# The stub canary (PRD-001, J-204; ADR-0005 rule 4): on every push to main that changes the gate or its checks,
 # and on request, a hollow implementation must be refused by the real gate and a real one proven. A failed run is
 # reported to the owner by GitHub. Read-only, no secrets, no model, no AWS.
 name: Canary

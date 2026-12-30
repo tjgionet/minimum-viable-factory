@@ -1,4 +1,4 @@
-// The gate applies a role's patch only if every path it touches is one that role may change (PRD-002, J-203;
+// The gate applies a role's patch only if every path it touches is one that role may change (PRD-001, J-203;
 // ADR-0004, ADR-0005; AGENTS.md "What you may change"). The rule is an allowlist, so a path nobody listed is refused.
 // - implementation: src/, and package.json outside its scripts and dependency fields (dependencies go through a
 //   dependency request, ADR-0009).
