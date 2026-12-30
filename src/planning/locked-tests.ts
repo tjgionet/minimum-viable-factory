@@ -2,7 +2,7 @@
 // reviewer) see the product's locked tests: an index pushed with their brief, one line per locked test file with the
 // names of its tests, read by code; and retrieval, read_files, scoped by code to the product's tests/ and prd/. They
 // answer with the answer tool, whose text is the JSON their instructions ask for, checked as before. Each read is kept.
-import { plainPath } from "../build-job/job-patch.ts";
+import { plainPath } from "../build-job/paths.ts";
 import { markOutsideContent } from "../untrusted/marked-data.ts";
 import type { MeteredCall, ToolCall, ToolTurn } from "../run/run.ts";
 

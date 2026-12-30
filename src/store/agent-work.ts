@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { GraphStore } from "./graph-store.ts";
 import { isAgentRole, type AgentRole } from "../run/agent-version.ts";
-import { plainPath } from "../build-job/job-patch.ts";
+import { plainPath } from "../build-job/paths.ts";
 
 export const AGENT_WORK_RECORD = "agent-work";
 const HEX = /^[0-9a-f]{64}$/;

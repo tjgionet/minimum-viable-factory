@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import { jobWriter, JOB_WRITER_REFUSALS, REQUIRED_CHECK } from "./job-writer.ts";
 import { applyAndMerge, type ApplyResult } from "./product-apply.ts";
 import { jobEvidence } from "./job-evidence.ts";
+import { recordLearned } from "./learned-records.ts";
 import { recordWorkLine } from "./agent-work-records.ts";
 import { attemptRecords, attemptFactFromGitHub, closePull, closeRefusedPull } from "./attempt-records.ts";
 import { testsHash, type AttemptFact } from "./attempt-fact.ts";
@@ -269,6 +270,13 @@ if (patch.stage === "implementation") {
     : `Merged, but did not record ${patch.job}'s evidence (${ev.reason}): ${ev.detail}. Record it with the records workflow's evidence action, pull request ${pr}.`;
   console.log(said);
   if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `\n${said}\n`);
+  // J-257: what a later job on the same files needs. The job is merged and proven without it, so a failure is only said.
+  try {
+    const l = await recordLearned(app, { patch, reads, commit: result.sha });
+    if (l.facts + l.uses > 0) say(`Recorded what ${patch.job} learned: ${l.facts} fact(s); it relied on ${l.uses} of earlier jobs.`);
+  } catch (e) {
+    console.log(`What ${patch.job} learned is not recorded: ${(e as Error).message}.`);
+  }
   if (held !== undefined) {
     const c = await closePull(app, { repository: patch.repository, pr: held.pr, body: `These tests reached main with the job's code, in ${result.pr}.` });
     if (!c.ok) console.log(`Left ${held.pr} open: ${c.detail}`);

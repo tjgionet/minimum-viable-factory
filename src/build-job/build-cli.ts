@@ -15,6 +15,7 @@ import { gitSnapshot } from "./git-snapshot.ts";
 import { encodeJobPatch, encodeReads } from "./job-patch.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
 import { heldIn } from "./held.ts";
+import { githubChangedSince } from "../store/github-compare.ts";
 
 const env = process.env;
 const need = (name: string) => {
@@ -28,7 +29,8 @@ const repository = need("PRODUCT");
 // The job this step of the factory builds, or the one its tests stage chose.
 const expected = env["JOB"]?.trim();
 const now = () => new Date();
-const records = await readRecords(githubApiCall(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"]));
+const github = githubApiCall(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"]);
+const records = await readRecords(github);
 const held = await heldIn(records.texts);
 const snapshot = gitSnapshot(repository, { held });
 // J-124: every call this run makes is counted, and the run record handed to the gate's ledger step.
@@ -46,6 +48,7 @@ try {
     model: ledger.model,
     caps: ledgerCaps,
     now,
+    changedSince: githubChangedSince(github, snapshot.sha),
   });
 } finally {
   snapshot.dispose();

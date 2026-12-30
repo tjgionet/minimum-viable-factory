@@ -9,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { CheckType, GraphNode, GraphStore } from "../store/graph-store.ts";
+import { underAnchors } from "../proof/stale.ts";
 import { frontierJobs, intentsFor } from "./frontier.ts";
 
 export { ATTEMPT_LIMIT } from "../store/attempts.ts";
@@ -80,7 +81,7 @@ export async function buildBrief(store: GraphStore, intentId: string, o: BriefOp
     for (const n of await store.listNodes({ graph: "exploration", kind })) {
       if (n.status === "superseded") continue;
       const mine = await store.listAnchors(n.id);
-      if (mine.some((a) => anchors.includes(a))) out.push(n);
+      if (mine.some((a) => anchors.includes(a) || underAnchors(a, anchors))) out.push(n);
     }
     return out;
   };
@@ -107,7 +108,9 @@ export async function buildBrief(store: GraphStore, intentId: string, o: BriefOp
     return { kept, dropped: items.length - kept.length };
   };
   const h = keep(hints);
-  const f = keep(facts);
+  // The newest fill what is left (J-257); they are shown oldest first.
+  const f = keep(facts.reverse());
+  f.kept.reverse();
   return {
     intentId, jobId: job.id, title: job.title ?? job.id, criteria, anchors, constraints,
     hints: h.kept, facts: f.kept, omitted: h.dropped + f.dropped,
