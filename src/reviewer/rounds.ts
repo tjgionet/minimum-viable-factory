@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import type { GraphStore } from "../store/graph-store.ts";
 import { ADVICE_RECORD, isEscalated, refusedAttempts } from "../store/attempts.ts";
 import { challengesRaisedOn } from "../store/challenges.ts";
+import { heldByTest } from "../store/same-test.ts";
 import { FOR_OWNER_RECORD } from "../product-owner/settle.ts";
 
 export const ROUND_LIMIT = 2;
@@ -191,7 +192,7 @@ export async function sendBack(store: GraphStore, jobId: string, d: OwnerWord, c
   const no = await notOwnersWord(store, jobId, d, ctx.owner);
   if (no !== undefined) return no;
   const { held } = await reviewHolds(store, [jobId], ctx.tested ?? new Set());
-  if (held.get(jobId) !== HOLDS.waitingForOwner && !(await isEscalated(store, jobId))) {
+  if (held.get(jobId) !== HOLDS.waitingForOwner && !(await isEscalated(store, jobId)) && (await heldByTest(store, jobId)) === undefined) {
     return { ok: false, reason: SEND_BACK_REFUSALS.notWaiting, detail: `${jobId} has no challenge waiting for the owner, and has attempts left` };
   }
   return record(store, SEND_BACK_RECORD, jobId, d);
@@ -202,7 +203,7 @@ export async function advise(store: GraphStore, jobId: string, d: OwnerWord, ctx
   const no = await notOwnersWord(store, jobId, d, ctx.owner);
   if (no !== undefined) return no;
   if ((await refusedAttempts(store, jobId)).length === 0) return { ok: false, reason: SEND_BACK_REFUSALS.notWaiting, detail: `${jobId} has no refused attempt to advise on` };
-  if (await isEscalated(store, jobId)) return { ok: false, reason: SEND_BACK_REFUSALS.notWaiting, detail: `${jobId} has used its attempts: send it back instead` };
+  if (await isEscalated(store, jobId) || await heldByTest(store, jobId)) return { ok: false, reason: SEND_BACK_REFUSALS.notWaiting, detail: `${jobId} waits for you: send it back instead` };
   return record(store, ADVICE_RECORD, jobId, d);
 }
 

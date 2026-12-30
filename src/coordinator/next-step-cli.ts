@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { FOLLOW_UPS_PATH, parseFollowUps } from "../console/answer.ts";
 import { jobFilePaths, parseProductJobs, prdFiles, productStore } from "../build-job/product-jobs.ts";
+import { firstCallUsd } from "../build-job/build-job.ts";
 import { outcomeRepository } from "../outcomes/repository.ts";
 import { readRunArtifact } from "../reviewer/screenshots.ts";
 import { BUDGETS_FILE } from "../run/budget-check.ts";
@@ -130,7 +131,7 @@ for (const product of new Map(budgets.map((b) => [b.product.toLowerCase(), b.pro
     if ("none" in next) { say(`${product}: ${next.none}.`); continue; }
     const key = createHash("sha256").update(JSON.stringify([product, next, main, snap.head])).digest("hex");
     if (before.tried.includes(key)) { say(`${product}: ${next.step} was just run and changed nothing. The next run tries again.`); continue; }
-    const jobs = next.step === "build" ? await jobsToBuild(state) : [];
+    const jobs = next.step === "build" ? await jobsToBuild(state, { leftUsd: left, firstCallUsd: firstCallUsd(need("FACTORY_MODEL_ID")) }) : [];
     say(`${product}: ${[next.step, next.outcome, jobs.join(", ")].filter((x) => x).join(" ")}, with $${left.toFixed(2)} left this month.`);
     if (only === "") { waiting.push(product); continue; }
     finish({ step: next.step, tried: [...before.tried, key] }, { jobs, ...(next.outcome === undefined ? {} : { outcome: next.outcome }) });

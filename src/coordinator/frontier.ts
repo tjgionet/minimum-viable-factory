@@ -7,6 +7,7 @@ import type { CheckType, GraphNode, GraphStore } from "../store/graph-store.ts";
 import { provenJobIds } from "../proof/proven.ts";
 import { provenCriterionIds } from "../proof/tree.ts";
 import { ATTEMPT_LIMIT, isEscalated } from "../store/attempts.ts";
+import { heldByTest } from "../store/same-test.ts";
 import { isChallenged, pursuedCriteria } from "../store/challenges.ts";
 import { deliveredJobIds, lastDelivered } from "../store/deliveries.ts";
 
@@ -47,6 +48,8 @@ export async function frontierJobs(store: GraphStore, requiredChecks: readonly C
     if ((await failedAttempts(store, j.id)) >= ATTEMPT_LIMIT) continue;
     // A product job that has used its re-queues waits for the owner (J-115, J-184).
     if (await isEscalated(store, j.id)) continue;
+    // J-253: so does one whose test the operator found wrong.
+    if (await heldByTest(store, j.id)) continue;
     // J-127 (ADR-0042): a job whose PRD replaces an earlier criterion waits for the owner's yes.
     if (held.has(j.id)) continue;
     eligible.push(j);

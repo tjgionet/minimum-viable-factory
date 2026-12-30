@@ -127,9 +127,9 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
         }
         out.push(told(entry({ kind: "job", project, subject: w.job, waiting: w.id }, w.id, {
           title: `${w.job} waits for you: ${jobs.find((j) => j.id === w.job)?.title ?? ""}`,
-          blocked: w.why === "used-its-attempts" ? "No agent tries it again until you send it back with what to do differently." : "It is not built until you send it back for one more round, with a reason.",
+          blocked: w.why === "test-in-question" ? "The operator says its test is wrong. No agent tries it again until you send it back with what to do." : w.why === "used-its-attempts" ? "No agent tries it again until you send it back with what to do differently." : "It is not built until you send it back for one more round, with a reason.",
           evidence: met(w.evidence),
-        }), w.id, w.why === "used-its-attempts" ? ROLES.build : [...ROLES.revise, ...ROLES.review]));
+        }), w.id, w.why === "open-challenges" ? [...ROLES.revise, ...ROLES.review] : ROLES.build));
       }
       // J-211 (ADR-0052): what the records show of a fault, until the owner accepts it as work or dismisses it.
       // J-228: one entry for one fault. An answer to one of its follow-ups settles those known on that day; a later one is new.

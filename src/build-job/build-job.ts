@@ -10,6 +10,7 @@
 // Everything read from the product repository reaches the model only as marked data. The model's output is untrusted:
 // it is parsed strictly and checked here (checkJobPatch), and the gate checks it again before it writes anything.
 // Nothing here writes anywhere. Tests: tests/J-106/build-job.test.ts, tests/J-113/.
+import { costUsd } from "../console/spend.ts";
 import { buildPrompt, markOutsideContent, newMarker, type OutsideContent } from "../untrusted/marked-data.ts";
 import { CapReached, type Model, type ModelResponse, type RunCaps, type ToolCall, type ToolTurn } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
@@ -60,6 +61,10 @@ export type BuildResult =
 export const MAX_OUTPUT_BYTES = 768 * 1024;
 /** The most characters of the first prompt: instructions, the job, and the files that fit (ADR-0031). The job's own tests are pushed to the implementer whatever their size. */
 export const BRIEF_CHARS = 60_000;
+/** The most a builder's call may write. */
+export const BUILD_OUTPUT_TOKENS = 32_000;
+/** J-252: about the most a builder's first call may cost: its brief, a quarter more for the tools and marks around it, and all it may write. */
+export const firstCallUsd = (modelId: string): number => costUsd(modelId, 0, BUILD_OUTPUT_TOKENS, { readTokens: 0, writeTokens: 1.25 * BRIEF_CHARS });
 /** The most model calls of one stage (ADR-0031 point 6). */
 export const BUILD_TURNS = 6;
 /** The most characters of files one turn's reads return; a turn's first file is always returned. */

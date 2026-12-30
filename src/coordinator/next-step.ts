@@ -45,12 +45,13 @@ export const JOBS_AT_ONCE = 3;
 /**
  * J-220: the jobs a build step builds. A job with its tests on main and no code, or one that was delivered and whose work no
  * longer holds, makes main fail, and every other job's code with it, so it is built alone.
+ * J-252: given money, no more of them than it can hold a first call for, and at least one.
  */
-export async function jobsToBuild(p: Pick<ProjectState, "store" | "tested" | "now">): Promise<string[]> {
+export async function jobsToBuild(p: Pick<ProjectState, "store" | "tested" | "now">, money?: { leftUsd: number; firstCallUsd: number }): Promise<string[]> {
   const ready = await frontierJobs(p.store, PRODUCT_CHECKS, p.now);
   const delivered = new Set(await deliveredJobIds(p.store, PRODUCT_CHECKS));
   for (const j of ready) if (delivered.has(j) || await p.tested(j)) return [j];
-  return ready.slice(0, JOBS_AT_ONCE);
+  return ready.slice(0, money === undefined ? JOBS_AT_ONCE : Math.min(JOBS_AT_ONCE, Math.max(1, Math.floor(money.leftUsd / money.firstCallUsd))));
 }
 
 /** The next step, or why there is none. */

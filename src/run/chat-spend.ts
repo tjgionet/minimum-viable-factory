@@ -1,7 +1,7 @@
 // J-181, J-194 (ADR-0051): what a project's month has spent, or set aside for a call under way, by the console's chat and
 // by the paid runs: one item per project and month, in a table they share. micros is all of it; runs is the runs' part.
 // Amounts are whole millionths of a dollar, so adding never rounds. It reads no file, so the console can carry it.
-// Tests: tests/J-181, tests/J-194.
+// Tests: tests/J-181, tests/J-194, tests/J-252.
 
 export const CHAT_SPEND_TABLE = "factory-chat-spend";
 export const monthKey = (product: string, month: string) => `${product.toLowerCase()}#${month}`;
@@ -18,27 +18,37 @@ export function spentUsdOf(item: unknown, part: "micros" | "runs" = "micros"): n
   return n / 1e6;
 }
 
-/** One conditional write: adds usd to the month if its total then stays within limitUsd. Undefined if it never could. */
-export function reserveWrite(o: { table: string; project: string; month: string; usd: number; limitUsd: number; by: "chat" | "run" }) {
+/** J-252: what the calls under way of one run have set aside, kept beside the month's total so that its other jobs can tell. */
+export const heldField = (run: string) => `held_${run}`;
+export function heldUsdOf(item: unknown, run: string): number {
+  const n = Number((item as Record<string, { N?: unknown } | undefined> | undefined)?.[heldField(run)]?.N ?? 0);
+  return Number.isSafeInteger(n) && n > 0 ? n / 1e6 : 0;
+}
+
+/** One conditional write: adds usd to the month if its total then stays within limitUsd. Undefined if it never could. run: the run it is held by (J-252). */
+export function reserveWrite(o: { table: string; project: string; month: string; usd: number; limitUsd: number; by: "chat" | "run"; run?: string | undefined }) {
   const micros = toMicros(o.usd);
   const room = Math.floor(Math.round(o.limitUsd * 1e9) / 1e3) - micros;
   if (room < 0) return undefined;
   return {
     TableName: o.table, Key: { id: { S: monthKey(o.project, o.month) } },
-    UpdateExpression: o.by === "run" ? "ADD #micros :usd, #runs :usd" : "ADD #micros :usd", ConditionExpression: "attribute_not_exists(#micros) OR #micros <= :room",
-    ExpressionAttributeNames: { "#micros": "micros", ...(o.by === "run" ? { "#runs": "runs" } : {}) },
+    UpdateExpression: `ADD #micros :usd${o.by === "run" ? ", #runs :usd" : ""}${o.run === undefined ? "" : ", #held :usd"}`, ConditionExpression: "attribute_not_exists(#micros) OR #micros <= :room",
+    ExpressionAttributeNames: { "#micros": "micros", ...(o.by === "run" ? { "#runs": "runs" } : {}), ...(o.run === undefined ? {} : { "#held": heldField(o.run) }) },
     ExpressionAttributeValues: { ":usd": { N: String(micros) }, ":room": { N: String(room) } },
   };
 }
 
-/** Once a call's cost is known: the difference from what was set aside. Undefined if there is none. Never less than was spent. */
-export function settleWrite(o: { table: string; project: string; month: string; heldUsd: number; spentUsd: number; by: "chat" | "run" }) {
-  const micros = toMicros(o.spentUsd) - toMicros(o.heldUsd);
-  if (micros === 0) return undefined;
+/**
+ * Once a call has ended: the difference between its cost and what was set aside, and, for a run's, that it holds nothing more.
+ * spentUsd undefined: not known, so all of it stays counted. Undefined if there is nothing to write. Never less than was spent.
+ */
+export function settleWrite(o: { table: string; project: string; month: string; heldUsd: number; spentUsd: number | undefined; by: "chat" | "run"; run?: string | undefined }) {
+  const held = toMicros(o.heldUsd), micros = o.spentUsd === undefined ? 0 : toMicros(o.spentUsd) - held;
+  if (micros === 0 && o.run === undefined) return undefined;
   return {
     TableName: o.table, Key: { id: { S: monthKey(o.project, o.month) } },
-    UpdateExpression: o.by === "run" ? "ADD #micros :usd, #runs :usd" : "ADD #micros :usd",
-    ExpressionAttributeNames: { "#micros": "micros", ...(o.by === "run" ? { "#runs": "runs" } : {}) },
-    ExpressionAttributeValues: { ":usd": { N: String(micros) } },
+    UpdateExpression: `ADD #micros :usd${o.by === "run" ? ", #runs :usd" : ""}${o.run === undefined ? "" : ", #held :back"}`,
+    ExpressionAttributeNames: { "#micros": "micros", ...(o.by === "run" ? { "#runs": "runs" } : {}), ...(o.run === undefined ? {} : { "#held": heldField(o.run) }) },
+    ExpressionAttributeValues: { ":usd": { N: String(micros) }, ...(o.run === undefined ? {} : { ":back": { N: String(-held) } }) },
   };
 }

@@ -73,7 +73,9 @@ const PRD_ID = /^PRD-[0-9]{3,6}$/;
 const ANCHOR_SEGMENT = /^[A-Za-z0-9_.][A-Za-z0-9._-]*$/;
 const PRD_PATH = /^prd\/[A-Za-z0-9][A-Za-z0-9._-]*\.md$/;
 const OUTCOMES_HEADER = "| ID | Outcome | Factory outcome |";
-const JOBS_HEADER = "| Job | Title | Requires | Anchors | Status |";
+/** J-254: a list written before has a Status column. It is kept as it is, and nothing is written in it: a product's records say what is done. */
+const JOBS_HEADER = "| Job | Title | Requires | Anchors |", JOBS_HEADER_WITH_STATUS = "| Job | Title | Requires | Anchors | Status |";
+const jobsHeader = (lines: readonly string[]) => (lines.some((l) => l.trim() === JOBS_HEADER_WITH_STATUS) ? JOBS_HEADER_WITH_STATUS : JOBS_HEADER);
 
 export const PRODUCT_OWNER_INSTRUCTIONS = [
   "You are the factory's product owner. Break the outcome below into jobs for its product's own graph.",
@@ -121,7 +123,7 @@ export function parseProductGraph(text: string | undefined):
   if (text === undefined) return { ok: true, jobs: [], prds: [] };
   const lines = text.split("\n");
   const outcomes = findTable(lines, "Outcomes", OUTCOMES_HEADER);
-  const jobs = findTable(lines, "Jobs", JOBS_HEADER);
+  const jobs = findTable(lines, "Jobs", jobsHeader(lines));
   for (const t of [outcomes, jobs]) if (typeof t === "string") return refuse(REFUSALS.badProductGraph, t);
   const jobIds: string[] = [];
   for (const i of (jobs as Table | undefined)?.rows ?? []) {
@@ -343,10 +345,10 @@ function buildPatch(p: Proposal, outcome: { file: string; title: string; persona
   factoryRepository: string, graph: string | undefined, shape: "new" | "old" = "old"): ProductPatch {
   const prdPath = `prd/${p.prd.id}-${slug(p.prd.title)}.md`;
   const anchors = (j: ProposedJob) => j.anchors.map((a) => `\`${a}\``).join(", ");
-  const base = graph ?? "# Graph\n\nThe product's PRD graph. Status is a cache: the factory's proof query decides what is proven.\n";
+  const base = graph ?? "# Graph\n\nThe product's PRD graph. The factory's proof query decides what is proven.\n";
   let lines = base.split("\n");
   lines = insertRows(lines, "Outcomes", OUTCOMES_HEADER, [row([`[${p.prd.id}](${prdPath})`, p.prd.title, outcome.file])]);
-  lines = insertRows(lines, "Jobs", JOBS_HEADER, p.jobs.map((j) => row([j.id, j.title, j.requires.join(", "), anchors(j), "open"])));
+  lines = insertRows(lines, "Jobs", jobsHeader(lines), p.jobs.map((j) => row([j.id, j.title, j.requires.join(", "), anchors(j), ...(jobsHeader(lines) === JOBS_HEADER ? [] : [""])])));
 
   const prd = prdText(p, outcome, factoryRepository, { shape });
 
