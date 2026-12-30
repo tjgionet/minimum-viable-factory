@@ -6,6 +6,8 @@
 // it records the job's evidence in the product's records (src/gate/job-evidence.ts), verifying the merge again from
 // GitHub; if that fails, the merge stands and the job fails, and the owner can record it later with
 // src/gate/records-cli.ts evidence.
+// J-251: the code is opened first (FIRST=yes) and left there: to merge once its own tests ran again and again, or, when only other
+// jobs' tests refused it, until those ran again on main. Then this runs once more (RESUME), with what those runs said, and decides.
 // The key is read into memory from Secrets Manager and never printed or written.
 import { earlyPassCheck, recordEarlyPass, type EarlyPass } from "./early-pass.ts";
 import { productRecords } from "./product-records.ts";
@@ -14,14 +16,17 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { decodeReads, decodeJobPatch, jobBranch } from "../build-job/job-patch.ts";
 import { createHash } from "node:crypto";
-import { jobWriter, JOB_WRITER_REFUSALS } from "./job-writer.ts";
-import { applyAndMerge } from "./product-apply.ts";
+import { jobWriter, JOB_WRITER_REFUSALS, REQUIRED_CHECK } from "./job-writer.ts";
+import { applyAndMerge, type ApplyResult } from "./product-apply.ts";
 import { jobEvidence } from "./job-evidence.ts";
 import { recordWorkLine } from "./agent-work-records.ts";
 import { attemptRecords, attemptFactFromGitHub, closePull, closeRefusedPull } from "./attempt-records.ts";
 import { testsHash, type AttemptFact } from "./attempt-fact.ts";
 import { heldTests, recordClash } from "../store/held-tests.ts";
 import { readRunArtifact } from "../reviewer/screenshots.ts";
+import { MAIN_TIMES, encode, OWN_TIMES, readNames, readRepeats } from "../measure/repeat.ts";
+import { atRandomOnMain, inWords, othersTests, ownAtRandom } from "./random-failure.ts";
+import { recordRandomFailure } from "../store/random-failures.ts";
 import { COUNTED_REFUSALS } from "../store/attempts.ts";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
 import { PROOF_RED, proofPasses, proofPoster } from "./proof-post.ts";
@@ -48,13 +53,15 @@ const held = patch.stage !== "implementation" ? undefined : await (async () => {
   const records = productRecords(app);
   return (await heldTests(await records.store(await records.open(patch.repository)))).get(patch.job);
 })();
+const first = env["FIRST"] === "yes", token = env["GITHUB_TOKEN"]?.trim();
+/** The pull request that was left open, and the tests that refused it, if any. */
+const resume = env["RESUME"]?.trim() ? { pr: env["RESUME"].trim(), refusedBy: env["SUSPECTS"]?.trim() ? readNames(env["SUSPECTS"].trim()) : [], commit: env["SUSPECTS_AT"]?.trim() ?? "" } : undefined;
 // J-122 (ADR-0039): before it merges code, the gate checks that the job's tests failed where they were added. The
 // reports are read with the workflow's own token, as for evidence; the last detection is kept to record it.
 let earlyPass: Extract<EarlyPass, { status: "detected" }> | undefined;
 const writer = jobWriter({
   ...app,
   earlyPass: async (job, call) => {
-    const token = env["GITHUB_TOKEN"]?.trim();
     const ep = await earlyPassCheck({
       call, job, ...(held === undefined ? {} : { heldAt: held.commit }),
       readReports: async (runLink, artifact) => {
@@ -65,11 +72,12 @@ const writer = jobWriter({
     if (ep.status === "detected") earlyPass = ep;
     return ep;
   },
+  // Tests that are on main already are locked, so they cannot be written again: their code merges at once.
+  mergesLater: first && held !== undefined,
   // J-219 (ADR-0054): the job's tests and code reach main in one merge, tested on what main then holds.
   whole: { updated: (prUrl) => opened!(prUrl) },
   // J-240: tests that cannot pass the type check are not accepted.
   readTypecheck: async (runLink) => {
-    const token = env["GITHUB_TOKEN"]?.trim();
     const a = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact: "typecheck-report", names: ["typecheck.txt"], ...(token ? { token } : {}) });
     if (!a.ok) console.log(`The type check's report could not be read, so the tests are not held to it: ${a.detail}`);
     return a.ok ? { ok: true, text: a.files["typecheck.txt"] ?? "" } : { ok: false, detail: a.detail };
@@ -79,7 +87,6 @@ const writer = jobWriter({
 // writer then waits for every check, this one with them. The verdict leaves out the criteria the job pursues
 // (allowRed): the pull request's own tests prove those.
 const opened = patch.stage !== "implementation" ? undefined : async (prUrl: string) => {
-  const token = env["GITHUB_TOKEN"]?.trim();
   // The pull request's head is its branch's tip: the gate names the branch from the patch, and never reads the pull
   // request itself (J-101).
   const branch = jobBranch(patch, (x) => createHash("sha256").update(x, "utf8").digest("hex"));
@@ -97,40 +104,69 @@ const opened = patch.stage !== "implementation" ? undefined : async (prUrl: stri
   // A red tree outside the job's own criteria is not the agent's fault: not counted, and its pull request stays open.
   if (!proofPasses(verdict, verdict.findings)) return { refused: PROOF_RED, detail: `the product's tree is not green outside ${patch.job}'s criteria: ${red.slice(0, 5).join("; ")}` };
 };
-const result = await applyAndMerge({
-  writer, patch, attempts: 80, pollMs: 15_000, // 20 minutes: a product's checks took 14.5 (run 51133516170)
+const what = `${patch.job} ${patch.stage}`;
+const say = (line: string) => { console.log(line); if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### Gate: ${patch.repository}\n\n${line}\n`); };
+/** What the runs in between said, and what follows from it before anything is tried again. */
+async function decided(r: NonNullable<typeof resume>): Promise<ApplyResult | undefined> {
+  const mine = held === undefined ? [] : ownAtRandom(patch.job, readRepeats(env["OWN_TESTS"]));
+  if (mine.length > 0) return { status: "refused", reason: JOB_WRITER_REFUSALS.ownTestsRandom, pr: r.pr, detail: `on the same code, ${mine.map(inWords).join("; ")}` };
+  if (held !== undefined && readRepeats(env["OWN_TESTS"]) === undefined) say(`${patch.job}'s own tests did not run again: nothing says that they fail at random.`);
+  if (r.refusedBy.length === 0) return undefined;
+  const seen = atRandomOnMain(r.refusedBy, readRepeats(env["MAIN_TESTS"]));
+  if (seen === undefined) return { status: "refused", reason: JOB_WRITER_REFUSALS.checkFailed, pr: r.pr, detail: `check ${REQUIRED_CHECK} ended failure: tests of other jobs fail with this code, and were not seen to fail at random on main` };
+  const records = productRecords(app);
+  await records.append(await records.open(patch.repository), `${patch.job}: refused by a test that fails at random`, async (store) => {
+    for (const f of seen) await recordRandomFailure(store, { ...f, commit: r.commit, job: patch.job, pr: r.pr, runLink: `https://github.com/${need("GITHUB_REPOSITORY")}/actions/runs/${need("GITHUB_RUN_ID")}`, at: new Date().toISOString() });
+  });
+  say(`Not ${patch.job}'s fault: on main at ${r.commit}, ${seen.map(inWords).join("; ")}. The checks run again, and this is not one of its tries.`);
+  await writer.again(patch);
+  return undefined;
+}
+const result = (resume === undefined ? undefined : await decided(resume)) ?? await applyAndMerge({
+  writer: resume === undefined ? writer : { apply: async () => resume.pr, merge: writer.merge }, patch, attempts: 80, pollMs: 15_000, // 20 minutes: a product's checks took 14.5 (run 51133516170)
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   ...(opened ? { opened } : {}),
 });
-const what = `${patch.job} ${patch.stage}`;
+const later = (o: Record<string, string>) => { if (env["GITHUB_OUTPUT"]) appendFileSync(env["GITHUB_OUTPUT"], Object.entries(o).map(([k, v]) => `${k}=${v}\n`).join("")); process.exit(0); };
+if (first && result.status === "refused" && result.reason === JOB_WRITER_REFUSALS.mergesLater) {
+  say(`Every check passed on ${what}: ${result.pr}. It merges once its own tests ran ${OWN_TIMES} times.`);
+  later({ resume: result.pr! });
+}
+// What the attempt learned, from its pull request's own checks (J-117, ADR-0035): the next attempt is shown it.
+// The reports are read with the workflow's own token, as for evidence; a fact that cannot be gathered is left out.
+let fact: AttemptFact | undefined;
+if (result.status === "refused" && result.pr && patch.stage === "implementation" && result.reason !== undefined && COUNTED_REFUSALS.includes(result.reason)) {
+  const NAMES = { "test-report": ["unit.txt", "playwright.json"], "typecheck-report": ["typecheck.txt"] } as const;
+  try {
+    fact = await attemptFactFromGitHub(app, {
+      repository: patch.repository, pr: result.pr, patch, ...(held === undefined ? {} : { testsAt: held.commit }),
+      readReports: async (runLink, artifact) => {
+        const a = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact, names: NAMES[artifact], ...(token ? { token } : {}) });
+        return a.ok ? a : { ok: false, detail: `${a.reason}: ${a.detail}`.slice(0, 1000) };
+      },
+    });
+  } catch (e) {
+    console.log(`The refused attempt's fact was not gathered: ${(e as Error).message}.`);
+  }
+}
+const suspects = first && result.status === "refused" && result.reason === JOB_WRITER_REFUSALS.checkFailed ? othersTests(fact, patch.job) : [];
+if (suspects.length > 0 && result.status === "refused") {
+  const res = await fetch(`https://api.github.com/repos/${patch.repository}/git/ref/heads/main`, { headers: { accept: "application/vnd.github+json", "user-agent": "factory-gate", ...(token ? { authorization: `Bearer ${token}` } : {}) } });
+  const commit = res.ok ? String(((await res.json()) as { object?: { sha?: unknown } }).object?.sha ?? "") : "";
+  if (/^[0-9a-f]{40}$/.test(commit)) {
+    say(`Only other jobs' tests refused ${what}: ${suspects.map((t) => `${t.file}${t.title === "" ? "" : `: "${t.title}"`}`).join("; ")} (${result.pr}). They run ${MAIN_TIMES} times on main without it.`);
+    later({ resume: result.pr!, suspects: encode(suspects), commit });
+  }
+}
 const line = result.status === "merged" && patch.stage === "tests" ? `Accepted ${what}: ${result.pr} at ${result.sha}. They reach main with the job's code.`
   : result.status === "merged" ? `Merged ${what}: ${result.pr} as ${result.sha}.`
   : result.status === "pending" ? `Opened ${what}: ${result.pr}; not merged: ${result.detail}.`
   : `Refused ${what}${result.reason ? ` (${result.reason})` : ""}: ${result.detail}${result.pr ? ` (${result.pr})` : ""}`;
-console.log(line);
-if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### Gate: ${patch.repository}\n\n${line}\n`);
+say(line);
 if (result.status !== "merged") {
   // A refusal of the agent's own work counts toward the job's escalation (J-115, J-184): once its re-queues are
   // used, the frontier stops picking it until the owner sends it back.
   if (result.status === "refused" && (patch.stage === "implementation" || result.reason === JOB_WRITER_REFUSALS.checkFailed) && result.reason !== undefined && COUNTED_REFUSALS.includes(result.reason)) {
-    // What the attempt learned, from its pull request's own checks (J-117, ADR-0035): the next attempt is shown it.
-    // The reports are read with the workflow's own token, as for evidence; a fact that cannot be gathered is left out.
-    let fact: AttemptFact | undefined;
-    if (result.pr && patch.stage === "implementation") {
-      const token = env["GITHUB_TOKEN"]?.trim();
-      const NAMES = { "test-report": ["unit.txt", "playwright.json"], "typecheck-report": ["typecheck.txt"] } as const;
-      try {
-        fact = await attemptFactFromGitHub(app, {
-          repository: patch.repository, pr: result.pr, patch, ...(held === undefined ? {} : { testsAt: held.commit }),
-          readReports: async (runLink, artifact) => {
-            const a = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact, names: NAMES[artifact], ...(token ? { token } : {}) });
-            return a.ok ? a : { ok: false, detail: `${a.reason}: ${a.detail}`.slice(0, 1000) };
-          },
-        });
-      } catch (e) {
-        console.log(`The refused attempt's fact was not gathered: ${(e as Error).message}.`);
-      }
-    }
     const rec = await attemptRecords(app).refused({
       repository: patch.repository, job: patch.job, reason: result.reason, detail: result.detail.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 1000),
       ...(result.pr ? { pr: result.pr } : {}), ...(fact !== undefined ? { fact } : {}), ...(patch.stage === "tests" ? { stage: "tests" } : {}),
@@ -148,6 +184,18 @@ if (result.status !== "merged") {
         closed = `Could not close the refused pull request ${result.pr}: ${(e as Error).message}.`;
       }
       console.log(closed);
+    }
+  }
+  if (result.status === "refused" && result.reason === JOB_WRITER_REFUSALS.ownTestsRandom) {
+    // The code is not judged by tests that say two things of it. The refusal is of the tests: they are held no more (held-tests.ts),
+    // and whoever writes them again is told why.
+    const detail = `${result.detail}. Write tests that say the same each time`.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 1000);
+    const rec = await attemptRecords(app).refused({ repository: patch.repository, job: patch.job, reason: JOB_WRITER_REFUSALS.checkFailed, detail, ...(result.pr ? { pr: result.pr } : {}), stage: "tests" });
+    say(rec.ok ? `${patch.job}'s tests are written again.` : `Did not record that ${patch.job}'s tests fail at random (${rec.reason}): ${rec.detail}`);
+    for (const pr of rec.ok ? [result.pr, held?.pr] : []) {
+      if (pr === undefined) continue;
+      const c = await closePull(app, { repository: patch.repository, pr, body: `Not merged: ${detail}. ${patch.job}'s tests are written again.` });
+      console.log(c.ok ? `Closed ${pr}.` : `Left ${pr} open: ${c.detail}`);
     }
   }
   if (result.status === "refused" && result.reason === JOB_WRITER_REFUSALS.clash) {

@@ -15,7 +15,7 @@
 //   - a job that has used its re-queues is waiting for the owner too (J-115): a send-back resets its count
 //     of refused attempts (src/store/attempts.ts).
 // Tests: tests/J-103/rounds.test.ts.
-import { heldTests } from "../store/held-tests.ts";
+import { acceptedTests } from "../store/held-tests.ts";
 import { randomUUID } from "node:crypto";
 import type { GraphStore } from "../store/graph-store.ts";
 import { ADVICE_RECORD, isEscalated, refusedAttempts } from "../store/attempts.ts";
@@ -150,7 +150,7 @@ export async function reviewHolds(store: GraphStore, jobIds: readonly string[], 
   Promise<{ held: Map<string, Hold>; waiting: WaitingChallenge[] }> {
   const rounds = await countRounds(store, jobIds);
   const held = new Map<string, Hold>();
-  const accepted = await heldTests(store);
+  const accepted = await acceptedTests(store);
   const waiting: WaitingChallenge[] = [];
   for (const job of jobIds) {
     if (tested.has(job) || accepted.has(job)) { held.set(job, HOLDS.tested); continue; }
