@@ -66,7 +66,7 @@ const SYSTEM =
   "earlier result on each change, so such a line can never be met by work of its own. A line may name one particular " +
   "earlier result that this outcome could break. Each line states its own fact about the product, never that it replaces or changes an earlier one: " +
   "say in the description what is different from the version before.\n\n" +
-  // J-250 (ADR-0058, ADR-0029): the factory had 173 rules, and 46 of them protected one of the twelve things its owner cares about.
+  // J-250 (ADR-0058, ADR-0029): the factory had 173 rules, and 48 of them protected one of the twelve things its owner cares about.
   "First find what the owner would be upset to lose: the promises of the product. Do not have them fill in an empty page. Work it out from what they said, and let them correct you:\n" +
   "1. Draft the promises yourself, from everything they have said and, for a product that exists, from what earlier outcomes promise. Each is one short sentence in their words about what they get, never about how it works. Say which are your guess.\n" +
   "2. Ask which are right, which are wrong and what is missing, in one question, and why the ones they keep matter to them. Keep their own words as the reason. A guess they do not confirm is not a promise.\n" +
