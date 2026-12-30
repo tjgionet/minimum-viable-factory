@@ -134,6 +134,13 @@ export const REVIEWER_MAP_RULES = [
   "that asks the owner to decide again what is settled.",
 ].join("\n");
 
+/** J-248 (ADR-0058, ADR-0029): lesson from Pong, whose 12 lines became about 140 locked rules. */
+export const REVIEWER_PROMISE_RULES = [
+  "Each Done when line of this outcome is a promise the owner would be upset to lose, and its \"## Promises\" says why. Look for a",
+  "promise that no criterion would catch breaking. Raise no challenge that asks for a rule beyond the promises, such as how the",
+  "product works or a number the owner did not promise. For a checklist item no promise needs, \"nothing to test: no promise\".",
+].join("\n");
+
 /** J-241 (ADR-0058, ADR-0029): lesson from Pong v4's plan, whose 45 degrees stood beside unbuilt jobs that said 70 (run 52580582704). */
 export const REVIEWER_CHECKLIST_RULES = [
   "Every other rule of the product is listed below, of jobs built and not yet built. All of them must hold together with the",
@@ -207,7 +214,7 @@ export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; chal
     ...(o.planning === undefined ? [] : [{ label: "the locked tests of the older rules in the checklist's pairs", content: (await testsBeside(items, o.planning.index, o.planning.read)) || "(none)" }]),
     { label: "the checklist", content: items.map((i) => `${i.id} ${i.text}`).join("\n") || "(empty)" },
   );
-  const instructions = [REVIEWER_INSTRUCTIONS, ...(/^## Settled\s*$/im.test(o.outcome.text) ? [REVIEWER_MAP_RULES] : []), ...(others.length > 0 ? [REVIEWER_OTHER_JOBS_RULES] : []), ...(o.constraints !== undefined ? [REVIEWER_CONSTRAINT_RULES] : []), ...(o.rules !== undefined ? [REVIEWER_CHECKLIST_RULES] : [])].join("\n");
+  const instructions = [REVIEWER_INSTRUCTIONS, ...(/^## Settled\s*$/im.test(o.outcome.text) ? [REVIEWER_MAP_RULES] : []), ...(/^## Promises\s*$/im.test(o.outcome.text) ? [REVIEWER_PROMISE_RULES] : []), ...(others.length > 0 ? [REVIEWER_OTHER_JOBS_RULES] : []), ...(o.constraints !== undefined ? [REVIEWER_CONSTRAINT_RULES] : []), ...(o.rules !== undefined ? [REVIEWER_CHECKLIST_RULES] : [])].join("\n");
   if (o.planning === undefined) {
     const response = await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, blocks, marker) });
     return checkReview(response.output, jobs.map((j) => j.id), list);
