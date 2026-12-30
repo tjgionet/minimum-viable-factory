@@ -3,6 +3,7 @@
 // already hands the gate; the gate sets each trace's agent version itself (J-107) and records an incomplete trace as a
 // finding, linked to the run and the intent (ADR-0008 point 3). Tests: tests/J-403.
 import { SEARCHER_INSTRUCTIONS, SEARCHER_TOOL } from "../search/variant-search.ts";
+import { LOOK_TOOL, OPERATOR_INSTRUCTIONS, REPORT_TOOL } from "../operator/operate.ts";
 import { createHash, randomUUID } from "node:crypto";
 import type { GraphStore, IntentTrace, RunRecord, TraceCall } from "../store/graph-store.ts";
 import type { ModelRequest, ModelResponse } from "./run.ts";
@@ -97,6 +98,7 @@ export function traceAgentVersion(role: string, modelId: string): string {
   if (role === "design-reviewer") return agentVersion({ role, modelId, instructions: DESIGN_REVIEWER_INSTRUCTIONS, tool: DESIGN_TOOL });
   if (role === "reporter") return agentVersion({ role, modelId, instructions: REPORTER_INSTRUCTIONS, tool: REPORTER_TOOL });
   if (role === "searcher") return agentVersion({ role, modelId, instructions: SEARCHER_INSTRUCTIONS, tool: SEARCHER_TOOL });
+  if (role === "operator") return agentVersion({ role, modelId, instructions: OPERATOR_INSTRUCTIONS, tool: [LOOK_TOOL, REPORT_TOOL] });
   return roleVersion(role as never, modelId);
 }
 

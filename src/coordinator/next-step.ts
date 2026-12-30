@@ -1,7 +1,6 @@
 // J-193 (ADR-0053): what one project needs next, decided by code from its records and its main: an outcome planned, its
 // jobs reviewed, what the review challenged revised, a job built, or a fault searched for. Nothing here calls a model or
 // writes. What waits for the owner is never started. Tests: tests/J-193.
-import { oneTestFindings } from "../proof/one-test.ts";
 import type { FollowUpDecision } from "../console/answer.ts";
 import { PRODUCT_CHECKS } from "../build-job/product-jobs.ts";
 import { alreadyProposed } from "../product-owner/propose-run.ts";
@@ -17,6 +16,7 @@ import { agentWork } from "../store/agent-work.ts";
 import { deliveredJobIds } from "../store/deliveries.ts";
 import { firstVersions } from "../store/first-versions.ts";
 import type { GraphStore } from "../store/graph-store.ts";
+import { mainBlocked } from "./blocked.ts";
 import { frontierJobs } from "./frontier.ts";
 import { stalledSteps, type StepKind } from "./stalled.ts";
 
@@ -100,16 +100,8 @@ export async function nextStep(p: ProjectState): Promise<Step | { none: string }
 
   if (p.graph !== undefined) {
     const ready = await frontierJobs(p.store, PRODUCT_CHECKS, p.now);
-    // Tests that are on main before their code fail there, and fail every other job's code with them. So a job left like that
-    // waits for the owner with all the rest, and no other job's attempts are spent on it.
-    const delivered = new Set(await deliveredJobIds(p.store, PRODUCT_CHECKS));
-    for (const j of await p.store.listNodes({ graph: "prd", kind: "job" })) {
-      if (j.payload?.["history"] === true || delivered.has(j.id) || ready.includes(j.id) || !(await p.tested(j.id))) continue;
-      return { none: `${j.id} has its tests on main and no code, and waits for the owner; nothing else can pass until it is built` };
-    }
-    // J-224: the gate merges no code while a criterion has two tests, and no code can mend that. Pong paid for three builds so.
-    const twice = ready.length > 0 ? await oneTestFindings(p.store) : [];
-    if (twice.length > 0) return { none: `no code can merge until the tests are mended, which waits for the owner: ${twice.join("; ").slice(0, 600)}` };
+    const blocked = await mainBlocked(p, ready);
+    if (blocked !== undefined) return { none: blocked.why };
     if (ready.length > 0) return go("build");
   }
   // An outcome the owner went past, by having a later one planned, is not planned any more.

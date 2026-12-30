@@ -15,7 +15,11 @@ import { mandateStatus } from "../proof/tree.ts";
 import { monthBudget, type BudgetApproval } from "../run/month-budget.ts";
 import { lastDecision, parseRunsDecisions, type RunsDecision } from "../run/runs-control.ts";
 import { openReplacements } from "../planning/replacements.ts";
-import { stalledSteps } from "../coordinator/stalled.ts";
+import { mainBlocked } from "../coordinator/blocked.ts";
+import { ROLES, stalledSteps } from "../coordinator/stalled.ts";
+import { blockedCause, costOfGoingOn, stalledCause } from "../operator/stuck.ts";
+import { operatorReports } from "../store/operator-reports.ts";
+import { runRole } from "../store/run-id.ts";
 import { openFindings, waitingJobs, type Finding } from "../reviewer/waiting.ts";
 
 export interface Entry extends Question {
@@ -26,8 +30,9 @@ export interface Entry extends Question {
   evidence: { text: string; url?: string; /** A model wrote it (J-229). */ by?: "ai" }[];
   answers: readonly AnswerKind[];
 }
+type Evidence = Entry["evidence"];
 /** J-196: one project's findings, for the owner to answer in one go. */
-export interface Together { project: string; findings: (Finding & { title: string })[] }
+export interface Together { project: string; findings: (Finding & { title: string; /** J-242: what the operator found of its job. */ cause?: Evidence })[] }
 export interface Mailbox { entries: Entry[]; /** Only when there are any. */ together?: Together[]; /** Projects that could not be read. */ unread: string[]; /** J-193: each project's automatic runs, for the owner to stop or start. Nothing waits for these. */ controls?: Entry[] }
 
 /** The factory's mandates, who may waive each, and the waivers there are. */
@@ -83,7 +88,8 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
       const runs = await store.listRuns();
       const m = monthBudget({ product: project, budgets, runs, ...(table === undefined ? {} : { tableUsd: table }), now });
       // J-194: the last run this month, if the budget stopped it, needs this much for its next call.
-      const last = runs.filter((r) => r.startedAt.toISOString().startsWith(month)).sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0];
+      // The operator has a budget of its own (J-242).
+      const last = runs.filter((r) => runRole(r.runId) !== "operator" && r.startedAt.toISOString().startsWith(month)).sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0];
       const needs = last?.cap === "budget" ? last.needsUsd ?? 0 : 0;
       if (m.budget === undefined || m.left <= 0 || m.left < needs) {
         out.push(entry({ kind: "budget", project, subject: month }, [m.budget ?? null, m.spent], {
@@ -98,13 +104,32 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
       const met = (evidence: Entry["evidence"]): Entry["evidence"] => (map === undefined ? evidence : [...evidence, ...touches(map, evidence.map((e) => e.text).join("\n")).map((l) => ({ text: `From the map: ${l}` }))]);
       const jobs = (await store.listNodes({ graph: "prd", kind: "job" })).filter((j) => j.payload?.["history"] !== true);
       const ids = jobs.map((j) => j.id), tested = async (job: string) => (await source.hasTests?.(job)) === true;
-      const findings = await openFindings(store, ids, tested);
-      for (const w of await waitingJobs(store, ids, tested)) {
-        out.push(entry({ kind: "job", project, subject: w.job, waiting: w.id }, w.id, {
+      const findings: Together["findings"] = (await openFindings(store, ids, tested)).map((f) => ({ ...f, title: jobs.find((j) => j.id === f.job)?.title ?? "" }));
+      // J-242 (ADR-0056 point 3): what the operator found is told in the question that is open already, so there is one. Its new key
+      // has the owner told once more, now that the question says why. What it writes answers nothing.
+      const reports = await operatorReports(store);
+      const told = (e: Entry, cause: string, roles: readonly string[]): Entry => {
+        const r = reports.find((x) => x.cause === cause);
+        if (r === undefined) return e;
+        if (r.found === undefined) return { ...e, evidence: [{ text: `The operator could not tell why. It would have to see: ${r.missing}`, by: "ai" }, ...e.evidence] };
+        const usd = costOfGoingOn(runs, roles), { why, proposal, touches } = r.found;
+        return {
+          ...e, key: `${e.key}:${cause}`, blocked: `${e.blocked} ${usd === undefined ? "What going on costs is not known: no such run is recorded." : `Going on costs about ${dollars(usd)}, by what the last runs cost.`}`,
+          evidence: [{ text: `Why: ${why}`, by: "ai" }, { text: `Proposed: ${proposal}`, by: "ai" }, ...(touches.length === 0 ? [] : [{ text: `It also touches: ${touches.join("; ")}`, by: "ai" as const }]), { text: `The operator read ${r.read.length === 0 ? "only what is below" : r.read.join("; ")}.` }, ...e.evidence],
+        };
+      };
+      const waits = await waitingJobs(store, ids, tested);
+      for (const w of waits) {
+        const found = reports.find((r) => r.cause === w.id)?.found;
+        for (const f of findings.filter((x) => found !== undefined && x.job === w.job)) {
+          f.cause = [{ text: `Why: ${found!.why}`, by: "ai" }, { text: `Proposed: ${found!.proposal}`, by: "ai" }];
+          if (f.kind === "attempts") f.suggested = found!.words;
+        }
+        out.push(told(entry({ kind: "job", project, subject: w.job, waiting: w.id }, w.id, {
           title: `${w.job} waits for you: ${jobs.find((j) => j.id === w.job)?.title ?? ""}`,
           blocked: w.why === "used-its-attempts" ? "No agent tries it again until you send it back with what to do differently." : "It is not built until you send it back for one more round, with a reason.",
           evidence: met(w.evidence),
-        }));
+        }), w.id, w.why === "used-its-attempts" ? ROLES.build : [...ROLES.revise, ...ROLES.review]));
       }
       // J-211 (ADR-0052): what the records show of a fault, until the owner accepts it as work or dismisses it.
       // J-228: one entry for one fault. An answer to one of its follow-ups settles those known on that day; a later one is new.
@@ -128,13 +153,20 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
       }
       // J-193 (ADR-0053): a step that was paid for again and again and recorded nothing is not started again by the factory.
       for (const s of await stalledSteps(store)) {
-        out.push(entry({ kind: "stalled", project, subject: s.step }, s.runs, {
+        out.push(told(entry({ kind: "stalled", project, subject: s.step }, s.runs, {
           title: `The factory stopped: ${s.step} ran ${s.runs.length} times and recorded nothing`,
           blocked: "It starts this step no more by itself. Once what is wrong is mended, start the step by hand in GitHub: the factory goes on after it.",
           evidence: s.runs.map((r) => ({ text: "A run that recorded nothing.", url: r.split("#")[0]! })),
-        }));
+        }), stalledCause(s), ROLES[s.step]));
       }
-      if (findings.length > 0) together.push({ project, findings: findings.map((f) => ({ ...f, title: jobs.find((j) => j.id === f.job)?.title ?? "" })) });
+      // J-242: what stops every job at once was said only in the run's summary.
+      const blocked = await mainBlocked({ store, tested, now });
+      if (blocked !== undefined && !waits.some((w) => w.job === blocked.job)) {
+        out.push(told(entry({ kind: "stalled", project, subject: "main" }, blocked, {
+          title: "Nothing more can be built", blocked: "The factory builds nothing for it until this is mended.", evidence: [{ text: `${blocked.why[0]!.toUpperCase()}${blocked.why.slice(1)}.` }],
+        }), blockedCause(blocked), ROLES.build));
+      }
+      if (findings.length > 0) together.push({ project, findings });
       return out;
     } catch (e) {
       s.failed(e);
@@ -191,7 +223,7 @@ export async function tellOwner(o: { mailbox: Mailbox; told: Told; send(subject:
     try {
       // SNS takes a subject of ASCII letters, under 100 of them. The rest is on the console's own page, behind the sign-in.
       await o.send(`Factory: ${e.project} waits for you (${e.subject})`.replace(/[^\x20-\x7e]/g, "?").slice(0, 99),
-        `${e.project}\n${e.kind === "mandate" ? `A requirement is not met: ${e.subject}` : e.kind === "budget" ? `The budget for ${e.subject} needs your decision` : e.kind === "follow-up" ? "A fault was found that may need follow-up work" : e.kind === "stalled" ? "The factory stopped, because a step did nothing each time" : e.kind === "replacement" ? "A new rule would replace an old one, and waits for your yes" : `${e.subject} waits for your decision`}\n\nSee the evidence and answer it in the console:\n${o.url}?view=${forOutcomeOwner(e) ? `owner&project=${encodeURIComponent(e.project)}` : "manager"}\n`);
+        `${e.project}\n${e.kind === "mandate" ? `A requirement is not met: ${e.subject}` : e.kind === "budget" ? `The budget for ${e.subject} needs your decision` : e.kind === "follow-up" ? "A fault was found that may need follow-up work" : e.kind === "stalled" ? e.subject === "main" ? "The factory stopped, because nothing more can be built" : "The factory stopped, because a step did nothing each time" : e.kind === "replacement" ? "A new rule would replace an old one, and waits for your yes" : `${e.subject} waits for your decision`}${/:[0-9a-f]{32}$/.test(e.key) ? "\nThe operator found why, and says what would mend it." : ""}\n\nSee the evidence and answer it in the console:\n${o.url}?view=${forOutcomeOwner(e) ? `owner&project=${encodeURIComponent(e.project)}` : "manager"}\n`);
     } catch (error) {
       unsent.push(e.key);
       o.log(JSON.stringify({ fn: "front", outcome: "error", reason: "tell_failed", error: error instanceof Error ? error.name : "unknown" }));

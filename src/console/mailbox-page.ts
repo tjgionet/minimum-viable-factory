@@ -36,7 +36,7 @@ function renderTogether(t: Together, link: (url: string) => string): string {
   };
   return `<form data-together="${escape(t.project)}"${t.findings.some((f) => f.kind !== "advice") ? "" : " data-tip"}>${t.findings.some((f) => f.kind !== "advice") ? `<span class="is" data-tone="need">Needs your answer</span>` : ""}<h3>${escape(shortName(t.project))}: answer its questions together</h3>` +
     `<p>Each answer is a suggestion made from the finding. Change it, or dismiss the finding and say why. A job goes back once all its findings are answered.</p>` +
-    jobs.map((j) => { const of = t.findings.filter((f) => f.job === j); return `<h4>${escape(`${j}: ${of[0]!.title}`)}${of[0]!.kind === "advice" ? " (still being tried)" : ""}</h4><ul>${of.map(finding).join("")}</ul>`; }).join("") +
+    jobs.map((j) => { const of = t.findings.filter((f) => f.job === j); return `<h4>${escape(`${j}: ${of[0]!.title}`)}${of[0]!.kind === "advice" ? " (still being tried)" : ""}</h4>${of[0]!.cause === undefined ? "" : `<ul>${of[0]!.cause.map((c) => `<li data-by="ai">${by("ai")}${escape(c.text)}</li>`).join("")}</ul>`}<ul>${of.map(finding).join("")}</ul>`; }).join("") +
     `<button type="submit">Show the change</button><div data-change hidden><p>This will be added to <span data-path></span>:</p><pre></pre><button type="button">Confirm them all</button></div><p data-said aria-live="polite"></p></form>`;
 }
 

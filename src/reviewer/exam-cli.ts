@@ -1,5 +1,5 @@
 // node src/reviewer/exam-cli.ts <a clone of the product> [the case's name]
-// Gives the reviewer its exam (J-242): reviews each case's plan as it was at its commit, with the instructions, constraints and
+// Gives the reviewer its exam (J-241): reviews each case's plan as it was at its commit, with the instructions, constraints and
 // model this checkout has, and prints the grades. A person starts it; nothing does so by itself (ADR-0053). It writes nothing.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
