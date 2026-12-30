@@ -93,7 +93,7 @@ export async function readMailbox(s: MailboxSource, now: Date): Promise<Mailbox>
         }));
       }
 
-      // J-239 (ADR-0055 point 4): a conflict is shown with everything it meets, from the project's latest map.
+      // J-239 (ADR-0058 point 5): a conflict is shown with everything it meets, from the project's latest map.
       const map = (rules.outcomes ?? []).filter((x) => outcomeRepository(x.text)?.toLowerCase() === project.toLowerCase() && /^## Map\s*$/im.test(x.text)).at(-1)?.text;
       const met = (evidence: Entry["evidence"]): Entry["evidence"] => (map === undefined ? evidence : [...evidence, ...touches(map, evidence.map((e) => e.text).join("\n")).map((l) => ({ text: `From the map: ${l}` }))]);
       const jobs = (await store.listNodes({ graph: "prd", kind: "job" })).filter((j) => j.payload?.["history"] !== true);

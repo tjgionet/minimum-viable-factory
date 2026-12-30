@@ -1,4 +1,4 @@
-// J-241 (ADR-0055, ADR-0042, ADR-0029): what the reviewer answers one by one, listed by code: each entry of the outcome's map, and
+// J-241 (ADR-0058, ADR-0042, ADR-0029): what the reviewer answers one by one, listed by code: each entry of the outcome's map, and
 // each pair of rules about the same thing. A plan of Pong passed with a 45° limit beside older jobs, not yet built, that said
 // 70°: the reviewer had not been shown them. Pure. Tests: tests/J-241.
 import { namedBy, type CriterionNode } from "../planning/criteria.ts";

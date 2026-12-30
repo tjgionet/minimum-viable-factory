@@ -109,7 +109,7 @@ export async function nextStep(p: ProjectState): Promise<Step | { none: string }
   const waiting = p.outcomes.slice(planned.lastIndexOf(true) + 1)[0];
   if (waiting !== undefined) {
     const text = p.approved?.(waiting)?.text, why = text === undefined ? undefined : mapProblem(waiting, text);
-    return why === undefined ? go("plan", waiting) : { none: `${waiting} is not planned until its map is settled (ADR-0055): ${why}` };
+    return why === undefined ? go("plan", waiting) : { none: `${waiting} is not planned until its map is settled (ADR-0058): ${why}` };
   }
   if (await nextFault(p.store, { product: p.product, decided: p.decided }) !== undefined) return go("search");
   return { none: "nothing is left to do, or what is left waits for the owner" };

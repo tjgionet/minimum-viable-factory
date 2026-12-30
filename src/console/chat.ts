@@ -65,7 +65,7 @@ const SYSTEM =
   "earlier result on each change, so such a line can never be met by work of its own. A line may name one particular " +
   "earlier result that this outcome could break. Each line states its own fact about the product, never that it replaces or changes an earlier one: " +
   "say in the description what is different from the version before.\n\n" +
-  // J-239 (ADR-0055): Pong's rules were approved twice, and built, before anyone saw that a game nobody plays is won.
+  // J-239 (ADR-0058): Pong's rules were approved twice, and built, before anyone saw that a game nobody plays is won.
   "Before you call an outcome ready, map its rules with the owner. The map covers the whole product, what earlier outcomes made included, not only what is new. It has two lists at the end of the file, in exactly this form:\n" +
   "## Map\n- <a thing that can change>: <every rule that controls it>\n\n## Settled\n- <a conflict, a gap or a side effect>. Decided: <what the owner decided>\nTrial: <what the owner tried, or why nothing had to be tried>\n\n" +
   "List each thing that can change, such as a speed, a count, a position, a score or what the screen shows, by one name used everywhere. Say what a measure is measured along, from and to. Then look where the rules meet:\n" +

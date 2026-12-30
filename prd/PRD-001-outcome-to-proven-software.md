@@ -582,11 +582,11 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found with Pong v3 (run 52528328518, 2026-12-29): the tests accepted for J-18 had a type error of their own. The code may not change them, so no code could pass, and a paid try was lost.
 - Test: tests whose own file fails the product's type check are refused with the error, and the next try is shown it; an error that only the missing code causes does not refuse them.
 
-### J-239 An outcome is mapped before it is planned (ADR-0055, ADR-0029)
+### J-239 An outcome is mapped before it is planned (ADR-0058, ADR-0029)
 - The owner, 2026-12-29, on Pong: "This proves the need to really understand the problem space and the solution space before we start building", and "I want all initiatives to win from this learning."
 - Test: the conversation is told to map the whole product before it calls an outcome ready: each thing that can change and what controls it, every pair of rules, each extreme in numbers, events that happen together, what happens if the person does nothing or leaves, and what differs between devices; it tells the owner the side effects of a choice before saving it, and offers something to try where a rule must be felt; an outcome with no map, or with an entry the owner has not settled, cannot be approved, and is not planned; one approved before this still can be; a conflict raised by a review or a build is shown to the owner with every other entry it touches.
 
-### J-241 A plan is reviewed item by item, and the review has an exam (ADR-0055, ADR-0029)
+### J-241 A plan is reviewed item by item, and the review has an exam (ADR-0058, ADR-0029)
 - Found with Pong v4 (run 52580582704, 2026-12-29): the plan said 45° beside jobs not yet built that said 70°, had no rule for entries of its map, and could fail an older test. The reviewer had been shown none of it, and a person found it. The owner: more should be caught "during that step rather than hoping the orchestrator catches it".
 - Test: the reviewer sees every other rule of the product, of jobs built or not, and the locked test of each older rule set beside a new one; code sets each new rule beside those most like it, first those with another amount in the same unit; a clash, or an entry of the map with no rule, becomes a challenge, and a review that leaves an item unanswered twice is refused; a plan that names no rule for an entry of the map is refused and mended; a review of a plan with known faults is graded by code, which says what it found, what it missed and what else it raised.
 
@@ -607,6 +607,18 @@ Sonnet 5.6 refuses a request that forces a tool, always thinks before it answers
 
 ### J-246 A builder is not shown the tests of jobs that wait (ADR-0054, ADR-0031)
 Tests that were accepted wait for their job's code. A builder reads its own job's waiting tests, and never another job's: those are not on main, their code is not there, and a builder told that all tests must pass builds the other jobs too. Pong's J-22 did that for J-23 and J-15, twice, and broke the keys.
+
+### J-249 A first version's tests are shown to catch a broken promise (ADR-0058, ADR-0039)
+- A project may start with code. The gate takes its first version once its checks pass and, for each promise, its test has failed on a copy that breaks it; until then nothing is planned for it.
+- Test: a first version with a test that passes on every broken copy is refused, naming the promise; one whose tests each fail on theirs is recorded as delivered, with those runs as evidence; a later job's tests must still fail before its code.
+
+### J-248 The key promises are found before any test is written (ADR-0058, ADR-0029)
+- The lesson is Pong, whose 12 lines became about 140 rules. Before an outcome can be approved, each of its lines is put to three questions: would the owner be upset to lose it, does it have one meaning, and does another line say the same or does it only say how the product works? The owner sees each doubt with a simpler wording to choose. The planner writes one criterion for a promise, unless one test cannot check it.
+- Test: an outcome with a doubt the owner has not answered cannot be approved, and one with all answered can, whatever its number of lines; the conversation's and the planner's instructions say it, and that what is no promise is a concept.
+
+### J-247 A new project starts with something to use (ADR-0058, ADR-0029)
+- The console's conversation about a new product asks who it is for, how it should feel, what must never happen, and whether a mistake would be costly, before it writes any line of an outcome. It asks for a version to use, and writes the promises from what the owner says about it.
+- Test: the instructions say so; an outcome for a product with no code cannot be approved until it names the version the owner liked, or says that a mistake is costly and what was tried.
 
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.

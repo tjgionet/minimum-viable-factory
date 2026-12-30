@@ -127,14 +127,14 @@ export const REVIEWER_REPLACES_RULES = [
   "Do raise one where a criterion contradicts a locked test and replaces nothing: it must name what it replaces.",
 ].join("\n");
 
-/** J-239 (ADR-0055, ADR-0029): lesson from Pong, whose plans held rules that undid each other. */
+/** J-239 (ADR-0058, ADR-0029): lesson from Pong, whose plans held rules that undid each other. */
 export const REVIEWER_MAP_RULES = [
   "Each line of the outcome's \"## Settled\" is a decision the owner has made. Raise a challenge on a criterion that contradicts",
   "one, quoting the line, and on two criteria that cannot both hold, naming each thing of the \"## Map\" they are about. Raise none",
   "that asks the owner to decide again what is settled.",
 ].join("\n");
 
-/** J-241 (ADR-0055, ADR-0029): lesson from Pong v4's plan, whose 45 degrees stood beside unbuilt jobs that said 70 (run 52580582704). */
+/** J-241 (ADR-0058, ADR-0029): lesson from Pong v4's plan, whose 45 degrees stood beside unbuilt jobs that said 70 (run 52580582704). */
 export const REVIEWER_CHECKLIST_RULES = [
   "Every other rule of the product is listed below, of jobs built and not yet built. All of them must hold together with the",
   "rules under review. What one of them covers is not missing. A criterion may be checked by one test with a table of a few",

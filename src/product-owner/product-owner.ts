@@ -424,14 +424,14 @@ export const PRODUCT_OWNER_TAG_RETRY_RULES = [
   "lowercase letters, digits, spaces and hyphens, 60 characters at most, and N is a Done when line, counted from 1.",
 ].join("\n");
 
-/** J-239 (ADR-0055, ADR-0029): lesson from Pong, whose plans held rules that undid each other. */
+/** J-239 (ADR-0058, ADR-0029): lesson from Pong, whose plans held rules that undid each other. */
 export const PRODUCT_OWNER_MAP_RULES = [
   "The outcome's \"## Map\" says what can change and what controls it, by the names to use. Each line of its \"## Settled\" is a",
   "decision the owner has made: no criterion may contradict one, and one that no Done when line covers is said in a criterion",
   "of the job it concerns, which serves the closest line.",
 ].join("\n");
 
-/** J-241 (ADR-0055, ADR-0029): lesson from Pong v4's plan (run 52580582704), which had no rule for four entries of its map. */
+/** J-241 (ADR-0058, ADR-0029): lesson from Pong v4's plan (run 52580582704), which had no rule for four entries of its map. */
 export const PRODUCT_OWNER_COVER_RULES = [
   "Each entry of the map is listed below under an ID. Add one more field to your answer, \"covers\", that names for each ID the",
   "criteria that check it, new or live: {\"S1\": \"J-4#2, J-9#1\", \"M1\": \"J-2#3\"}, where J-4#2 is the second criterion of J-4.",

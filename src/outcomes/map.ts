@@ -1,4 +1,4 @@
-// J-239 (ADR-0055): the map in an outcome's file: what can change and what controls it, each place where the rules meet with
+// J-239 (ADR-0058): the map in an outcome's file: what can change and what controls it, each place where the rules meet with
 // what the owner decided, and what was tried. Pure, so the console, the gate and the planner check the same thing.
 // Tests: tests/J-239.
 //   ## Map
@@ -7,7 +7,7 @@
 //   - <a conflict, a gap or a side effect>. Decided: <what the owner decided>
 //   Trial: <what the owner tried, or why nothing had to be>
 
-/** Approved before ADR-0055. Their next versions are mapped. */
+/** Approved before ADR-0058. Their next versions are mapped. */
 const BEFORE: ReadonlySet<string> = new Set([
   "pong-game", "pong-game-v2", "pong-game-v3", "tic-tac-toe", ...[2, 3, 4, 5, 6, 7, 8].map((n) => `tic-tac-toe-v${n}`),
 ].map((n) => `outcomes/${n}.md`));
@@ -50,7 +50,7 @@ export function mapProblem(file: string, text: string): string | undefined {
   return undefined;
 }
 
-/** The entries of the map that share a thing with these words (ADR-0055 point 4). */
+/** The entries of the map that share a thing with these words (ADR-0058 point 5). */
 export function touches(text: string, words: string): string[] {
   const m = readMap(text), has = (s: string, name: string) => s.toLowerCase().includes(name.toLowerCase());
   const named = m.things.filter((t) => t.name !== "" && has(words, t.name));

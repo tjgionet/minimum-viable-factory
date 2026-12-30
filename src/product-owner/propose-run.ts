@@ -14,7 +14,7 @@ export const PROPOSE_REFUSALS = {
   badOutcomePath: "bad_outcome_path",
   alreadyProposed: "already_proposed",
   capReached: "cap_reached",
-  /** J-239 (ADR-0055): its rules are not mapped and settled. */
+  /** J-239 (ADR-0058): its rules are not mapped and settled. */
   notMapped: "not_mapped",
 } as const;
 type ProposeRefusal = (typeof PROPOSE_REFUSALS)[keyof typeof PROPOSE_REFUSALS];
