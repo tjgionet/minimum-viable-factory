@@ -7,7 +7,7 @@ import type { GraphStore } from "./graph-store.ts";
 export const OPERATOR_REPORT = "operator-report";
 /** Where what would mend it belongs. */
 export const PLACES = ["plan", "tests", "code", "factory", "owner"] as const;
-export interface Found { why: string; proposal: string; place: (typeof PLACES)[number]; /** Words the owner may send the job back with. */ words: string; touches: string[] }
+export interface Found { why: string; proposal: string; place: (typeof PLACES)[number]; /** Words the owner may send the job back with. */ words: string; touches: string[]; /** J-253: the test's own lines that show it is wrong, found in it by code. */ lines?: string }
 export interface OperatorReport {
   cause: string;
   title: string;
@@ -31,7 +31,7 @@ export function checkOperatorReport(v: unknown): OperatorReport {
   if (!list(r.read, 200, 700)) bad("what was read");
   if (r.found === undefined) return words(r.missing, 500) ? r : bad("what is missing");
   const f = r.found;
-  if (!keys(f, "place,proposal,touches,why,words") || !words(f.why, 1000) || !words(f.proposal, 1000) || !words(f.words, 1000) || !PLACES.includes(f.place) || !list(f.touches, 20, 300)) bad("what was found");
+  if ((!keys(f, "place,proposal,touches,why,words") && !(keys(f, "lines,place,proposal,touches,why,words") && words(f.lines, 1000))) || !words(f.why, 1000) || !words(f.proposal, 1000) || !words(f.words, 1000) || !PLACES.includes(f.place) || !list(f.touches, 20, 300)) bad("what was found");
   return r;
 }
 
