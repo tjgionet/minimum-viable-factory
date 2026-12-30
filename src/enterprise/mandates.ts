@@ -42,25 +42,31 @@ export const MANDATE_CHECKS: Readonly<Record<string, (files: readonly ProductFil
   },
 };
 
+/** J-263: the checks whose answer code has to ask for outside the product's files, and the caller gives. */
+export const ASKED_CHECKS: ReadonlySet<string> = new Set(["packages-verified"]);
+export const KNOWN_CHECKS: ReadonlySet<string> = new Set([...Object.keys(MANDATE_CHECKS), ...ASKED_CHECKS]);
+
 /** Every enterprise mandate under dir, with its criteria and concepts; a malformed one throws. */
 export function readEnterpriseMandates(dir: string): EnterpriseMandate[] {
   if (!existsSync(dir)) return [];
   const out: EnterpriseMandate[] = [];
-  const known = new Set(Object.keys(MANDATE_CHECKS));
   for (const folder of readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()) {
     const file = join(dir, folder, "requirement.json");
     if (!existsSync(file)) continue;
-    out.push(parseRequirement(folder, readFileSync(file, "utf8"), known));
+    out.push(parseRequirement(folder, readFileSync(file, "utf8"), KNOWN_CHECKS));
   }
   return out;
 }
 
-/** Runs each in-force mandate's criteria checks over a product's files. */
-export function runMandateChecks(mandates: readonly EnterpriseMandate[], files: readonly ProductFile[]): { criterion: string; mandate: string; passed: boolean; detail: string }[] {
+/** Runs each in-force mandate's criteria checks over a product's files. asked: the answers of ASKED_CHECKS; one with none is left out. */
+export function runMandateChecks(mandates: readonly EnterpriseMandate[], files: readonly ProductFile[], asked: ReadonlyMap<string, CheckResult> = new Map()): { criterion: string; mandate: string; passed: boolean; detail: string }[] {
   const out: { criterion: string; mandate: string; passed: boolean; detail: string }[] = [];
   for (const m of mandates) {
     if (m.status !== "in-force") continue;
-    for (const c of m.criteria) out.push({ criterion: c.id, mandate: m.id, ...MANDATE_CHECKS[c.check]!(files) });
+    for (const c of m.criteria) {
+      const r = ASKED_CHECKS.has(c.check) ? asked.get(c.check) : MANDATE_CHECKS[c.check]!(files);
+      if (r !== undefined) out.push({ criterion: c.id, mandate: m.id, ...r });
+    }
   }
   return out;
 }
