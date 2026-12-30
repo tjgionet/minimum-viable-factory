@@ -1,9 +1,10 @@
-// A Model that calls Bedrock's Converse through the AWS CLI already on GitHub's runners (ADR-0012, ADR-0017).
+// A Model that calls Bedrock's Converse through the AWS CLI already on GitHub's runners (ADR-0012, ADR-0057).
 // The factory takes on no package for this. The request, prompt included, goes in a private temporary file,
 // never on the CLI's command line. The job's AWS credentials come from GitHub OIDC (factory-agents). Each reply's usage is
 // priced from Bedrock's reported tokens. A reply cut off at its token limit is an error, never a partial output.
-// Tests: tests/J-102/product-owner-workflow.test.ts.
+// Tests: tests/J-102/product-owner-workflow.test.ts, tests/J-245/sonnet-5-6.test.ts.
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +16,7 @@ export type Exec = (args: string[], request: string) => { status: number | null;
 /** The AWS CLI arguments for Converse. awsExec adds the request file. */
 export function converseArgs(region: string): string[] {
   // The CLI waits 60 s for a reply by default; a build reply that writes whole files can take minutes.
-  return ["bedrock-runtime", "converse", "--region", region, "--output", "json", "--cli-read-timeout", "600"];
+  return ["bedrock-runtime", "converse", "--region", region, "--output", "json", "--cli-read-timeout", "900"];
 }
 
 /**
@@ -71,23 +72,45 @@ const imageBlocks = (images: readonly { format: "png"; bytes: Uint8Array }[] | u
 /** More than Claude counts for one image, whatever its size, and for what Bedrock adds around a request, such as its tool instructions. */
 const IMAGE_TOKENS = 5_000, AROUND_TOKENS = 2_000;
 
+/** Models that think before every answer, cannot be forced to call a tool, and refuse a conversation whose earlier turns changed (J-245, ADR-0057). */
+const ALWAYS_THINKS: ReadonlySet<string> = new Set(["us.anthropic.claude-sonnet-5-6"]);
+/** What such a model may think, beside the answer the caller leaves room for: Bedrock counts both against maxTokens. */
+const THINKING_TOKENS = 24_000;
+/** The name of the call that stands for an answer that called no tool. Its turn is answered, and asked again, like any other. */
+const NO_TOOL = "plain_text";
+
 export function bedrockCliModel(o: { modelId: string; region: string; maxTokens: number; tool?: ForcedTool; exec?: Exec }): Model {
   costUsd(o.modelId, 0, 0); // throws now, before any call, if the model has no price
   const exec = o.exec ?? awsExec();
+  const thinks = ALWAYS_THINKS.has(o.modelId.slice(o.modelId.lastIndexOf("/") + 1));
+  const maxTokens = o.maxTokens + (thinks ? THINKING_TOKENS : 0);
+  // What such a model said, thinking included, by its first call's id; and what a turn was told beside its tool results.
+  // Both go back exactly as they were in every later request of the conversation.
+  const said = new Map<string, unknown[]>();
+  const told = new Map<string, string>();
   const converse = (request: ModelRequest) => {
     // J-113 (ADR-0031): a request with tools is one turn of a tool-use conversation; the turns so far follow the prompt.
     const tools = request.tools;
     const turns = request.turns ?? [];
-    const toolConfig = tools !== undefined
+    const forced = request.choice !== undefined && request.choice !== "any" ? request.choice : undefined;
+    const turnKey = (turns: readonly { calls: readonly ToolCall[] }[]) => (turns.length === 0 ? `prompt ${request.prompt}` : `call ${turns.at(-1)!.calls[0]?.id}`);
+    if (thinks && tools !== undefined && forced !== undefined) told.set(turnKey(turns), `This is your last turn: call ${forced} now.`);
+    const note = (upTo: number) => { const t = told.get(turnKey(turns.slice(0, upTo))); return tools === undefined || t === undefined ? [] : [{ text: t }]; };
+    const ask = !thinks ? [] : tools !== undefined ? [{ text: "Answer every turn by calling your tools. What you write outside a call is not read." }]
+      : o.tool !== undefined ? [{ text: `Answer by calling ${o.tool.name}, once. What you write outside the call is not read.` }] : [];
+    const auto = { auto: {} };
+    const toolConfig = thinks && tools !== undefined ? { tools: tools.map(toolSpec), toolChoice: auto }
+      : thinks && o.tool !== undefined ? { tools: [toolSpec(o.tool)], toolChoice: auto }
+      : tools !== undefined
       ? { tools: tools.map(toolSpec), toolChoice: request.choice === undefined || request.choice === "any" ? { any: {} } : { tool: { name: request.choice } } }
       : o.tool === undefined ? undefined : { tools: [toolSpec(o.tool)], toolChoice: { tool: { name: o.tool.name } } };
     const messages: { role: string; content: unknown[] }[] = [{ role: "user", content: [
         { text: request.prompt },
         // Images follow the text, in order; the CLI's JSON input carries their bytes as base64 (J-109).
-        ...imageBlocks(request.images),
-      ] }, ...(tools === undefined ? [] : turns.flatMap((t) => [
-        { role: "assistant", content: t.calls.map((c) => ({ toolUse: { toolUseId: c.id, name: c.name, input: c.input } })) },
-        { role: "user", content: t.results.map((r) => ({ toolResult: { toolUseId: r.id, content: [{ text: r.text }, ...imageBlocks(r.images)], ...(r.error === true ? { status: "error" } : {}) } })) },
+        ...imageBlocks(request.images), ...ask, ...note(0),
+      ] }, ...(tools === undefined ? [] : turns.flatMap((t, i) => [
+        { role: "assistant", content: said.get(t.calls[0]?.id ?? "") ?? t.calls.map((c) => ({ toolUse: { toolUseId: c.id, name: c.name, input: c.input } })) },
+        { role: "user", content: [...t.calls[0]?.name === NO_TOOL ? [{ text: "You called no tool. Call one now." }] : t.results.map((r) => ({ toolResult: { toolUseId: r.id, content: [{ text: r.text }, ...imageBlocks(r.images)], ...(r.error === true ? { status: "error" } : {}) } })), ...note(i + 1)] },
       ]))];
     // ADR-0034: a turn of a conversation (tools offered, none forced) caches the conversation so far, after the last
     // block of its last user message, and reads what the previous turn cached, after the user message before it.
@@ -99,7 +122,7 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
     const input = JSON.stringify({
       modelId: o.modelId,
       messages,
-      inferenceConfig: { maxTokens: o.maxTokens },
+      inferenceConfig: { maxTokens },
       ...(toolConfig === undefined ? {} : { toolConfig }),
     });
     return { tools, toolConfig, input };
@@ -108,7 +131,7 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
   const mostUsd = (request: ModelRequest): number => {
     const images = [...(request.images ?? []), ...(request.turns ?? []).flatMap((t) => t.results.flatMap((r) => r.images ?? []))];
     const bytes = Buffer.byteLength(converse(request).input, "utf8") - images.reduce((n, i) => n + 4 * Math.ceil(i.bytes.length / 3), 0);
-    return costUsd(o.modelId, 0, o.maxTokens, { readTokens: 0, writeTokens: bytes + images.length * IMAGE_TOKENS + AROUND_TOKENS });
+    return costUsd(o.modelId, 0, maxTokens, { readTokens: 0, writeTokens: bytes + images.length * IMAGE_TOKENS + AROUND_TOKENS });
   };
   const model = async (request: ModelRequest): Promise<ModelResponse> => {
     const { tools, toolConfig, input } = converse(request);
@@ -123,7 +146,10 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
       throw new Error("Bedrock's reply was not JSON");
     }
     const expected = toolConfig === undefined ? "end_turn" : "tool_use";
-    if (reply?.stopReason !== expected) {
+    const content: unknown[] = Array.isArray(reply?.output?.message?.content) ? reply.output.message.content : [];
+    // An answer in words where a tool was asked for: in a conversation it is a turn, answered like the others.
+    const inWords = thinks && tools !== undefined && reply?.stopReason === "end_turn" && content.some((c: any) => typeof c?.text === "string" && c.text.trim() !== "");
+    if (reply?.stopReason !== expected && !inWords) {
       // The call was made and billed: its usage goes with the error (kit E12).
       let usage: { tokens: number; costUsd: number } | undefined;
       const inT = Number(reply?.usage?.inputTokens), outT = Number(reply?.usage?.outputTokens);
@@ -134,10 +160,12 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
       }
       throw new ModelCallError(`Bedrock's reply stopped with ${String(reply?.stopReason)}, not ${expected}`, usage);
     }
-    const content: unknown[] = Array.isArray(reply?.output?.message?.content) ? reply.output.message.content : [];
     let text: string;
     let calls: ToolCall[] | undefined;
-    if (tools !== undefined) {
+    if (inWords) {
+      calls = [{ id: `${NO_TOOL}-${randomUUID()}`, name: NO_TOOL, input: {} }];
+      text = "";
+    } else if (tools !== undefined) {
       // Every call is read, in order; each must name a tool offered and carry an object. Any text beside them is ignored.
       calls = [];
       for (const u of content.map((c: any) => c?.toolUse).filter((u: any) => u !== undefined)) {
@@ -160,6 +188,7 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
       if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Error(`${o.tool.name}'s input is not an object`);
       text = JSON.stringify(decodeStringFields(input, o.tool.schema));
     }
+    if (thinks && calls !== undefined) said.set(calls[0]!.id, content);
     const inputTokens = Number(reply?.usage?.inputTokens);
     const outputTokens = Number(reply?.usage?.outputTokens);
     if (!Number.isFinite(inputTokens) || !Number.isFinite(outputTokens)) throw new Error("Bedrock's reply had no usage");

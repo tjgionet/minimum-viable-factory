@@ -19,5 +19,12 @@
     "approvedBy": "owner",
     "reason": "The owner, in the build session: hold the build until the rules are mapped and a trial has been played.",
     "on": "2026-12-29"
+  },
+  {
+    "product": "tjgionet/pong",
+    "runs": "start",
+    "approvedBy": "owner",
+    "reason": "The owner, in the build session: version 4's plan is corrected; restart if nothing needs the owner.",
+    "on": "2026-12-29"
   }
 ]
