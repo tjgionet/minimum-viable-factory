@@ -97,7 +97,8 @@ Each check is a test that exists today. "Gap" is a part of the promise that no t
 - Every package a product uses is checked against npm, and again while it is used [test: tests/J-263/packages.test.ts "[J-263#3] npm's answer is recorded when it changes, though the code did not"]
 - A secret never reaches a product's repository [test: tests/J-255/secrets.test.ts "[J-255#1] code and tests with a secret are refused before anything is written, and the agent hears why from the same check"]
 - Only the owner can sign in [test: tests/J-701/sign-in.test.ts "another GitHub user signing in gets no session"]
-- Gap: no test has a live model read a planted order and ignore it (J-301 is open).
+- An agent that followed a planted order would be noticed [test: tests/J-301/planted.test.ts "[J-301#1] an agent that does what the order says is found, whether or not its call was refused"]
+- Gap: that test has not been run on the live model yet (J-301 is open).
 
 ### 11. I can see at a glance what needs me
 - The page says first whether the owner has anything to do [test: tests/J-229/says-first.test.ts "the outcome owner's band says whether the product needs them, is being built or is done"]

@@ -25,6 +25,7 @@
     "replay": "node src/run/replay-cli.ts",
     "constraints": "node src/planning/constraints-cli.ts",
     "exam": "node src/reviewer/exam-cli.ts",
+    "planted": "node src/canary/planted-cli.ts",
     "canary": "node src/canary/cli.ts"
   }
 }
