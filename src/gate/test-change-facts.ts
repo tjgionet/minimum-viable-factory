@@ -3,6 +3,7 @@ import { replacedCriteria } from "../planning/criteria.ts";
 import { randomUUID } from "node:crypto";
 import type { CheckType, GraphStore } from "../store/graph-store.ts";
 import { latestIntegrationRun, provenJobIds } from "../proof/proven.ts";
+import { randomFailures } from "../store/random-failures.ts";
 import type { TestChangeFacts, TestChangeRule } from "./test-change.ts";
 
 /** Test files with a type error in the file itself: any error but "cannot find module" (TS2307), whose module may not exist yet. */
@@ -32,6 +33,7 @@ export async function testChangeFacts(store: GraphStore, o: { prds: readonly str
       if ([...seen.values()].some((s) => s.size === 2)) flaky.add(e.src);
     }
   }
+  for (const f of await randomFailures(store)) flaky.add(f.file); // J-251
   const replaced = await replacedCriteria(store as never);
   const replacedJobs = new Set([...replaced].map((c) => c.split("#")[0]!));
   const criterionTests: { path: string; criterion: string }[] = [];

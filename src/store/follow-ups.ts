@@ -6,13 +6,14 @@ import { runRole } from "./run-id.ts";
 import { createHash } from "node:crypto";
 import type { GraphNode, GraphStore, RunRecord } from "./graph-store.ts";
 import { REFUSED_ATTEMPT } from "./attempts.ts";
+import { randomFailures } from "./random-failures.ts";
 import { REGRESSION_FINDING } from "./regressions.ts";
 import { variantSearches } from "./variant-searches.ts";
 
 /** The day the owner asked for follow-ups was 2026-12-28; what Pong showed the day before is the first they cover. */
 export const FOLLOW_UPS_FROM = "2026-12-27";
 
-export type FollowUpRule = "same-failure" | "run-stopped" | "test-was-wrong" | "no-longer-proven" | "similar-fault";
+export type FollowUpRule = "same-failure" | "run-stopped" | "test-was-wrong" | "no-longer-proven" | "similar-fault" | "fails-at-random";
 export interface FollowUp {
   id: string;
   rule: FollowUpRule;
@@ -140,10 +141,20 @@ async function similarFaults(store: GraphStore): Promise<Found[]> {
   return [...byPlace.values()];
 }
 
+/** J-251: a test that both passed and failed on one commit of main, each test once. */
+async function failsAtRandom(store: GraphStore): Promise<Found[]> {
+  const byTest = new Map<string, Awaited<ReturnType<typeof randomFailures>>>();
+  for (const f of await randomFailures(store)) { const k = `${f.file} ${f.title}`; byTest.set(k, [...(byTest.get(k) ?? []), f]); }
+  return [...byTest].map(([cause, fs]) => ({
+    rule: "fails-at-random" as const, cause, at: fs[0]!.at, triggers: fs.map((f) => f.id), title: `A test fails at random: ${fs[0]!.title || fs[0]!.file}`,
+    evidence: fs.map((f) => ({ text: `${day(f.at)}: it passed ${f.passed} times and failed ${f.failed} on main at ${f.commit.slice(0, 7)}, after it refused ${f.job}'s code`, ...link(f.runLink) })),
+  }));
+}
+
 /** Every follow-up the project's records call for, decided or not, oldest first. */
 export async function followUps(store: GraphStore): Promise<FollowUp[]> {
   const nodes = await store.listNodes({ graph: "exploration" });
-  return [...sameFailure(nodes), ...runStopped(await store.listRuns()), ...testWasWrong(nodes), ...(await noLongerProven(store, nodes)), ...(await similarFaults(store))]
+  return [...sameFailure(nodes), ...runStopped(await store.listRuns()), ...testWasWrong(nodes), ...(await noLongerProven(store, nodes)), ...(await similarFaults(store)), ...(await failsAtRandom(store))]
     .filter((f) => f.at === "" || f.at >= FOLLOW_UPS_FROM)
     .map((f) => ({ id: createHash("sha256").update(JSON.stringify([f.rule, f.cause])).digest("hex").slice(0, 32), ...f }))
     .sort((a, b) => Number(a.at === "") - Number(b.at === "") || a.at.localeCompare(b.at));

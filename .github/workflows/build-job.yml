@@ -6,8 +6,12 @@
 #     and accepts them there without waiting for the checks, which fail until the job's code exists (ADR-0054).
 #   implementation (factory-agents): reads the product's main again, with the job's tests on it, and makes the
 #     implementation worker's one model call. It writes nothing.
-#   merge-implementation (factory-gate): checks the code patch again, opens it as a pull request, and merges it only
-#     once every check on it has passed, including one named test.
+#   merge-implementation (factory-gate): checks the code patch again, opens it as a pull request, and waits for every check
+#     on it, including one named test. Code that they refuse is refused here.
+#   own-tests, main-tests: hold no credential, for they run the product's code. The job's own new tests run 10 times on its
+#     code; the tests of other jobs that refused it, if nothing else did, run 50 times on main without it (J-251).
+#   finish-implementation (factory-gate): with what those runs said, merges the code once every check on it has passed, has
+#     the checks run again, or refuses it.
 # No job can write to this repository. Nothing secret is in GitHub: AWS credentials come from GitHub OIDC and expire
 # within the hour.
 name: Build a job
@@ -227,6 +231,11 @@ jobs:
     needs: implementation
     runs-on: ubuntu-latest
     environment: factory-gate
+    outputs:
+      # J-251: a pull request left open, and the other jobs' tests that refused it, if that is why.
+      resume: ${{ steps.apply.outputs.resume }}
+      suspects: ${{ steps.apply.outputs.suspects }}
+      commit: ${{ steps.apply.outputs.commit }}
     permissions:
       contents: read
       id-token: write
@@ -242,6 +251,7 @@ jobs:
       PRODUCT: ${{ inputs.product }}
       GITHUB_TOKEN: ${{ github.token }}
       PATCH: ${{ needs.implementation.outputs.patch }}
+      FIRST: "yes"
       READS: ${{ needs.implementation.outputs.reads }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -260,7 +270,163 @@ jobs:
           echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
           umask 077
           printf '%s' "$token" > "$token_file"
-      - name: Open the code as a pull request in the product repository, and merge it once its checks pass
+      - name: Open the code as a pull request in the product repository, and wait for its checks
+        id: apply
+        run: node src/gate/job-apply-cli.ts
+      - name: Record every job's evidence from main's run after the merge (ADR-0032, J-111)
+        if: steps.apply.outputs.resume == ''
+        run: |
+          # Exit 2 means main's checks have not finished: try each minute for 12 minutes, then leave it to the sweep
+          # (product-main-evidence.yml).
+          for i in $(seq 1 12); do
+            status=0
+            node src/gate/main-evidence-cli.ts || status=$?
+            if [ "$status" -ne 2 ]; then exit "$status"; fi
+            sleep 60
+          done
+          echo "Main's checks have not finished; the next sweep records them."
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  own-tests:
+    if: ${{ !cancelled() && github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.implementation.result == 'success' && needs.implementation.outputs.patch != '' }}
+    needs: implementation
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    # What it could not say is not known; it stops nothing.
+    continue-on-error: true
+    permissions:
+      contents: read
+    outputs:
+      repeats: ${{ steps.repeat.outputs.repeats }}
+    env:
+      PRODUCT: ${{ inputs.product }}
+      PATCH: ${{ needs.implementation.outputs.patch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Find the pull request that the gate opens
+        id: find
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node src/measure/repeat-cli.ts find
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.find.outputs.ref != ''
+        with:
+          persist-credentials: false
+          repository: ${{ env.PRODUCT }}
+          ref: ${{ steps.find.outputs.ref }}
+          path: product
+      - name: Install the product's locked packages
+        if: steps.find.outputs.ref != ''
+        working-directory: product
+        run: npm ci --ignore-scripts
+      - name: Install Chromium for the browser tests
+        if: steps.find.outputs.ref != ''
+        working-directory: product
+        # As a product's own CI does (product-template/): system packages only if the browser does not start.
+        run: |
+          if [ -n "$(find tests -name '*.spec.ts' -print -quit)" ]; then
+            node_modules/.bin/playwright install --only-shell chromium
+            node -e 'require("@playwright/test").chromium.launch().then((b) => b.close())' || node_modules/.bin/playwright install-deps chromium
+          fi
+      - name: Run the job's own tests ten times
+        id: repeat
+        if: steps.find.outputs.ref != ''
+        run: node src/measure/repeat-cli.ts own product
+
+  main-tests:
+    if: ${{ !cancelled() && github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.merge-implementation.outputs.suspects != '' }}
+    needs: merge-implementation
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    continue-on-error: true
+    permissions:
+      contents: read
+    outputs:
+      repeats: ${{ steps.repeat.outputs.repeats }}
+    env:
+      PRODUCT: ${{ inputs.product }}
+      COMMIT: ${{ needs.merge-implementation.outputs.commit }}
+      SUSPECTS: ${{ needs.merge-implementation.outputs.suspects }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          repository: ${{ env.PRODUCT }}
+          ref: ${{ env.COMMIT }}
+          path: product
+      - name: Install the product's locked packages
+        working-directory: product
+        run: npm ci --ignore-scripts
+      - name: Install Chromium for the browser tests
+        working-directory: product
+        # As a product's own CI does (product-template/): system packages only if the browser does not start.
+        run: |
+          if [ -n "$(find tests -name '*.spec.ts' -print -quit)" ]; then
+            node_modules/.bin/playwright install --only-shell chromium
+            node -e 'require("@playwright/test").chromium.launch().then((b) => b.close())' || node_modules/.bin/playwright install-deps chromium
+          fi
+      - name: Run the tests that refused the code fifty times, on main without it
+        id: repeat
+        run: node src/measure/repeat-cli.ts main product
+
+  finish-implementation:
+    if: ${{ !cancelled() && github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.merge-implementation.outputs.resume != '' }}
+    needs: [implementation, merge-implementation, own-tests, main-tests]
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      # The agent's model, from its job's output: the gate computes the agent's version (ADR-0029, J-107) and calls no model.
+      AGENT_MODEL: ${{ needs.implementation.outputs.model }}
+      # For recording main after the merge (ADR-0032, J-111). This job has no actions permission: if main failed and its
+      # reports cannot be read, every file of that check fails (never a false pass); the sweep can read them.
+      PRODUCT: ${{ inputs.product }}
+      GITHUB_TOKEN: ${{ github.token }}
+      PATCH: ${{ needs.implementation.outputs.patch }}
+      RESUME: ${{ needs.merge-implementation.outputs.resume }}
+      SUSPECTS: ${{ needs.merge-implementation.outputs.suspects }}
+      SUSPECTS_AT: ${{ needs.merge-implementation.outputs.commit }}
+      # Written by a job that ran the product's code: read as data (src/measure/repeat.ts readRepeats).
+      OWN_TESTS: ${{ needs.own-tests.outputs.repeats }}
+      MAIN_TESTS: ${{ needs.main-tests.outputs.repeats }}
+      READS: ${{ needs.implementation.outputs.reads }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Merge the code, have its checks run again, or refuse it
         run: node src/gate/job-apply-cli.ts
       - name: Record every job's evidence from main's run after the merge (ADR-0032, J-111)
         run: |

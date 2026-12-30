@@ -44,6 +44,10 @@ export const JOB_WRITER_REFUSALS = {
   testsPassBeforeCode: "tests_pass_before_code",
   /** J-219 (ADR-0054 point 5): main moved, and the job no longer fits it. It is built again, and this is not a try. */
   clash: "clash",
+  /** J-251: every check passed, and the caller merges it later, once its own tests ran again and again. */
+  mergesLater: "merges_later",
+  /** J-251: one of the job's own tests both passed and failed on its code. Its tests are written again. */
+  ownTestsRandom: "own_tests_random",
 } as const;
 export type JobWriterRefusal = (typeof JOB_WRITER_REFUSALS)[keyof typeof JOB_WRITER_REFUSALS];
 
@@ -81,6 +85,8 @@ export function jobWriter(o: GateAppOptions & {
    * request's commit, and the code's pull request carries them. When main has moved, it is taken in and tested again.
    */
   whole?: { /** Called with the pull request whenever main was taken in, for the checks that the gate posts itself. */ updated(prUrl: string): Promise<void | { refused: string; detail: string }>; wait?(ms: number): Promise<void> };
+  /** J-251: stop where the code would be merged. */
+  mergesLater?: boolean;
   /** J-240: the type check's report behind a check's link. Given, a job's tests are accepted only once their own files pass it. */
   readTypecheck?(link: string): Promise<{ ok: true; text: string } | { ok: false; detail: string }>;
 }) {
@@ -258,10 +264,24 @@ export function jobWriter(o: GateAppOptions & {
       if (failed) return refused(JOB_WRITER_REFUSALS.checkFailed, `check ${failed.name} ended ${failed.conclusion}`);
     }
 
+    if (o.mergesLater) return refused(JOB_WRITER_REFUSALS.mergesLater, `every check passed at ${head}`);
     if (o.whole !== undefined) return mergeWhole(c, { prUrl, number: m[2]!, branch, head, main, repository: patch.repository, whole: o.whole });
     const merged = await mergePull(c, m[2]!, head);
     if (!merged.ok) return refused(JOB_WRITER_REFUSALS.mergeRefused, `GitHub refused the merge (${merged.status})`);
     return { status: "merged", sha: ((await merged.json()) as { sha: string }).sha };
+  }
+
+  /** J-251: has the checks run again on the same files, by a commit that changes none. The gate's app may not start a workflow. */
+  async function again(patch: JobPatch): Promise<void> {
+    const { c, branch } = await check(patch);
+    const ref = `/git/refs/heads/${branch}`, tip = await c.call(ref.replace("/refs/", "/ref/"));
+    if (!tip.ok) throw new Error(`GitHub refused reading ${branch} (${tip.status})`);
+    const head = ((await tip.json()) as { object: { sha: string } }).object.sha, at = await c.call(`/git/commits/${head}`);
+    if (!at.ok) throw new Error(`GitHub refused reading ${head} (${at.status})`);
+    const made = await c.call("/git/commits", { method: "POST", body: { message: "Run the checks again: what failed fails at random on main", tree: ((await at.json()) as { tree: { sha: string } }).tree.sha, parents: [head] } });
+    if (!made.ok) throw new Error(`GitHub refused a commit on ${branch} (${made.status})`);
+    const moved = await c.call(ref, { method: "PATCH", body: { sha: ((await made.json()) as { sha: string }).sha, force: false } });
+    if (!moved.ok) throw new Error(`GitHub refused moving ${branch} (${moved.status})`);
   }
 
   /** J-219: merges a head that passed, if it holds main. If main has moved, takes main in, to be tested again. */
@@ -296,5 +316,5 @@ export function jobWriter(o: GateAppOptions & {
     }
   }
 
-  return { granted, apply, merge };
+  return { granted, apply, merge, again };
 }
