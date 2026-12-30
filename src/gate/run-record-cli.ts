@@ -3,6 +3,7 @@
 // job, separated by spaces; RUN_REPOSITORIES: the product, as each agent job named it, the first given is used), in the product's records, each once. Runs in factory-gate
 // with the gate's AWS credentials, which can read the gate app's key and nothing else; the key is never printed.
 // A run record that is not this workflow run's is refused. Nothing to record is not an error.
+import { holdsSecret } from "../enterprise/secrets.ts";
 import { runRole } from "../store/run-id.ts";
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -64,7 +65,11 @@ const replays: string[] = [];
       if (!a.ok || a.files["trace.json"] === undefined) { replays.push(`${artifact}: not read`); continue; }
       try {
         const c = decodeRunContent(a.files["trace.json"]);
-        if (runs.some((r) => r.runId === c.runId)) contents.set(c.runId, c);
+        if (runs.some((r) => r.runId === c.runId)) {
+          // J-255: a records branch is as public as its product. The trace's hashes stay; what holds a secret is not kept.
+          if (holdsSecret(c)) replays.push(`${artifact}: holds a string shaped like a secret (ER-001), so it is not kept`);
+          else contents.set(c.runId, c);
+        }
         else replays.push(`${artifact}: not one of this run's records`);
       } catch (e) {
         replays.push(`${artifact}: ${(e as Error).message}`);

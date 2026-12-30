@@ -13,6 +13,7 @@
 // Once the gate has merged a revision, the reviewer reads the new criteria; src/reviewer/challenges.ts recordReview
 // then resolves the challenges raised against the old ones, and opens any gap the revision did not close.
 // Nothing here writes anywhere. Tests: tests/J-103/revise.test.ts.
+import { secretProblem } from "../enterprise/secrets.ts";
 import { challengesRaisedOn } from "../store/challenges.ts";
 import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
 import { createHash } from "node:crypto";
@@ -173,6 +174,8 @@ export function checkRevision(before: string, after: string, ctx: { challenged: 
   if (Buffer.byteLength(after, "utf8") > MAX_PRD_BYTES) return refuse(REVISE_REFUSALS.outsideCriteria, `the revised PRD is over ${MAX_PRD_BYTES} bytes`);
   const a = sections(after);
   if (!a.ok) return refuse(REVISE_REFUSALS.outsideCriteria, a.detail);
+  const secret = secretProblem([{ path: "the revised PRD", content: after }]); // J-255
+  if (secret !== undefined) return refuse(REVISE_REFUSALS.badCriterion, secret);
   const current = sections(withDoneWhen(before, ctx.doneWhen ?? []));
   if (!sameList(a.s.skeleton, b.s.skeleton) && !(current.ok && sameList(a.s.skeleton, current.s.skeleton))) {
     return refuse(REVISE_REFUSALS.outsideCriteria, "the revision changes the PRD outside the challenged jobs' criteria lists");

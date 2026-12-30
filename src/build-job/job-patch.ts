@@ -6,6 +6,7 @@
 // The gate reads the anchors itself, from the product's graph.md at the commit the patch was built on; it never takes
 // them from the patch. A patch is whole files: it adds or replaces, never deletes or renames.
 // Tests: tests/J-106/job-patch.test.ts.
+import { secretProblem } from "../enterprise/secrets.ts";
 import { isStrategy } from "../gate/attempt-fact.ts";
 import { testCriteria } from "../planning/criteria.ts";
 
@@ -32,6 +33,7 @@ export const JOB_PATCH_REFUSALS = {
   doesNotParse: "does_not_parse",
   noTestFile: "no_test_file",
   criteriaTags: "criteria_tags",
+  addsSecret: "adds_secret",
 } as const;
 export type JobPatchRefusal = (typeof JOB_PATCH_REFUSALS)[keyof typeof JOB_PATCH_REFUSALS];
 type Refused = { ok: false; reason: JobPatchRefusal; detail: string };
@@ -117,6 +119,8 @@ export function checkJobPatch(patch: JobPatch, ctx: { factoryRepository: string;
     }
   }
   if (total > MAX_PATCH_BYTES) return refuse(JOB_PATCH_REFUSALS.badPatch, `the patch is over ${MAX_PATCH_BYTES} bytes`);
+  const secret = secretProblem(patch.files); // J-255
+  if (secret !== undefined) return refuse(JOB_PATCH_REFUSALS.addsSecret, secret);
   if (patch.stage === "tests" && !patch.files.some((f) => TEST_FILE.test(f.path))) {
     return refuse(JOB_PATCH_REFUSALS.noTestFile, `a tests patch has at least one tests/${patch.job}/*.test.ts or *.spec.ts file`);
   }
