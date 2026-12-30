@@ -31,6 +31,7 @@ const result = await proposeForOutcome({
   constraints: factoryConstraints(new URL("../../", import.meta.url)),
   outcomeFile,
   mapped: true,
+  promised: true,
   readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),
   factoryRepository: need("GITHUB_REPOSITORY"),
   readGraph: githubGraphReader(globalThis.fetch as any),

@@ -477,7 +477,7 @@ export function frontApp(d: FrontDeps) {
       const w = open({ statusCode: 200, headers: { "content-type": "text/plain; charset=utf-8", ...NO_STORE, "x-draft-id": id } });
       try {
         const args: Parameters<typeof chat>[0] = {
-          text, drafts: d.drafts, model, modelId: d.config.modelId, write: (c) => w.write(c), now, newId: () => id, log: d.log,
+          text, promised: true, drafts: d.drafts, model, modelId: d.config.modelId, write: (c) => w.write(c), now, newId: () => id, log: d.log,
         };
         if (draftId !== undefined) args.draftId = draftId;
         if (project !== undefined) args.project = project.repository;

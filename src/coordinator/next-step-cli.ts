@@ -121,7 +121,7 @@ for (const product of new Map(budgets.map((b) => [b.product.toLowerCase(), b.pro
     if (latest?.cap === "budget" && left < (latest.needsUsd ?? 0)) { say(`${product}: $${left.toFixed(2)} is left this month, less than its next call may cost.`); continue; }
 
     const state = {
-      product, graph, prd: (p: string) => texts.get(p), store, tested: async (j: string) => tests.has(j), decided, now,
+      product, graph, prd: (p: string) => texts.get(p), store, tested: async (j: string) => tests.has(j), decided, now, promised: true,
       outcomes: outcomes.filter((o) => o.repository === product.toLowerCase()).map((o) => o.file),
       approved: (file: string) => ({ text: readFileSync(file, "utf8"), at: new Date(git("log", "-1", "--format=%cI", "--", file).trim()).toISOString() }),
     };

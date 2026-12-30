@@ -13,6 +13,7 @@ const r = await untilChecked(() => gateOutcomes(githubGate({ fetch: globalThis.f
   appLogin: `${app}[bot]`,
   repository: REPOSITORY,
   mapped: true,
+  promised: true,
   owners: mandateOwners(new URL("../../enterprise/", import.meta.url).pathname, new URL("../../adr/", import.meta.url).pathname),
   log: (line) => console.log(line),
 }), () => new Promise((done) => setTimeout(done, 15_000)));

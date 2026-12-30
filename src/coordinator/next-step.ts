@@ -11,6 +11,7 @@ import { prdJobs } from "../reviewer/reviewer.ts";
 import { HOLDS, REVIEW_RECORD, SEND_BACK_RECORD, reviewHolds } from "../reviewer/rounds.ts";
 import { doneWhenOf } from "../planning/prd.ts";
 import { mapProblem } from "../outcomes/map.ts";
+import { promisesProblem } from "../outcomes/promises.ts";
 import { nextFault } from "../search/fault.ts";
 import { agentWork } from "../store/agent-work.ts";
 import { deliveredJobIds } from "../store/deliveries.ts";
@@ -32,6 +33,8 @@ export interface ProjectState {
   /** Whether a job's tests are on the project's main. */
   tested(job: string): Promise<boolean>;
   decided: readonly FollowUpDecision[];
+  /** J-247: an outcome says what it promises before it is planned. */
+  promised?: boolean;
   now: Date;
 }
 
@@ -109,7 +112,9 @@ export async function nextStep(p: ProjectState): Promise<Step | { none: string }
   const waiting = p.outcomes.slice(planned.lastIndexOf(true) + 1)[0];
   if (waiting !== undefined) {
     const text = p.approved?.(waiting)?.text, why = text === undefined ? undefined : mapProblem(waiting, text);
-    return why === undefined ? go("plan", waiting) : { none: `${waiting} is not planned until its map is settled (ADR-0058): ${why}` };
+    if (why !== undefined) return { none: `${waiting} is not planned until its map is settled (ADR-0058): ${why}` };
+    const unpromised = text === undefined || p.promised !== true ? undefined : promisesProblem(waiting, text);
+    return unpromised === undefined ? go("plan", waiting) : { none: `${waiting} is not planned until its promises are clear (ADR-0058): ${unpromised}` };
   }
   if (await nextFault(p.store, { product: p.product, decided: p.decided }) !== undefined) return go("search");
   return { none: "nothing is left to do, or what is left waits for the owner" };
