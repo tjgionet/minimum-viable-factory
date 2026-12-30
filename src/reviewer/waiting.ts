@@ -3,16 +3,21 @@
 import { createHash } from "node:crypto";
 import type { GraphStore } from "../store/graph-store.ts";
 import { ADVICE_RECORD, isEscalated, refusedAttempts } from "../store/attempts.ts";
+import { heldByTest, type SameTest } from "../store/same-test.ts";
 import { countRounds, reviewHolds } from "./rounds.ts";
 import { FOR_OWNER_RECORD } from "../product-owner/settle.ts";
 
 export interface WaitingJob {
   job: string;
   /** used-its-attempts: refused as often as it may be (ADR-0050). open-challenges: its review rounds are used (ADR-0025). */
-  why: "used-its-attempts" | "open-challenges";
+  /** test-in-question: the operator found its test wrong (J-253). */
+  why: "used-its-attempts" | "open-challenges" | "test-in-question";
   evidence: { text: string; url?: string; /** The Reviewer, a model, wrote it (J-229). */ by?: "ai" }[];
   id: string;
 }
+
+/** The two tries that failed one test, in words. */
+export const tried = (s: SameTest): WaitingJob["evidence"] => s.tries.map((r) => ({ text: `${r.at.slice(0, 10)}, failed ${s.test.file}: ${s.test.title}`, ...(r.pr === undefined ? {} : { url: r.pr }) }));
 
 /** tested: whether a job's tests are on the product's main; asked only of a job whose challenges would wait otherwise. */
 export async function waitingJobs(store: GraphStore, jobs: readonly string[], tested: (job: string) => Promise<boolean>): Promise<WaitingJob[]> {
@@ -25,6 +30,12 @@ export async function waitingJobs(store: GraphStore, jobs: readonly string[], te
     if (await isEscalated(store, job)) {
       const refused = await refusedAttempts(store, job);
       add("used-its-attempts", refused.map((r) => r.id), refused.map((r) => ({ text: `${r.at.slice(0, 10)}, ${r.reason}: ${r.detail}`, ...(r.pr === undefined ? {} : { url: r.pr }) })));
+      continue;
+    }
+    const held = await heldByTest(store, job);
+    if (held !== undefined) {
+      // Its ID is the cause the operator's finding is of.
+      out.push({ job, why: "test-in-question", id: held.cause, evidence: tried(held) });
       continue;
     }
     const open = waiting.filter((w) => w.job === job);

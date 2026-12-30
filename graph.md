@@ -175,7 +175,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-228 | One fault is one entry in the mailbox | J-211, J-212, J-179 | ADR-0052, ADR-0049 | delivered ([\#604](https://github.com/tjgionet/minimum-viable-factory/pull/604), [\#605](https://github.com/tjgionet/minimum-viable-factory/pull/605)) |
 | J-229 | The console says first whether you have anything to do | J-178, J-179, J-196, J-228 | ADR-0049, ADR-0014 | delivered ([\#606](https://github.com/tjgionet/minimum-viable-factory/pull/606), [\#607](https://github.com/tjgionet/minimum-viable-factory/pull/607)) |
 | J-254 | What is finished does not look unfinished | J-216, J-170 | ADR-0047, ADR-0049 | open |
-| J-253 | The operator looks as soon as a second try fails the same test | J-242 | ADR-0056, ADR-0050, ADR-0029 | open |
+| J-253 | The operator looks as soon as a second try fails the same test | J-242 | ADR-0056, ADR-0050, ADR-0029 | delivered ([\#675](https://github.com/tjgionet/minimum-viable-factory/pull/675), [\#676](https://github.com/tjgionet/minimum-viable-factory/pull/676)) |
 | J-252 | Jobs built together do not stop one another for money | J-194, J-220 | ADR-0051, ADR-0054 | open |
 | J-251 | A test that fails at random does not refuse good code | J-111, J-219 | ADR-0032, ADR-0041, ADR-0054 | open |
 | J-250 | Discovery drafts the promises, and the owner corrects them | J-239, J-247, J-248 | ADR-0058, ADR-0029 | delivered ([\#664](https://github.com/tjgionet/minimum-viable-factory/pull/664), [\#665](https://github.com/tjgionet/minimum-viable-factory/pull/665)) |

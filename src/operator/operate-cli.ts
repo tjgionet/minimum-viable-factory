@@ -14,7 +14,9 @@ import { capsFromEnv } from "../run/run.ts";
 import { endedBy, githubLedger } from "../run/run-ledger.ts";
 import { isStopped, parseRunsDecisions, RUNS_PATH } from "../run/runs-control.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
+import { heldTests } from "../store/held-tests.ts";
 import { operatorReports } from "../store/operator-reports.ts";
+import { isTestPath } from "../build-job/job-patch.ts";
 import { requireBudget } from "./budget.ts";
 import { operate } from "./operate.ts";
 import { sightOf } from "./sight.ts";
@@ -43,10 +45,10 @@ for (const [i, product] of products.entries()) {
 }
 // One cause in one run: the next run takes the next.
 if (next === undefined) process.exit(0);
-const { product, stuck, runs, dir } = next, caps = capsFromEnv(env, now()), modelId = need("FACTORY_MODEL_ID");
+const { product, stuck, runs, dir, testText } = next, caps = capsFromEnv(env, now()), modelId = need("FACTORY_MODEL_ID");
 const ledger = githubLedger({ env, role: "operator", month, modelId, model: bedrockCliModel({ modelId, region: need("AWS_REGION"), maxTokens: 8000 }), caps, now, repository: product });
 const r = await operate({
-  stuck, model: ledger.model, caps, now, sight: sightOf({ checkouts: [{ repository: product, dir }, { repository: factory, dir: process.cwd() }], runs: runs.map((x) => x.runId), fetch: globalThis.fetch as any, token }),
+  stuck, testText, model: ledger.model, caps, now, sight: sightOf({ checkouts: [{ repository: product, dir }, { repository: factory, dir: process.cwd() }], runs: runs.map((x) => x.runId), fetch: globalThis.fetch as any, token }),
   about: [
     { label: "the repositories you may read", content: `${product} (the product)\n${factory} (this factory: its agents' instructions, its gate and its workflows are in src/ and .github/, its decisions in adr/)` },
     { label: `the files of ${product}`, content: git("-C", dir, "ls-files").slice(0, 20_000) },
@@ -74,5 +76,16 @@ async function stuckIn(product: string, dir: string) {
   const store = await productStore(parseProductJobs(graph, (p) => texts.get(p)), (f) => snap.texts.get(f));
   const reported = new Set((await operatorReports(store)).map((r) => r.cause));
   const stuck = (await stuckWork({ store, tested: async (j) => existsSync(join(dir, "tests", j)), now: now() })).find((s) => !reported.has(s.cause));
-  return stuck === undefined ? undefined : { stuck, dir, runs: (await store.listRuns()).sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime()).slice(0, 15) };
+  if (stuck === undefined) return undefined;
+  // J-253: a job's tests reach main with its code, so until then its test is read where it was accepted.
+  const held = stuck.test === undefined ? undefined : (await heldTests(store)).get(stuck.jobs[0]!);
+  const testText = stuck.test === undefined || !isTestPath(stuck.test.file) ? undefined : file(stuck.test.file) ?? (held === undefined ? undefined : await textAt(product, held.commit, stuck.test.file));
+  return { stuck, testText, dir, runs: (await store.listRuns()).sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime()).slice(0, 15) };
+}
+
+/** A file of the product at a commit that is not on its main; undefined if it cannot be read. */
+async function textAt(product: string, commit: string, path: string): Promise<string | undefined> {
+  if (!/^[0-9a-f]{40}$/.test(commit)) return undefined;
+  const res = await fetch(`https://api.github.com/repos/${product}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${commit}`, { headers: { accept: "application/vnd.github.raw+json", "user-agent": "factory", authorization: `Bearer ${token}` } });
+  return res.ok ? await res.text() : undefined;
 }
