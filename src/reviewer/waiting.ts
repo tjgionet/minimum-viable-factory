@@ -5,6 +5,7 @@ import type { GraphStore } from "../store/graph-store.ts";
 import { ADVICE_RECORD, isEscalated, refusedAttempts } from "../store/attempts.ts";
 import { heldByTest, type SameTest } from "../store/same-test.ts";
 import { countRounds, reviewHolds } from "./rounds.ts";
+import { criterionColours } from "../planning/gaps.ts";
 import { FOR_OWNER_RECORD } from "../product-owner/settle.ts";
 
 export interface WaitingJob {
@@ -75,6 +76,12 @@ export async function openFindings(store: GraphStore, jobs: readonly string[], t
   const lefts = await store.listNodes({ graph: "exploration", kind: FOR_OWNER_RECORD });
   const id = (...rests: unknown[]) => createHash("sha256").update(JSON.stringify(["finding", ...rests])).digest("hex").slice(0, 32);
   const out: Finding[] = [], advice: Finding[] = [];
+  // J-254: a job whose every current rule is proven has no next try to advise.
+  const colours = await criterionColours(store);
+  const finished = async (job: string) => {
+    const pursued = await store.listEdges({ kind: "pursues", src: job });
+    return pursued.length > 0 && pursued.every((e) => (colours.get(e.dst) ?? "green") === "green");
+  };
   for (const job of jobs) {
     const w = waits.find((x) => x.job === job);
     if (w?.why === "open-challenges") {
@@ -86,7 +93,7 @@ export async function openFindings(store: GraphStore, jobs: readonly string[], t
       continue;
     }
     const refused = await refusedAttempts(store, job), last = refused.at(-1);
-    if (last === undefined) continue;
+    if (last === undefined || (w === undefined && await finished(job))) continue;
     const given = advised.filter((n) => n.payload?.["jobId"] === job).length;
     (w === undefined ? advice : out).push({
       job, kind: w === undefined ? "advice" : "attempts", id: w === undefined ? id(job, refused.map((r) => r.id), given) : id(job, w.id),
