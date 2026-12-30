@@ -1,5 +1,5 @@
 // J-250 (ADR-0058, ADR-0029): in discovery the agent drafts the promises and the owner corrects them. The failure that led to it: the
-// factory's own 173 rules, of which 46 protect something its owner cares about (https://github.com/tjgionet/minimum-viable-factory/pull/660).
+// factory's own 173 rules, of which 48 protect something its owner cares about (https://github.com/tjgionet/minimum-viable-factory/pull/660).
 //   src/console/chat.ts   the conversation's instructions
 // No network. Locked once merged (ADR-0005).
 import { test } from "node:test";
