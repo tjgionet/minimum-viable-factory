@@ -62,7 +62,7 @@ export async function nextStep(p: ProjectState): Promise<Step | { none: string }
 
   // J-249 (ADR-0058): the version the owner liked is kept, so nothing is planned or built before the gate has taken it.
   const liked = p.promised === true ? p.outcomes.find((o) => { const t = p.approved?.(o)?.text; return t !== undefined && startOf(t) === "liked"; }) : undefined;
-  if (liked !== undefined && (await firstVersions(p.store)).length === 0) return { none: `${liked} starts from the version its owner liked, which waits to be taken as the first version (the First version workflow)` };
+  if (liked !== undefined && (await firstVersions(p.store)).length === 0) return { none: `${liked} starts from the version its owner liked, which waits to be taken as the first version (the Reviewer workflow, then the First version workflow)` };
 
   const works = await agentWork(p.store);
   const nodes = await p.store.listNodes({ graph: "exploration" });

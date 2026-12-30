@@ -11,6 +11,7 @@ import type { Constraint } from "../planning/constraints.ts";
 import type { CriterionNode } from "../planning/criteria.ts";
 import { liveCriteria } from "../product-owner/product-owner.ts";
 import { deliveredJobIds } from "../store/deliveries.ts";
+import { waitToBeTaken } from "../store/first-versions.ts";
 import { CapReached, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
@@ -151,7 +152,7 @@ export async function reviewForOutcome(o: {
     } else {
       store = await productStore(jobs.map((j) => ({ ...j, requires: [], anchors: [] })));
     }
-    const holds = await reviewHolds(store, jobs.map((j) => j.id), tested);
+    const holds = await reviewHolds(store, jobs.map((j) => j.id), tested, await waitToBeTaken(store, tested, async (path) => await o.readFile(repository, path) !== undefined));
     skipped = [...holds.held].map(([job, reason]) => ({ job, reason }));
     waiting = holds.waiting;
     others = jobs.filter((j) => holds.held.has(j.id));

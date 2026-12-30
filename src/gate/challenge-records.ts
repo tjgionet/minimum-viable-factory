@@ -20,6 +20,7 @@ import { advise as adviseJob, HOLDS, lastReviewOf, reviewHolds, sendBack as send
 import { openFindings, settle, waitingJobs, type FindingAnswer, type LeftOut } from "../reviewer/waiting.ts";
 import type { GateAppOptions } from "./product-writer.ts";
 import { checkReview, type ReviewedJob } from "../reviewer/reviewer.ts";
+import { waitToBeTaken } from "../store/first-versions.ts";
 import { dismissChallenge, recordReview, settleChallenges } from "../reviewer/challenges.ts";
 import type { ReviewPatch } from "../reviewer/review-patch.ts";
 import type { Settlement } from "../product-owner/settle.ts";
@@ -63,10 +64,11 @@ export function challengeRecords(o: GateAppOptions) {
       const tested = await testedJobs(ctx.c, ctx.mainSha, jobs.map((j) => j.id));
       const appended = await records.append(ctx, `review of ${patch.outcome} (${patch.prd}): ${checked.challenges.length} challenge(s)`,
         async (store): Promise<Awaited<ReturnType<typeof recordReview>> | Refused> => {
-          const { held } = await reviewHolds(store, jobs.map((j) => j.id), tested);
+          const liked = await waitToBeTaken(store, tested, async (path) => await ctx.c.read(path, ctx.mainSha) !== undefined);
+          const { held } = await reviewHolds(store, jobs.map((j) => j.id), tested, liked);
           const first = jobs.find((j) => held.has(j.id));
           if (first) return refused(held.get(first.id)!, `${first.id} is not reviewed again: ${held.get(first.id)} (ADR-0025)`);
-          return recordReview(store, { jobs, challenges: checked.challenges, last: await lastReviewOf(store, jobs.map((j) => j.id)) }, o.now());
+          return recordReview(store, { jobs, challenges: checked.challenges, last: await lastReviewOf(store, jobs.map((j) => j.id)), always: jobs.some((j) => liked.has(j.id)) }, o.now());
         });
       if (!appended.result.ok) return appended.result;
       return { ok: true, opened: appended.result.opened, resolved: appended.result.resolved, ...(appended.commit ? { commit: appended.commit } : {}) };

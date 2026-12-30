@@ -1,14 +1,21 @@
 // J-249 (ADR-0058 points 2 and 4): the gate takes the version the owner liked as the product's first, when each of its rules is
 // proven on main and the rule's test was seen to fail on a broken copy. The report comes from a job that ran the product's
 // code: it is data, checked whole before anything is written. Tests: tests/J-249.
-import { PRODUCT_CHECKS } from "../build-job/product-jobs.ts";
+// J-260 (ADR-0058 point 2): and when a review read it, no challenge on it is open, and every mandate that binds the product is
+// met, waived or guidance. Tests: tests/J-260.
+import { PRODUCT_CHECKS, productStore } from "../build-job/product-jobs.ts";
 import { RESULTS, RULE, sourcePath, type CopiesReport } from "../measure/broken-copies.ts";
-import { provenCriterionIds } from "../proof/tree.ts";
+import type { EnterpriseMandate } from "../enterprise/mandates.ts";
+import { mandateStatus, provenCriterionIds } from "../proof/tree.ts";
+import { REVIEW_RECORD } from "../reviewer/rounds.ts";
+import { challengesRaisedOn } from "../store/challenges.ts";
+import { readRecords } from "../store/github-records.ts";
+import type { GraphStore } from "../store/graph-store.ts";
 import { recordFirstVersion } from "../store/first-versions.ts";
 import { productRecords, RecordsRefusal } from "./product-records.ts";
 import type { GateAppOptions } from "./product-writer.ts";
 
-export const FIRST_VERSION_REFUSALS = { badReport: "bad_report", notMain: "not_main", unknownJob: "unknown_job", notProven: "not_proven", notShown: "promise_not_shown" } as const;
+export const FIRST_VERSION_REFUSALS = { badReport: "bad_report", notMain: "not_main", unknownJob: "unknown_job", notProven: "not_proven", notShown: "promise_not_shown", notReviewed: "not_reviewed", challenged: "open_challenge", mandate: "requirement_not_met" } as const;
 
 const keys = (v: unknown, want: string) => typeof v === "object" && v !== null && !Array.isArray(v) && Object.keys(v).sort().join() === want;
 /** Throws unless the value is a whole report. */
@@ -20,7 +27,20 @@ export function checkCopiesReport(v: unknown): CopiesReport {
   return r;
 }
 
-export function firstVersionRecords(o: GateAppOptions) {
+/** What a version must also have passed (J-260). The workflow always asks for it. */
+export interface MustPass { mandates: readonly EnterpriseMandate[]; waived(product: string, now: Date): { has(mandate: string): boolean } }
+
+/** Why a version may not be taken yet, or undefined. */
+async function notPassed(store: GraphStore, job: string, withMandates: GraphStore, waived: { has(mandate: string): boolean }, now: Date): Promise<RecordsRefusal | undefined> {
+  const reviews = await store.listNodes({ graph: "exploration", kind: REVIEW_RECORD });
+  if (!reviews.some((n) => (n.payload?.["jobs"] as unknown[] | undefined)?.includes(job))) return new RecordsRefusal(FIRST_VERSION_REFUSALS.notReviewed, `no review has read ${job}: start the Reviewer workflow for its outcome first`);
+  const open = await challengesRaisedOn(store, job);
+  if (open.length > 0) return new RecordsRefusal(FIRST_VERSION_REFUSALS.challenged, `open on ${job}: ${open.map((c) => `${c.id} (${c.title ?? ""})`).join("; ")}. Change what each names, or dismiss it with a reason (the Product records workflow)`);
+  const bad = [...await mandateStatus(withMandates, now, waived)].filter(([, s]) => s !== "met" && s !== "waived" && s !== "guidance");
+  return bad.length === 0 ? undefined : new RecordsRefusal(FIRST_VERSION_REFUSALS.mandate, bad.map(([m, s]) => `${m} is ${s}`).join(", "));
+}
+
+export function firstVersionRecords(o: GateAppOptions, must?: MustPass) {
   const records = productRecords(o);
   return {
     async record(r: { repository: string; job: string; report: CopiesReport }): Promise<{ ok: true; commit?: string } | { ok: false; reason: string; detail: string }> {
@@ -33,6 +53,11 @@ export function firstVersionRecords(o: GateAppOptions) {
         if (job === undefined) throw new RecordsRefusal(FIRST_VERSION_REFUSALS.unknownJob, `${r.job} is not in ${r.repository}'s graph.md`);
         const rules = job.pursues !== undefined ? [...job.pursues] : job.criteria.map((_, i) => `${job.id}#${i + 1}`);
         const { commit } = await records.append(ctx, `${job.id}: the version the owner liked, at ${report.commit}`, async (store) => {
+          if (must !== undefined) {
+            const texts = (await readRecords(ctx.c.call)).texts;
+            const no = await notPassed(store, job.id, await productStore(ctx.jobs, (f) => texts.get(f), { mandates: must.mandates }), must.waived(r.repository, o.now()), o.now());
+            if (no !== undefined) throw no;
+          }
           const proven = new Set(await provenCriterionIds(store, PRODUCT_CHECKS, o.now()));
           const red = rules.filter((c) => !proven.has(c));
           if (red.length > 0) throw new RecordsRefusal(FIRST_VERSION_REFUSALS.notProven, `not proven on main: ${red.join(", ")}`);
