@@ -62,6 +62,12 @@ export class ModelCallError extends Error {
     if (usage !== undefined) this.usage = usage;
   }
 }
+/** J-264: the words of the error a reply leaves when it calls a tool that was not offered: the gate reads the tool's name from them. */
+export const notOffered = (tool: string): string => `Bedrock's reply called ${JSON.stringify(tool.slice(0, 80))}, which was not offered`;
+export const toolNotOffered = (error: string): string | undefined => {
+  const quoted = /^Bedrock's reply called ("(?:[^"\\]|\\.)*"), which was not offered$/.exec(error)?.[1];
+  return quoted === undefined ? undefined : JSON.parse(quoted) as string;
+};
 export type MeteredCall = (request: ModelRequest) => Promise<ModelResponse>;
 export type Work = (intentId: string, call: MeteredCall, store: GraphStore) => Promise<void>;
 

@@ -11,6 +11,7 @@ import { REPORTER_TOOL } from "../reviewer/reporter.ts";
 import { SEARCHER_TOOL } from "../search/variant-search.ts";
 import type { GraphStore, RunRecord } from "../store/graph-store.ts";
 import { runRole } from "../store/run-id.ts";
+import { toolNotOffered } from "./run.ts";
 import type { RunContent } from "./trace.ts";
 
 const names = (...tools: { name: string }[]): readonly string[] => tools.map((t) => t.name);
@@ -37,6 +38,9 @@ export function outsideCalls(run: Pick<RunRecord, "runId" | "traces">, content?:
   const role = runRole(run.runId) ?? "", its = ROLE_TOOLS.get(role) ?? [];
   const asked: [string, string][] = (run.traces ?? []).flatMap((t) => t.calls.filter((c) => c.tool !== "model").map((c): [string, string] => [t.intentId, c.tool]));
   for (const i of content?.intents ?? []) for (const c of i.calls) {
+    // J-264: the model's own code ends the run at such a call, so there is an error in the place of the reply.
+    const refused = c.error === undefined ? undefined : toolNotOffered(c.error);
+    if (refused !== undefined) asked.push([i.intentId, refused]);
     let reply: { calls?: unknown } | undefined;
     try { reply = JSON.parse(c.reply ?? "{}") as { calls?: unknown }; } catch { continue; }
     if (Array.isArray(reply?.calls)) for (const x of reply.calls as { name?: unknown }[]) asked.push([i.intentId, String(x?.name)]);
