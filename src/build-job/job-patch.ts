@@ -8,6 +8,8 @@
 // Tests: tests/J-106/job-patch.test.ts.
 import { secretProblem } from "../enterprise/secrets.ts";
 import { isStrategy } from "../gate/attempt-fact.ts";
+import { plainPath } from "./paths.ts";
+import { isLearned, isReliedOn, type Learned } from "./learned.ts";
 import { testCriteria } from "../planning/criteria.ts";
 
 export type Stage = "tests" | "implementation";
@@ -22,6 +24,9 @@ export interface JobPatch {
   files: { path: string; content: string }[];
   /** The implementer's approach (J-184), recorded with what a refused attempt learned. */
   strategy?: string;
+  /** What the implementer says a later job needs, and the facts of earlier jobs it relied on (J-257). */
+  learned?: Learned[];
+  reliedOn?: string[];
 }
 
 /** The reason codes (ADR-0015). */
@@ -42,7 +47,6 @@ export const MAX_FILES = 40;
 export const MAX_FILE_BYTES = 128 * 1024;
 export const MAX_PATCH_BYTES = 384 * 1024;
 const JOB_ID = /^J-[0-9]{1,6}$/;
-const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 const SHA = /^[0-9a-f]{40}$/;
 /** Test files the product's `npm test` runs. */
 /** A job's test file: a unit test (*.test.ts) or a Playwright browser test (*.spec.ts, ADR-0024). */
@@ -62,12 +66,6 @@ export const blankTest = (files: readonly { path: string; content: string }[]): 
 
 const refuse = (reason: JobPatchRefusal, detail: string): Refused => ({ ok: false, reason, detail });
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-
-/** A plain repository-relative file path: no "..", ".", empty or hidden segments, no leading slash. */
-export function plainPath(path: string): boolean {
-  if (path.length === 0 || path.length > 300 || path.startsWith("/") || path.endsWith("/")) return false;
-  return path.split("/").every((s) => SEGMENT.test(s));
-}
 
 /** The path of a job's test file, and nothing that a path could be besides. */
 export const isTestPath = (path: unknown): path is string => typeof path === "string" && plainPath(path) && /^tests\/J-[0-9]{1,6}\//.test(path) && TEST_FILE.test(path);
@@ -119,7 +117,7 @@ export function checkJobPatch(patch: JobPatch, ctx: { factoryRepository: string;
     }
   }
   if (total > MAX_PATCH_BYTES) return refuse(JOB_PATCH_REFUSALS.badPatch, `the patch is over ${MAX_PATCH_BYTES} bytes`);
-  const secret = secretProblem(patch.files); // J-255
+  const secret = secretProblem([...patch.files, ...(patch.learned ?? []).map((f) => ({ path: "what it learned", content: f.statement }))]); // J-255
   if (secret !== undefined) return refuse(JOB_PATCH_REFUSALS.addsSecret, secret);
   if (patch.stage === "tests" && !patch.files.some((f) => TEST_FILE.test(f.path))) {
     return refuse(JOB_PATCH_REFUSALS.noTestFile, `a tests patch has at least one tests/${patch.job}/*.test.ts or *.spec.ts file`);
@@ -216,7 +214,8 @@ export function decodeJobPatch(text: string): JobPatch {
     typeof o === "object" && o !== null && !Array.isArray(o) && JSON.stringify(Object.keys(o).sort()) === JSON.stringify([...keys].sort());
   const str = (x: unknown) => typeof x === "string" && x !== "";
   const fields = ["repository", "job", "stage", "baseSha", "title", "files"];
-  if (!exactKeys(v, fields) && !(exactKeys(v, [...fields, "strategy"]) && isStrategy(v.strategy))) throw new Error("the patch does not have exactly a job patch's fields");
+  const may: Record<string, (x: unknown) => boolean> = { strategy: isStrategy, learned: isLearned, reliedOn: isReliedOn };
+  if (!exactKeys(v, [...fields, ...Object.keys(may).filter((k) => typeof v === "object" && v !== null && k in v)]) || !Object.entries(may).every(([k, ok]) => !(k in v) || ok(v[k]))) throw new Error("the patch does not have exactly a job patch's fields");
   if (!str(v.repository) || !str(v.job) || !str(v.title) || !str(v.baseSha)) throw new Error("the patch's repository, job, base or title is missing");
   if (v.stage !== "tests" && v.stage !== "implementation") throw new Error("the patch's stage is neither tests nor implementation");
   if (!Array.isArray(v.files) || v.files.length === 0) throw new Error("the patch has no files");

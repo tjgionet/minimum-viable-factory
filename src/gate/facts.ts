@@ -15,6 +15,7 @@ export interface FactInput {
 }
 
 export interface FactWriteBack {
+  /** The intent, or the job (J-257), the facts come from. */
   intentId: string;
   facts: FactInput[];
   /** Ids of the facts the worker's brief contained. */
@@ -43,7 +44,8 @@ function problem(f: FactInput, i: number): string | undefined {
 /** Records the facts and the edges. Returns the new fact ids, in the order given. */
 export async function recordFacts(store: GraphStore, input: FactWriteBack, ctx: { now: Date }): Promise<string[]> {
   const intent = await store.getNode(input.intentId);
-  if (!intent || intent.kind !== "intent") throw new Error(`no intent ${input.intentId}`);
+  // J-257: a product's records hold no intents, so a merged job stands for its own.
+  if (!intent || (intent.kind !== "intent" && intent.kind !== "job")) throw new Error(`no intent ${input.intentId}`);
   for (const [i, f] of input.facts.entries()) {
     const why = problem(f, i);
     if (why) throw new Error(`refused the facts from ${input.intentId}: ${why}`);
