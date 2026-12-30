@@ -1,4 +1,4 @@
-# ADR-0058: A product starts from a version its owner liked, and locks few promises
+# ADR-0058: A product starts from a version its owner liked, and from its key promises
 
 Status: Accepted by the owner when they merge it.
 
@@ -27,7 +27,12 @@ Mapping Pong's rules by hand before its fourth version found what no review had:
 
 1. **A new product starts with something to use.** The owner says who it is for, how it should feel, and what must never happen. Before anything is planned they get a working version, with a switch for each choice that is open, and it is changed until they say it is right.
 2. **The version the owner liked is the product's first version.** It is not built again. It must first pass the type check, a review, and every requirement and decision that binds products.
-3. **Few promises are locked: what the owner would be upset to lose.** About ten is usual. With more than 15, the owner is asked whether it says too much, or is several outcomes. Everything else may change whenever the product gets better by it, and what matters about it without being a promise is a concept.
+3. **The key promises are found before any test is written.** This is part of discovery, and its result is the outcome the owner approves. With the owner, from what they said while using the version, each promise is:
+   - **identified:** it is something the owner would be upset to lose;
+   - **clarified:** it has one meaning, in the owner's words, and code or a person can tell whether it holds;
+   - **simplified:** promises that say the same are one, and one that only says how the product works is dropped.
+
+   The initiative decides how many there are; no number is a rule. Everything else may change whenever the product gets better by it, and what matters about it without being a promise is a concept.
 4. **The first version's tests come after its code, this once.** Each promise has one test, and code shows that each test fails on a copy of the product that breaks its promise. Every job after that is built tests first.
 5. **The promises are mapped and settled before they are approved.** The map names what they control, where they meet, and their extremes in numbers. Nothing is planned while an entry is open, and a conflict found later goes back to the map before a rule changes.
 6. **A change is tried before it is a rule.** When it can only be judged by use, the owner tries it on a copy of the product first. One that breaks no promise needs no new outcome.
@@ -55,6 +60,6 @@ Kit 0.21.1 has tests written before any code, and every part of a mandate that c
 Guidance until its rules are written as criteria with tests (ADR-0045 point 6, J-143).
 
 - ADR-0058-K1 The owner uses a working version before any rule of a new product is locked
-- ADR-0058-K2 A rule is locked only when the owner would be upset to lose what it protects
+- ADR-0058-K2 Each promise is identified, clarified and simplified with the owner before a test is written for it
 - ADR-0058-K3 No outcome is planned while its map is missing or has an open entry
 - ADR-0058-K4 The owner sees the side effects of a choice when they make it

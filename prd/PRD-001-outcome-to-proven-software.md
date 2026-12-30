@@ -612,9 +612,9 @@ Tests that were accepted wait for their job's code. A builder reads its own job'
 - A project may start with code. The gate takes its first version once its checks pass and, for each promise, its test has failed on a copy that breaks it; until then nothing is planned for it.
 - Test: a first version with a test that passes on every broken copy is refused, naming the promise; one whose tests each fail on theirs is recorded as delivered, with those runs as evidence; a later job's tests must still fail before its code.
 
-### J-248 An outcome that locks too much is questioned (ADR-0058, ADR-0029)
-- The lesson is Pong, whose 12 lines became about 140 rules. An outcome with more than 15 lines asks the owner whether it says too much or is several outcomes, and the planner writes one criterion for a promise unless one test cannot check it.
-- Test: 15 lines raise no question and 16 raise one, which the owner may answer by keeping them; the planner's instructions say it, and that what is no promise is a concept.
+### J-248 The key promises are found before any test is written (ADR-0058, ADR-0029)
+- The lesson is Pong, whose 12 lines became about 140 rules. Before an outcome can be approved, each of its lines is put to three questions: would the owner be upset to lose it, does it have one meaning, and does another line say the same or does it only say how the product works? The owner sees each doubt with a simpler wording to choose. The planner writes one criterion for a promise, unless one test cannot check it.
+- Test: an outcome with a doubt the owner has not answered cannot be approved, and one with all answered can, whatever its number of lines; the conversation's and the planner's instructions say it, and that what is no promise is a concept.
 
 ### J-247 A new project starts with something to use (ADR-0058, ADR-0029)
 - The console's conversation about a new product asks who it is for, how it should feel, what must never happen, and whether a mistake would be costly, before it writes any line of an outcome. It asks for a version to use, and writes the promises from what the owner says about it.
