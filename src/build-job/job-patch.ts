@@ -67,6 +67,9 @@ export function plainPath(path: string): boolean {
   return path.split("/").every((s) => SEGMENT.test(s));
 }
 
+/** The path of a job's test file, and nothing that a path could be besides. */
+export const isTestPath = (path: unknown): path is string => typeof path === "string" && plainPath(path) && /^tests\/J-[0-9]{1,6}\//.test(path) && TEST_FILE.test(path);
+
 /** Whether a path is inside an anchor: the anchored file itself, or under an anchored directory ("src/"). */
 function inAnchor(path: string, anchor: string): boolean {
   if (anchor.endsWith("/")) return path.startsWith(anchor);

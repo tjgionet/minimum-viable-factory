@@ -181,8 +181,8 @@ test("a valid proposal becomes a patch to graph.md and prd/ in the product repos
     "| Job | Title | Requires | Anchors | Status |",
     "|---|---|---|---|---|",
     "| J-1 | Read the todo file | | `src/store.ts` | proven |",
-    "| J-2 | Add a todo | J-1 | `src/add.ts`, `src/cli.ts` | open |",
-    "| J-3 | Mark a todo done | J-2 | `src/done.ts` | open |",
+    "| J-2 | Add a todo | J-1 | `src/add.ts`, `src/cli.ts` | |",
+    "| J-3 | Mark a todo done | J-2 | `src/done.ts` | |",
     "",
   ].join("\n"));
 
@@ -249,7 +249,7 @@ test("a product repository with no graph.md yet gets a new one holding the outco
   assert.deepEqual(result.patch.files.map((f) => f.path), ["graph.md", "prd/PRD-001-add-todos.md"]);
   const graph = result.patch.files[0]!.content;
   assert.ok(graph.includes("| [PRD-001](prd/PRD-001-add-todos.md) | Add todos | outcomes/0002-add.md |"));
-  assert.ok(graph.includes("| Job | Title | Requires | Anchors | Status |\n|---|---|---|---|---|\n| J-1 | Job J-1 | | `src/j-1.ts` | open |\n| J-2 | Job J-2 | J-1 | `src/j-2.ts` | open |\n"));
+  assert.ok(graph.includes("| Job | Title | Requires | Anchors |\n|---|---|---|---|\n| J-1 | Job J-1 | | `src/j-1.ts` |\n| J-2 | Job J-2 | J-1 | `src/j-2.ts` |\n"));
   assert.deepEqual(parseProductGraph(graph), { ok: true, jobs: ["J-1", "J-2"], prds: ["PRD-001"] });
 });
 

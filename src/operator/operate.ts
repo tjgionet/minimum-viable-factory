@@ -20,6 +20,10 @@ export const OPERATOR_INSTRUCTIONS = [
   "code it judges, and what the runs say. The same failure many times points at what all the tries share: the test, the plan, a rule",
   "that contradicts another, or the factory itself, more than at the last try. A test can be wrong: it can ask for what no code can",
   "do, contradict another test, or fail at random. Say which, and show it by numbers or by the lines that say so.",
+  "You may be told of a test that two tries in a row failed. Answer one question about it first, before any other cause: does the test",
+  "ask for more than the rule it names, or for what no correct code can do? Compare the test with the words of its rule. If it does,",
+  "place is tests, and lines holds the test's own lines that show it, copied exactly: the job is then not tried again until the owner",
+  "answers. If it does not, or you are not sure, leave lines empty, and the tries go on. In every other case lines is empty.",
   "In why, give the cause, not a list of what happened. In proposal, give the one smallest change that mends it, and where. Never",
   "propose to weaken a check, skip a test, spend more, or approve something as the way out; if only the owner can choose between two things they asked",
   "for, say which two, and what each choice would do. place is where the change belongs: plan (the product's rules), tests (a locked",
@@ -47,7 +51,7 @@ export const REPORT_TOOL = Object.freeze({
   name: "report", strict: true,
   description: "Say why the work is stuck and what would mend it. This ends your work.",
   schema: object({
-    why: { type: "string" }, proposal: { type: "string" }, place: { type: "string", enum: [...PLACES] }, words: { type: "string" }, touches: strings,
+    why: { type: "string" }, proposal: { type: "string" }, place: { type: "string", enum: [...PLACES] }, words: { type: "string" }, touches: strings, lines: { type: "string" },
     cannot_tell: { type: "boolean" }, missing: { type: "string" },
   }) as Record<string, unknown>,
 });
@@ -63,7 +67,13 @@ const oneLine = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u
 // A log says how it ended at its end; a file is read from its start.
 const cut = (s: string, end: boolean) => (s.length <= ITEM_CHARS ? s : end ? `… cut here: ${s.length - ITEM_CHARS} earlier characters\n${s.slice(-ITEM_CHARS)}` : `${s.slice(0, ITEM_CHARS)}\n… cut here: ${s.length - ITEM_CHARS} more characters`);
 
-export async function operate(o: { stuck: Stuck; about: readonly { label: string; content: string }[]; sight: Sight; model: Model; caps: RunCaps; now: () => Date; marker?: string }):
+/** J-253: the lines an answer quotes, on one line, if the test's text holds them; a few characters show nothing. */
+export function quoted(lines: unknown, text: string | undefined): string | undefined {
+  const one = (s: string) => s.replace(/\s+/g, " ").trim(), said = one(oneLine(lines, 1000));
+  return text !== undefined && said.length >= 12 && one(text).includes(said) ? said : undefined;
+}
+
+export async function operate(o: { stuck: Stuck; /** The text of the test that stuck names, as it was accepted. */ testText?: string | undefined; about: readonly { label: string; content: string }[]; sight: Sight; model: Model; caps: RunCaps; now: () => Date; marker?: string }):
   Promise<{ report: OperatorReport | undefined; /** Why it is not a cause, for the run's record. */ refused?: { reason: string; detail: string }; usage: RunUsage }> {
   const meter = meteredCall(o.model, o.caps, o.now), marker = o.marker ?? newMarker(), read: string[] = [];
   const title = oneLine(o.stuck.title, 300);
@@ -92,7 +102,7 @@ export async function operate(o: { stuck: Stuck; about: readonly { label: string
     return parts.join("\n\n") || "Nothing was asked for.";
   };
 
-  const prompt = buildPrompt(OPERATOR_INSTRUCTIONS, [{ label: "what is stuck", content: [title, ...o.stuck.facts].join("\n").slice(0, ITEM_CHARS) }, ...o.about], marker);
+  const prompt = buildPrompt(OPERATOR_INSTRUCTIONS, [{ label: "what is stuck", content: [title, ...o.stuck.facts].join("\n").slice(0, ITEM_CHARS) }, ...(o.stuck.test === undefined ? [] : [{ label: "the file of the test that two tries failed", content: o.testText ?? "It could not be read." }]), ...o.about], marker);
   const turns: ToolTurn[] = [];
   try {
     for (let t = 1; t <= OPERATOR_TURNS; t++) {
@@ -101,7 +111,8 @@ export async function operate(o: { stuck: Stuck; about: readonly { label: string
       if (said !== undefined) {
         if (said["cannot_tell"] === true) return untold(String(said["missing"] ?? ""));
         try {
-          const found = { why: oneLine(said["why"], 1000), proposal: oneLine(said["proposal"], 1000), place: said["place"], words: oneLine(said["words"], 1000), touches: (said["touches"] as unknown[]).map((x) => oneLine(x, 300)).filter((x) => x !== "").slice(0, 20) };
+          const lines = o.stuck.test === undefined ? undefined : quoted(said["lines"], o.testText);
+          const found = { why: oneLine(said["why"], 1000), proposal: oneLine(said["proposal"], 1000), place: said["place"], words: oneLine(said["words"], 1000), touches: (said["touches"] as unknown[]).map((x) => oneLine(x, 300)).filter((x) => x !== "").slice(0, 20), ...(lines === undefined ? {} : { lines }) };
           return { report: checkOperatorReport({ cause: o.stuck.cause, title, read, found }), usage: { ...meter.usage } };
         } catch { return untold("the operator's answer could not be used", { reason: "bad_output", detail: "the answer is not a report" }); }
       }
