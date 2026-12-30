@@ -62,5 +62,13 @@
     "approvedBy": "owner",
     "reason": "The owner, in the build session: add 2 to finish version 4's last jobs.",
     "on": "2026-12-29"
+  },
+  {
+    "product": "tjgionet/pong",
+    "extraUsd": 1,
+    "month": "2026-12",
+    "approvedBy": "owner",
+    "reason": "The owner, in the build session: add 1 to finish version 4's last job, J-21.",
+    "on": "2026-12-29"
   }
 ]
