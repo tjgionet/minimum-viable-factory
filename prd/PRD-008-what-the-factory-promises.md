@@ -63,7 +63,8 @@ Each check is a test that exists today. "Gap" is a part of the promise that no t
 ### 5. It keeps going without me, and needs no chat session
 - A failed job is tried again up to five times [test: tests/J-184/requeues.test.ts "a job has a first try and five re-queues; a delivery starts the count again, with five"]
 - Each try takes a different approach [test: tests/J-184/approach.test.ts "an approach that repeats one already tried is sent back, and refused on the last turn"]
-- Gap: when work is stuck, a person in a chat session still finds the cause. The operator (J-242, J-243, J-244) is not built.
+- Work that stops has its cause looked into, once [test: tests/J-242/operator.test.ts "[J-242#1] work that stops is one cause, once: until something it rests on changes, a report of it is enough"]
+- Gap: the operator says what would mend it, and does not prepare it. J-243 and J-244 are not built.
 
 ### 6. It comes to me only for what is mine to decide, and tells me why
 - What a review leaves open is settled without the owner unless it is a decision [test: tests/J-236/last-revision.test.ts "a job's last review leaves its challenges to the product owner's last revision, not to the owner"]
