@@ -179,7 +179,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-227 | A run that has nothing left to do ends | J-193, J-220 | ADR-0053, ADR-0054 | delivered ([\#599](https://github.com/tjgionet/minimum-viable-factory/pull/599), [\#600](https://github.com/tjgionet/minimum-viable-factory/pull/600)) |
 | J-228 | One fault is one entry in the mailbox | J-211, J-212, J-179 | ADR-0052, ADR-0049 | delivered ([\#604](https://github.com/tjgionet/minimum-viable-factory/pull/604), [\#605](https://github.com/tjgionet/minimum-viable-factory/pull/605)) |
 | J-229 | The console says first whether you have anything to do | J-178, J-179, J-196, J-228 | ADR-0049, ADR-0014 | delivered ([\#606](https://github.com/tjgionet/minimum-viable-factory/pull/606), [\#607](https://github.com/tjgionet/minimum-viable-factory/pull/607)) |
-| J-245 | The factory's agents run on Claude Sonnet 5.6 | J-116, J-194 | ADR-0057, ADR-0034 | open |
+| J-245 | The factory's agents run on Claude Sonnet 5.6 | J-116, J-194 | ADR-0057, ADR-0034 | delivered ([\#649](https://github.com/tjgionet/minimum-viable-factory/pull/649), [\#650](https://github.com/tjgionet/minimum-viable-factory/pull/650)) |
 | J-246 | A builder is not shown the tests of jobs that wait | J-219, J-220 | ADR-0054, ADR-0031 | delivered ([\#647](https://github.com/tjgionet/minimum-viable-factory/pull/647), [\#648](https://github.com/tjgionet/minimum-viable-factory/pull/648)) |
 | J-242 | The operator finds the cause when work is stuck | J-193, J-179 | ADR-0056, ADR-0053, ADR-0051 | open |
 | J-243 | The operator proposes changes to a product's plan and tests | J-242 | ADR-0056, ADR-0041 | open |
@@ -214,7 +214,6 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0014](adr/ADR-0014-changes-reach-main-through-the-gate.md) | Outcomes need the owner's approval; everything else reaches main through the gate | Accepted |
 | [ADR-0015](adr/ADR-0015-auth-failures-explain-themselves.md) | Every authentication and provisioning failure is logged with its reason, in CloudWatch, from the first deploy | Accepted |
 | [ADR-0016](adr/ADR-0016-enterprise-requirements-v1-three.md) | Enterprise requirements are checked on every product; version 1 ships three, including source-and-identity access | Accepted |
-| [ADR-0017](adr/ADR-0017-sonnet-4-6-until-5x-opens.md) | Agents use Claude Sonnet 4.6 until AWS opens the 5.x models | Accepted |
 | [ADR-0021](adr/ADR-0021-one-front-door-for-the-product-owner-interface.md) | One front door serves the product owner interface; approvals go through a separate pull-request function | Accepted |
 | [ADR-0022](adr/ADR-0022-each-product-has-its-own-repository.md) | Each product has its own repository, and its graph lives there | Accepted |
 | [ADR-0023](adr/ADR-0023-the-gate-signs-in-to-aws-for-its-key-only.md) | The gate signs in to AWS for its key, and nothing else | Accepted |

@@ -33,7 +33,7 @@ The kit's reviewer challenges a proof, and an open challenge blocks it (SPEC sec
 
 ## Consequences
 
-- The reviewer needs a model that reads images. The pinned Sonnet model does, through the same Converse call (ADR-0012, ADR-0017).
+- The reviewer needs a model that reads images. The pinned Sonnet model does, through the same Converse call (ADR-0012, ADR-0057).
 - The reviewer reads the screenshots from the product's CI artifact for the run named in the evidence. An artifact that has expired, or a run with no screenshots, is a refusal, not a pass.
 - Findings appear with the waiting challenges in the Product records workflow and the console, and the owner acts on them in the same way.
 - New jobs are needed to build it, under PRD-001, once this ADR is accepted.
