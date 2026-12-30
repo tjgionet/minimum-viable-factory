@@ -5,9 +5,7 @@ import { posix } from "node:path";
 
 /** Modules nothing live loads that are kept, each with why. The owner decides which go: their tests are locked (ADR-0005). */
 export const KEPT: Readonly<Record<string, string>> = {
-  "src/deps/npm-registry.ts": "part of the dependency request, below",
-  "src/deps/verify.ts": "the dependency request of ADR-0009 (J-305): no agent can make one yet, so an agent cannot add a package, and a person does",
-  "src/gate/enforce.ts": "part of the dependency request, above",
+  "src/gate/enforce.ts": "what a dependency request of a job came to (J-305): no agent can make one, and ER-002's locked tests still hold it",
   "src/gate/patch.ts": "the first gate's path lock (J-203); src/build-job/job-patch.ts took its place, and its locked tests still hold it",
   "src/gate/run.ts": "the first gate (J-202); src/gate/job-writer.ts took its place, and its locked tests still hold it",
   "src/gate/validate.ts": "the first gate's checks (J-202); a product's own CI took their place, and their locked tests still hold them",

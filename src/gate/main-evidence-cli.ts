@@ -8,6 +8,9 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { GATE_SECRET_ID } from "../../infra/stacks/factory-gate.ts";
+import { npmRegistry } from "../deps/npm-registry.ts";
+import { checkProductPackages } from "../deps/product-packages.ts";
+import { readPolicy } from "../deps/verify.ts";
 import { jobEvidence } from "./job-evidence.ts";
 import { readRunArtifact } from "../reviewer/screenshots.ts";
 import { readArchitectureMandates } from "../enterprise/architecture.ts";
@@ -33,6 +36,8 @@ const result = await jobEvidence(app).recordMain({
   repository: product,
   // J-137, J-165: the enterprise requirements and the ADRs that bind products are checked on the product's main.
   mandates: [...readEnterpriseMandates(new URL("../../enterprise/", import.meta.url).pathname), ...readArchitectureMandates(new URL("../../adr/", import.meta.url).pathname)],
+  // J-263: its packages, asked of npm with no credential.
+  packages: (files) => checkProductPackages(files, npmRegistry(), readPolicy(new URL("../../verification/dependency-policy.json", import.meta.url).pathname), new Date()),
   readReports: async (runLink, artifact) => {
     const r = await readRunArtifact({ fetch: globalThis.fetch as any, runLink, artifact, names: NAMES[artifact], ...(token ? { token } : {}) });
     return r.ok ? r : { ok: false, detail: `${r.reason}: ${r.detail}` };

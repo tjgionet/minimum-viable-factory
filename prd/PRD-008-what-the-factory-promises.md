@@ -94,6 +94,7 @@ Each check is a test that exists today. "Gap" is a part of the promise that no t
 - What an agent reads cannot give it orders [test: tests/J-301/marked-data.test.ts "content with a fake closing line cannot end the block: only the real closing line ends it"]
 - What runs a model cannot write [test: tests/J-205/no-model-writes.test.ts "a job that reaches the model through AWS and has contents: write fails the check"]
 - An agent cannot add a package [test: tests/J-106/job-patch.test.ts "tests, CI, the graph, PRDs and package files are never the implementation's, whatever the anchors say"]
+- Every package a product uses is checked against npm, and again while it is used [test: tests/J-263/packages.test.ts "[J-263#3] npm's answer is recorded when it changes, though the code did not"]
 - A secret never reaches a product's repository [test: tests/J-255/secrets.test.ts "[J-255#1] code and tests with a secret are refused before anything is written, and the agent hears why from the same check"]
 - Only the owner can sign in [test: tests/J-701/sign-in.test.ts "another GitHub user signing in gets no session"]
 - Gap: no test has a live model read a planted order and ignore it (J-301 is open).
