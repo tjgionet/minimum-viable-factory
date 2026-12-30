@@ -9,7 +9,7 @@ import { provenJobIds } from "../proof/proven.ts";
 
 export const DESIGN_FINDING_RECORD = "design-finding";
 export const DESIGN_REVIEW_RECORD = "design-review";
-const DISMISSAL_RECORD = "design-finding-dismissal";
+export const DISMISSAL_RECORD = "design-finding-dismissal";
 
 export const DESIGN_FINDING_REFUSALS = {
   notAFinding: "not_a_finding",
