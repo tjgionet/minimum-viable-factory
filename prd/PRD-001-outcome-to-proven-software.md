@@ -601,6 +601,9 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 ### J-245 The factory's agents run on Claude Sonnet 5.6 (ADR-0057, ADR-0034)
 Sonnet 5.6 refuses a request that forces a tool, always thinks before it answers, and refuses a conversation whose earlier turns changed. The calls to Bedrock fit the pinned model: they ask for a tool in words, leave room for the thinking and count it in what a call may cost, send the model's turns back as they came, and treat an answer without a tool as a turn that is asked again, within the same budget. Requests to Sonnet 4.6 do not change.
 
+### J-246 A builder is not shown the tests of jobs that wait (ADR-0054, ADR-0031)
+Tests that were accepted wait for their job's code. A builder reads its own job's waiting tests, and never another job's: those are not on main, their code is not there, and a builder told that all tests must pass builds the other jobs too. Pong's J-22 did that for J-23 and J-15, twice, and broke the keys.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.
