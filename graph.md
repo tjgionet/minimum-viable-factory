@@ -179,6 +179,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-227 | A run that has nothing left to do ends | J-193, J-220 | ADR-0053, ADR-0054 | delivered ([\#599](https://github.com/tjgionet/minimum-viable-factory/pull/599), [\#600](https://github.com/tjgionet/minimum-viable-factory/pull/600)) |
 | J-228 | One fault is one entry in the mailbox | J-211, J-212, J-179 | ADR-0052, ADR-0049 | delivered ([\#604](https://github.com/tjgionet/minimum-viable-factory/pull/604), [\#605](https://github.com/tjgionet/minimum-viable-factory/pull/605)) |
 | J-229 | The console says first whether you have anything to do | J-178, J-179, J-196, J-228 | ADR-0049, ADR-0014 | delivered ([\#606](https://github.com/tjgionet/minimum-viable-factory/pull/606), [\#607](https://github.com/tjgionet/minimum-viable-factory/pull/607)) |
+| J-245 | The factory's agents run on Claude Sonnet 5.6 | J-116, J-194 | ADR-0057, ADR-0034 | open |
 | J-242 | The operator finds the cause when work is stuck | J-193, J-179 | ADR-0056, ADR-0053, ADR-0051 | open |
 | J-243 | The operator proposes changes to a product's plan and tests | J-242 | ADR-0056, ADR-0041 | open |
 | J-244 | The operator proposes changes to the factory | J-243 | ADR-0056, ADR-0029 | open |
@@ -246,6 +247,7 @@ The table is in build order. The first block (J-303 to J-204) is what makes the 
 | [ADR-0054](adr/ADR-0054-independent-work-runs-at-the-same-time-and-merges-one-at-a-time.md) | Independent work runs at the same time, and merges one job at a time | Accepted |
 | [ADR-0055](adr/ADR-0055-an-outcomes-rules-are-mapped-and-tried-before-it-is-planned.md) | An outcome's rules are mapped, settled and tried before it is planned | Accepted |
 | [ADR-0056](adr/ADR-0056-an-operator-in-the-factory-looks-into-what-is-stuck.md) | An operator in the factory looks into what is stuck | Accepted |
+| [ADR-0057](adr/ADR-0057-the-factorys-agents-use-claude-sonnet-5-6.md) | The factory's agents use Claude Sonnet 5.6 | Accepted |
 
 Edges: ADR-0014 limits `pusher` to opening pull requests.
 
