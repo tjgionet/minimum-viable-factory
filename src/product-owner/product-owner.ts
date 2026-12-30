@@ -11,6 +11,7 @@
 //   ## Jobs       | Job | Title | Requires | Anchors | Status | one row per job; requires comma-separated, anchors in backticks
 // Each PRD file holds the outcome's personas and done-when list, and a "### J-n Title" section per job with its
 // requires, anchors and criteria.
+import { secretProblem } from "../enterprise/secrets.ts";
 import { constraintsBlock, type Constraint } from "../planning/constraints.ts";
 import { indexBlock, planningAsk, PLANNING_RULES, type PlanningContext } from "../planning/locked-tests.ts";
 import { ABOUT_ANOTHER, aboutAnother, criteriaOf, CRITERION_ID, servesProblem, shortenSubject, splitCriterion, undecidedPairs, type CriterionNode } from "../planning/criteria.ts";
@@ -663,6 +664,8 @@ export function checkProductPatch(patch: ProductPatch, ctx: { factoryRepository:
   if (patch.files.length === 0) return refuse(REFUSALS.pathNotAllowed, "the patch changes no file");
   const bad = patch.files.find((f) => f.path !== "graph.md" && !PRD_PATH.test(f.path));
   if (bad !== undefined) return refuse(REFUSALS.pathNotAllowed, `the product owner may change only graph.md and prd/*.md, not ${bad.path}`);
+  const secret = secretProblem(patch.files); // J-255
+  if (secret !== undefined) return refuse(REFUSALS.badProposal, secret);
   return { ok: true };
 }
 

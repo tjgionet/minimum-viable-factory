@@ -45,3 +45,27 @@ export function findSecrets(patch: string): SecretFinding[] {
   }
   return out;
 }
+
+/** The secret-shaped strings in whole files. */
+export function secretsIn(files: readonly { path: string; content: string }[]): SecretFinding[] {
+  return files.flatMap((f) => f.content.split("\n").flatMap((text, i) => {
+    const hit = PATTERNS.find(([, re]) => re.test(text));
+    return hit === undefined ? [] : [{ file: f.path, line: i + 1, kind: hit[0] }];
+  }));
+}
+
+/** J-255: why files may not reach a product's repository, or undefined. It says where the secret is and what kind, never the secret. */
+export function secretProblem(files: readonly { path: string; content: string }[]): string | undefined {
+  const found = secretsIn(files);
+  return found.length === 0 ? undefined : `ER-001: no secret may be added, and a string shaped like one is in ${found.slice(0, 5).map((f) => `${f.file}, line ${f.line} (${f.kind})`).join("; ")}`;
+}
+
+/** J-255: whether any text inside a value holds a secret-shaped string. Text that is itself JSON is read as what it holds. */
+export function holdsSecret(value: unknown): boolean {
+  if (typeof value === "string") {
+    if (secretsIn([{ path: "text", content: value }]).length > 0) return true;
+    if (!/^\s*[[{"]/.test(value)) return false;
+    try { return holdsSecret(JSON.parse(value)); } catch { return false; }
+  }
+  return typeof value === "object" && value !== null && Object.values(value).some(holdsSecret);
+}

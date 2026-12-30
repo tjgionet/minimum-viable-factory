@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseRequirement, type EnterpriseMandate } from "./mandate-text.ts";
 import { PRODUCT_FILE_CHECKS } from "./product-checks.ts";
-import { findSecrets } from "./secrets.ts";
+import { secretsIn } from "./secrets.ts";
 import { checkInfrastructure } from "./templates.ts";
 
 export type { EnterpriseMandate, MandateConcept, MandateCriterion } from "./mandate-text.ts";
@@ -19,9 +19,7 @@ const ENTRYPOINTS = new URL("../../enterprise/ER-003/public-entrypoints.json", i
 export const MANDATE_CHECKS: Readonly<Record<string, (files: readonly ProductFile[]) => CheckResult>> = {
   ...PRODUCT_FILE_CHECKS, // J-165
   "no-secrets": (files) => {
-    // findSecrets reads the lines a patch adds: each file is given as one added file.
-    const patch = files.map((f) => [`+++ b/${f.path}`, `@@ -0,0 +1,${f.text.split("\n").length} @@`, ...f.text.split("\n").map((l) => `+${l}`)].join("\n")).join("\n");
-    const found = findSecrets(patch);
+    const found = secretsIn(files.map((f) => ({ path: f.path, content: f.text })));
     return found.length === 0
       ? { passed: true, detail: `no secret-shaped string in ${files.length} file(s)` }
       : { passed: false, detail: `secret-shaped strings: ${found.map((f) => `${f.kind} at ${f.file}:${f.line}`).join(", ")}` };
