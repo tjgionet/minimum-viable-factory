@@ -1,0 +1,119 @@
+[
+  {
+    "product": "tjgionet/pong",
+    "followUp": "a2826bff3ca013f5ea9620bdb1d7baa9",
+    "title": "Follow-up: A locked test was wrong and had to change: tests/J-1/scaffold.test.ts, and 2 more like it",
+    "decision": "dismiss",
+    "approvedBy": "owner",
+    "reason": "Fixed since: tests that cannot pass the type check are not accepted (J-240). The two places a search found are correct code.",
+    "on": "2026-12-30"
+  },
+  {
+    "product": "tjgionet/pong",
+    "followUp": "466b89dd3be83316a67baa617e7a2152",
+    "title": "Follow-up: The reviser run ended with its work refused, and 11 more like it",
+    "decision": "dismiss",
+    "approvedBy": "owner",
+    "reason": "Fixed since: a refused run records why (J-226).",
+    "on": "2026-12-30"
+  },
+  {
+    "product": "tjgionet/pong",
+    "followUp": "abab3023ac2c47ed2a07f5289586404f",
+    "title": "Follow-up: A locked test was wrong and had to change: tests/J-5/ball.spec.ts",
+    "decision": "accept",
+    "approvedBy": "owner",
+    "reason": "The test contradicted its own rule. Nothing prevents that yet: planned as J-253.",
+    "on": "2026-12-30"
+  },
+  {
+    "product": "tjgionet/pong",
+    "followUp": "4eda6bd63b19f83fa9c290f0268992da",
+    "title": "Follow-up: J-8: 4 attempts in a row failed the same test, and 1 more like it",
+    "decision": "dismiss",
+    "approvedBy": "owner",
+    "reason": "The speed rule was too hard to meet. The owner changed it to levels, and it passed at the next try. Rules are now mapped and tried before they are planned (J-239).",
+    "on": "2026-12-30"
+  },
+  {
+    "product": "tjgionet/pong",
+    "followUp": "5d4953318d0f24a9d49250061e2fa0ec",
+    "title": "Follow-up: No longer proven at c7c55a6: J-13, and 1 more like it",
+    "decision": "dismiss",
+    "approvedBy": "owner",
+    "reason": "Expected: a stricter test was added on purpose, and J-13 was built again and is proven.",
+    "on": "2026-12-30"
+  },
+  {
+    "product": "tjgionet/pong",
+    "followUp": "53cb79db9e2ecfb24418ef1b3f893730",
+    "title": "Follow-up: The product-owner run ended with its work refused",
+    "decision": "dismiss",
+    "approvedBy": "owner",
+    "reason": "Fixed since: what would be refused for its form is mended in the same run (J-230, J-238).",
+    "on": "2026-12-30"
+  },
+  {
+    "product": "tjgionet/pong",
+    "followUp": "8fb6807633cd65e9955b8ebbcafdeda1",
+    "title": "Follow-up: The reviser run ended with its work refused, 3 times",
+    "decision": "dismiss",
+    "approvedBy": "owner",
+    "reason": "Fixed since: what would be refused for its form is mended in the same run (J-230, J-238).",
+    "on": "2026-12-30"
+  },
+  {
+    "product": "tjgionet/pong",
+    "followUp": "cca0e86098d804e11c9b858d99d8d936",
+    "title": "Follow-up: The tests run ended with its work refused",
+    "decision": "dismiss",
+    "approvedBy": "owner",
+    "reason": "Fixed since: an empty test file is sent back in the same run (J-218).",
+    "on": "2026-12-30"
+  },
+  {
+    "product": "tjgionet/pong",
+    "followUp": "81023491d063b2f239d1012374074cd3",
+    "title": "Follow-up: The tests run ended with its work refused",
+    "decision": "dismiss",
+    "approvedBy": "owner",
+    "reason": "Fixed since: what would be refused for its form is mended in the same run (J-230, J-238).",
+    "on": "2026-12-30"
+  },
+  {
+    "product": "tjgionet/pong",
+    "followUp": "12c8cf1bc07f77dae0566245f049e48d",
+    "title": "Follow-up: The implementation run ended with its work refused, and 1 more like it",
+    "decision": "dismiss",
+    "approvedBy": "owner",
+    "reason": "Fixed since (J-238). The place a search found already handles a renamed file.",
+    "on": "2026-12-30"
+  },
+  {
+    "product": "tjgionet/pong",
+    "followUp": "da45f685a2cf972d67510ce1753230cf",
+    "title": "Follow-up: The tests run ended with its work refused",
+    "decision": "dismiss",
+    "approvedBy": "owner",
+    "reason": "Fixed since: what would be refused for its form is mended in the same run (J-230, J-238).",
+    "on": "2026-12-30"
+  },
+  {
+    "product": "tjgionet/pong",
+    "followUp": "344b6e4e8db8337dc56c8a8b139ba522",
+    "title": "Follow-up: J-23: 5 attempts in a row failed the same test",
+    "decision": "accept",
+    "approvedBy": "owner",
+    "reason": "The test asked for what no correct code could do; once it was mended the code passed at the first try. Planned as J-253.",
+    "on": "2026-12-30"
+  },
+  {
+    "product": "tjgionet/pong",
+    "followUp": "98563ae75cb9ba18141eb24aecadc599",
+    "title": "Follow-up: J-22: 3 attempts in a row failed the same test",
+    "decision": "dismiss",
+    "approvedBy": "owner",
+    "reason": "Fixed since: a builder is not shown the tests of jobs that wait (J-246). It passed at the next try.",
+    "on": "2026-12-30"
+  }
+]
