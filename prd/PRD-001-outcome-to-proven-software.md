@@ -617,7 +617,7 @@ Tests that were accepted wait for their job's code. A builder reads its own job'
 
 ### J-255 A secret never reaches a product's repository (ADR-0016)
 - Found 2026-12-30, reading the factory against kit 0.22.0: ER-001 says a scanner runs over every patch before the gate applies it. The gate that builds use never ran it. A made-up AWS key passed; the scan ran only on main, after the code was public.
-- Whatever an agent hands over for a product, code, tests or plan, is scanned before a branch is made. The agent is told while it can still mend it. The key itself is never shown.
+- Whatever an agent hands over for a product, code, tests or plan, is scanned before a branch is made. The agent is told while it can still mend it. The key itself is never shown, and the trace of a run that wrote one is not kept.
 - Test: a patch, a plan or a revision with a secret-shaped string is refused before anything is written; the builder is told and may hand over a clean one; the refusal names ER-001, the file, the line and the kind, never the value.
 
 ### J-256 The hollow implementation is tried on the gate that builds use (ADR-0005)
@@ -627,8 +627,8 @@ Tests that were accepted wait for their job's code. A builder reads its own job'
 
 ### J-257 A job hears what earlier jobs learned about its files (ADR-0031, ADR-0029, ADR-0007)
 - Found 2026-12-30: no fact is in the records of Pong or tictactoe. The brief has a place for them (J-402), but the agents had no way to give one, and the live brief took every one for stale. Only a second try of the same job saw what the first learned.
-- The implementer may say, with its files, up to three things a later job on them could not see from the code, each about files it changed or read. The gate records them once the job is merged. A later job's brief has those about its files that have not changed since, and the agent names the ones it relied on.
-- Test: what a merged job learned is in the brief of the next job on those files, as data; not once a file it is about has changed; a refused job leaves none; one that names no file it changed or read is dropped; what an agent relied on is recorded.
+- The implementer may say, with its files, up to three things a later job on them could not see from the code, each about files it changed, read or was shown. The gate records them once the job is merged. A later job's brief has those about its files that have not changed since, and the agent names the ones it relied on.
+- Test: what a merged job learned is in the brief of the next job on those files, as data; not once a file it is about has changed; a refused job leaves none; one about files the agent neither changed, read nor was shown is dropped; what an agent relied on is recorded.
 
 ### J-258 The measures that were missing are taken, and shown (ADR-0047, ADR-0049)
 - Found 2026-12-30: escaped defects (WO3) and the owner's effort (WO6) were not measured, claim accuracy (WO4) read claims no run writes, and the others appeared only when a person ran a command.
@@ -637,7 +637,7 @@ Tests that were accepted wait for their job's code. A builder reads its own job'
 
 ### J-259 A call to a tool an agent was not given is a finding (ADR-0007, ADR-0008)
 - Found 2026-12-30: ADR-0007 has every refused call recorded. Agents' calls are answered by code that knows only the tools of their role, so another tool does nothing, but nothing said that one was asked for. The allowlist of J-302 was not used by any run.
-- When the gate records a run, each call in its trace to a tool its role does not have is a finding that names the role, the tool and the run.
+- When the gate records a run, each call to a tool its role does not have is a finding that names the role, the tool and the run.
 - Test: such a call leaves one finding; calls to the role's own tools leave none; every role that calls a model has its list, and a new one without a list fails.
 
 ### J-260 A first version is reviewed before it is taken (ADR-0058)
@@ -652,6 +652,8 @@ Tests that were accepted wait for their job's code. A builder reads its own job'
 
 ### J-262 The documents agree with kit 0.22.0 (ADR-0046, ADR-0050)
 - What 0.22.0 asks for is J-247 to J-249 and J-260. The version the documents name moves to it, and README's list of deviations has every one a decision admits.
+- A promise in PRD-008 is proven by a test of code the factory runs. One was not: "a package is checked before it is used" named the tests of J-305, whose check no run uses (J-261).
+- Test: a decision that departs from the kit and is not in README's list fails the check; so does a promise whose test is not there, or tests a module no run loads.
 
 ### J-251 A test that fails at random does not refuse good code (ADR-0032, ADR-0041, ADR-0054)
 - Found with Pong v4: a long accepted test, J-5#3, failed 3 times in 50 on main and refused J-20's good code ([pong #115](https://github.com/tjgionet/pong/pull/115)), and a random failure had held up the version once before. A person found it both times. No model is needed: running a test costs no budget.
