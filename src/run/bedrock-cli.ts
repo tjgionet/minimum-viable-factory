@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { costUsd } from "../console/spend.ts";
-import { ModelCallError, type Model, type ModelRequest, type ModelResponse, type ModelTool, type ToolCall } from "./run.ts";
+import { ModelCallError, notOffered, type Model, type ModelRequest, type ModelResponse, type ModelTool, type ToolCall } from "./run.ts";
 
 export type Exec = (args: string[], request: string) => { status: number | null; stdout: string; stderr: string };
 
@@ -149,8 +149,8 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
     const content: unknown[] = Array.isArray(reply?.output?.message?.content) ? reply.output.message.content : [];
     // An answer in words where a tool was asked for: in a conversation it is a turn, answered like the others.
     const inWords = thinks && tools !== undefined && reply?.stopReason === "end_turn" && content.some((c: any) => typeof c?.text === "string" && c.text.trim() !== "");
-    if (reply?.stopReason !== expected && !inWords) {
-      // The call was made and billed: its usage goes with the error (kit E12).
+    // The call was made and billed: what it cost goes with the error, whatever is wrong with the reply (kit E12, J-264).
+    const unusable = (why: string): ModelCallError => {
       let usage: { tokens: number; costUsd: number } | undefined;
       const inT = Number(reply?.usage?.inputTokens), outT = Number(reply?.usage?.outputTokens);
       if (Number.isFinite(inT) && Number.isFinite(outT)) {
@@ -158,8 +158,9 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
         const cache = { readTokens: n("cacheReadInputTokens"), writeTokens: n("cacheWriteInputTokens") };
         usage = { tokens: inT + cache.readTokens + cache.writeTokens + outT, costUsd: costUsd(o.modelId, inT, outT, cache) };
       }
-      throw new ModelCallError(`Bedrock's reply stopped with ${String(reply?.stopReason)}, not ${expected}`, usage);
-    }
+      return new ModelCallError(why, usage);
+    };
+    if (reply?.stopReason !== expected && !inWords) throw unusable(`Bedrock's reply stopped with ${String(reply?.stopReason)}, not ${expected}`);
     let text: string;
     let calls: ToolCall[] | undefined;
     if (inWords) {
@@ -170,22 +171,22 @@ export function bedrockCliModel(o: { modelId: string; region: string; maxTokens:
       calls = [];
       for (const u of content.map((c: any) => c?.toolUse).filter((u: any) => u !== undefined)) {
         const tool = tools.find((t) => t.name === u?.name);
-        if (tool === undefined) throw new Error(`Bedrock's reply called ${JSON.stringify(String(u?.name)).slice(0, 80)}, which was not offered`);
-        if (typeof u.toolUseId !== "string" || u.toolUseId === "") throw new Error(`a call to ${tool.name} has no ID`);
-        if (typeof u.input !== "object" || u.input === null || Array.isArray(u.input)) throw new Error(`${tool.name}'s input is not an object`);
+        if (tool === undefined) throw unusable(notOffered(String(u?.name)));
+        if (typeof u.toolUseId !== "string" || u.toolUseId === "") throw unusable(`a call to ${tool.name} has no ID`);
+        if (typeof u.input !== "object" || u.input === null || Array.isArray(u.input)) throw unusable(`${tool.name}'s input is not an object`);
         calls.push({ id: u.toolUseId, name: tool.name, input: decodeStringFields(u.input, tool.schema) });
       }
-      if (calls.length === 0) throw new Error("Bedrock's reply called no tool");
+      if (calls.length === 0) throw unusable("Bedrock's reply called no tool");
       text = "";
     } else if (o.tool === undefined) {
       text = content.map((c: any) => (typeof c?.text === "string" ? c.text : "")).join("");
-      if (text === "") throw new Error("Bedrock's reply had no text");
+      if (text === "") throw unusable("Bedrock's reply had no text");
     } else {
       // Only the one call to the forced tool is read; any text beside it is ignored.
       const forced = content.map((c: any) => c?.toolUse).filter((u: any) => u !== undefined);
-      if (forced.length !== 1 || forced[0]?.name !== o.tool.name) throw new Error(`Bedrock's reply did not call ${o.tool.name} exactly once`);
+      if (forced.length !== 1 || forced[0]?.name !== o.tool.name) throw unusable(`Bedrock's reply did not call ${o.tool.name} exactly once`);
       const input = forced[0].input;
-      if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Error(`${o.tool.name}'s input is not an object`);
+      if (typeof input !== "object" || input === null || Array.isArray(input)) throw unusable(`${o.tool.name}'s input is not an object`);
       text = JSON.stringify(decodeStringFields(input, o.tool.schema));
     }
     if (thinks && calls !== undefined) said.set(calls[0]!.id, content);
