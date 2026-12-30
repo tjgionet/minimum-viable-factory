@@ -21,6 +21,10 @@
     "infra:deploy": "node infra/deploy-cli.ts",
     "infra:models": "node infra/models-cli.ts",
     "infra:verify": "node infra/verify-cli.ts",
+    "proof": "node src/proof/check-cli.ts",
+    "replay": "node src/run/replay-cli.ts",
+    "constraints": "node src/planning/constraints-cli.ts",
+    "exam": "node src/reviewer/exam-cli.ts",
     "canary": "node src/canary/cli.ts"
   }
 }
