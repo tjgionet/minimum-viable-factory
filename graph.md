@@ -180,7 +180,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-259 | A call to a tool an agent was not given is a finding | J-302, J-403 | ADR-0007, ADR-0008 | open |
 | J-258 | The measures that were missing are taken, and shown | J-138, J-148 | ADR-0047, ADR-0049 | open |
 | J-257 | A job hears what earlier jobs learned about its files | J-113, J-402 | ADR-0031, ADR-0029, ADR-0007 | open |
-| J-256 | The hollow implementation is tried on the gate that builds use | J-204, J-219 | ADR-0005 | open |
+| J-256 | The hollow implementation is tried on the gate that builds use | J-204, J-219 | ADR-0005 | delivered ([\#684](https://github.com/tjgionet/minimum-viable-factory/pull/684), [\#685](https://github.com/tjgionet/minimum-viable-factory/pull/685)) |
 | J-255 | A secret never reaches a product's repository | J-165 | ADR-0016 | delivered ([\#682](https://github.com/tjgionet/minimum-viable-factory/pull/682), [\#683](https://github.com/tjgionet/minimum-viable-factory/pull/683)) |
 | J-254 | What is finished does not look unfinished | J-216, J-170 | ADR-0047, ADR-0049 | delivered ([\#673](https://github.com/tjgionet/minimum-viable-factory/pull/673), [\#674](https://github.com/tjgionet/minimum-viable-factory/pull/674)) |
 | J-253 | The operator looks as soon as a second try fails the same test | J-242 | ADR-0056, ADR-0050, ADR-0029 | delivered ([\#675](https://github.com/tjgionet/minimum-viable-factory/pull/675), [\#676](https://github.com/tjgionet/minimum-viable-factory/pull/676)) |

@@ -9,6 +9,10 @@ on:
     branches: [main]
     paths:
       - "src/gate/**"
+      - "src/build-job/**"
+      - "src/coordinator/**"
+      - "src/enterprise/**"
+      - "src/planning/**"
       - "src/proof/**"
       - "src/store/**"
       - "src/consistency/**"
