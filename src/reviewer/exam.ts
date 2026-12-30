@@ -1,4 +1,4 @@
-// J-242 (V7, ADR-0029, ADR-0017): the reviewer's exam. Plans of a real product, each at a commit, with the faults a person found
+// J-242 (V7, ADR-0029, ADR-0057): the reviewer's exam. Plans of a real product, each at a commit, with the faults a person found
 // in it. A review of each is graded by code: which faults it found, which it missed, and what else it raised. A changed
 // instruction or model is kept because it finds more, not because it reads better. Tests: tests/J-242.
 import type { Challenge } from "./reviewer.ts";
