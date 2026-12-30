@@ -47,7 +47,7 @@ export const openChallenges = (store: GraphStore, jobId: string): Promise<GraphN
  * against other criteria, then opens what the review raised that is not already open. Refuses, writing nothing, if a
  * reviewed job is not a job in the store or a challenge names a job the review did not read.
  */
-export async function recordReview(store: GraphStore, review: { jobs: readonly ReviewedJob[]; challenges: readonly Challenge[]; /** The jobs it is the last review of (J-236). */ last?: readonly string[] }, at: Date):
+export async function recordReview(store: GraphStore, review: { jobs: readonly ReviewedJob[]; challenges: readonly Challenge[]; /** J-260: it is recorded though it changed nothing. */ always?: boolean; /** The jobs it is the last review of (J-236). */ last?: readonly string[] }, at: Date):
   Promise<{ ok: true; opened: string[]; resolved: string[] } | ChallengeRefused> {
   for (const j of review.jobs) {
     const node = await store.getNode(j.id);
@@ -86,8 +86,8 @@ export async function recordReview(store: GraphStore, review: { jobs: readonly R
     opened.push(id);
   }
   // A recorded review is a round for each job it read (ADR-0025, src/reviewer/rounds.ts), so it names them all. A
-  // review that changed nothing is not recorded.
-  if (opened.length > 0 || resolved.length > 0) {
+  // review that changed nothing is not recorded, but for one of a version that waits to be taken, which needs it (J-260).
+  if (review.always === true || opened.length > 0 || resolved.length > 0) {
     await store.addNode({
       id: randomUUID(), graph: "exploration", kind: REVIEW_RECORD, title: `review of ${[...reviewed.keys()].join(", ")}`,
       payload: { jobs: [...reviewed.keys()], at: at.toISOString(), ...(review.last === undefined || review.last.length === 0 ? {} : { last: [...review.last] }) },

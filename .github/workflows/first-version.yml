@@ -3,7 +3,8 @@
 #   run: tries the broken copies the product names, on its own tests. It runs the product's code, so it holds no credential
 #     and no write access.
 #   record (factory-gate): the gate checks the report as data, and records the first version if every rule is proven on main
-#     and its test was seen to fail. It runs none of the product's code.
+#     and its test was seen to fail, a review has read it with no challenge open (the Reviewer workflow, started first), and
+#     every requirement that binds the product is met or waived (J-260). It runs none of the product's code.
 name: First version
 
 on:

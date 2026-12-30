@@ -144,17 +144,18 @@ async function hasEvidence(store: GraphStore, jobId: string): Promise<boolean> {
  * Why each of the given jobs is held from review and revision, if it is: tested (its tests are on the product's
  * main, or accepted and waiting for their code), has_evidence, last_revision (its last revision settles its challenges),
  * waiting_for_owner (rounds used, criteria challenges open that it does not settle) or rounds_used. Jobs not in the map
- * may be reviewed. `waiting` lists the open criteria challenges of the jobs waiting for the owner.
+ * may be reviewed. J-260: `liked` jobs are a version that waits to be taken as the first (waitToBeTaken): their tests and
+ * evidence came before any review, so those do not hold them. `waiting` lists the open criteria challenges of the jobs waiting for the owner.
  */
-export async function reviewHolds(store: GraphStore, jobIds: readonly string[], tested: ReadonlySet<string>):
+export async function reviewHolds(store: GraphStore, jobIds: readonly string[], tested: ReadonlySet<string>, liked: ReadonlySet<string> = new Set()):
   Promise<{ held: Map<string, Hold>; waiting: WaitingChallenge[] }> {
   const rounds = await countRounds(store, jobIds);
   const held = new Map<string, Hold>();
   const accepted = await acceptedTests(store);
   const waiting: WaitingChallenge[] = [];
   for (const job of jobIds) {
-    if (tested.has(job) || accepted.has(job)) { held.set(job, HOLDS.tested); continue; }
-    if (await hasEvidence(store, job)) { held.set(job, HOLDS.hasEvidence); continue; }
+    if (!liked.has(job) && (tested.has(job) || accepted.has(job))) { held.set(job, HOLDS.tested); continue; }
+    if (!liked.has(job) && await hasEvidence(store, job)) { held.set(job, HOLDS.hasEvidence); continue; }
     if (!rounds.get(job)!.used) continue;
     const open = await openCriteria(store, job);
     if (open.length > 0 && await lastRevisionDue(store, job, open)) { held.set(job, HOLDS.lastRevision); continue; }
