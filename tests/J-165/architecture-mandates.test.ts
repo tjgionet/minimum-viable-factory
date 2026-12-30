@@ -48,7 +48,7 @@ test("every factory ADR that binds products says what is checked on them", () =>
   assert.deepEqual(m.map((x) => x.id), binding);
   for (const x of m) assert.ok(x.criteria.length + x.concepts.length > 0, x.id);
   assert.deepEqual(m.flatMap((x) => x.criteria.map((c) => `${x.id} ${c.check}`)), [
-    "ADR-0009 dependencies-pinned", "ADR-0022 product-graph", "ADR-0022 no-agentic-workflow", "ADR-0024 browser-tests", "ADR-0027 type-check",
+    "ADR-0009 dependencies-pinned", "ADR-0009 packages-verified", "ADR-0022 product-graph", "ADR-0022 no-agentic-workflow", "ADR-0024 browser-tests", "ADR-0027 type-check",
   ]);
 });
 
