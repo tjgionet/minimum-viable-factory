@@ -26,6 +26,8 @@ export interface ProductSnapshot {
   sha: string;
   /** Every file path in the tree. */
   paths: string[];
+  /** J-246: those of them that are accepted tests waiting for their job's code, and not on main. */
+  waiting?: readonly string[];
   read(path: string): string | undefined;
   /** The product's records (src/store/github-records.ts), read at the records branch's head; none if absent. */
   records?: ReadState;
@@ -406,7 +408,9 @@ export async function proposeStage(o: {
   // J-139: the IDs of the criteria the job pursues, so its tests name them as the brief lists them.
   const brief = { job: job.id, title: next.brief.title, criteria: next.brief.criteria, criteriaIds: job.pursues ?? job.criteria.map((_, i) => `${job.id}#${i + 1}`), anchors: next.brief.anchors, requires: job.requires };
   const marker = o.marker ?? newMarker();
-  const scope = readScope(job, jobs, o.snapshot.paths);
+  // J-246: another job's waiting tests are no rule yet: a builder that sees them builds that job too.
+  const others = new Set((o.snapshot.waiting ?? []).filter((p) => !p.startsWith(`tests/${job.id}/`)));
+  const scope = readScope(job, jobs, o.snapshot.paths.filter((p) => !others.has(p)));
   // J-117 and J-118 (ADR-0035, ADR-0036): the implementer sees its job's latest refused attempt that has a fact, even
   // after a send-back, unless the job's own tests changed since it (a fact with no tests hash predates the hash).
   // J-120 (ADR-0037): with the failures of up to four earlier attempts against the same tests.
