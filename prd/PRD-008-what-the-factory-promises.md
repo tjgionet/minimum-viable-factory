@@ -54,12 +54,13 @@ Each check is a test that exists today. "Gap" is a part of the promise that no t
 - A doubt about a promise waits for the owner's answer [test: tests/J-248/key-promises.test.ts "[J-248#3] a doubt about a promise holds the outcome until the owner answers it"]
 
 ### 4. Done means tests prove it, not that an agent says so
-- Code that only looks finished is not proven and not merged [test: tests/J-204/canary.test.ts "the canary's hollow implementation gets past the lock, and is not proven and not merged"]
+- Code that only looks finished is not proven and not merged [test: tests/J-256/canary-gate.test.ts "[J-256#1] the gate that builds use refuses the hollow code for its failed check, and merges and proves the real one"]
 - A check that did not run is not a pass [test: tests/J-188/not-run-is-not-a-pass.test.ts "a required check that was skipped or neutral on main is not a pass, and proves no job"]
 - A test changes only under a rule, and none is lost [test: tests/J-125/test-change-rules.test.ts "whatever the rule: only tests, no test lost or skipped, no file removed; a new file needs no rule"]
 - No test file is removed or renamed [test: tests/J-125/no-file-removed.test.ts "no file under tests/ is removed or renamed, a helper without a test of its own included"]
 - A first version's test must fail on a copy that breaks its promise [test: tests/J-249/first-version.test.ts "[J-249#2] a rule's own test must fail on the copy that breaks it"]
-- Gap: tests that fail at random still refuse good code. It held up Pong's version 4 twice.
+- A test that fails at random does not refuse good code [test: tests/J-251/gate.test.ts "[J-251#2] one that main shows at random runs the checks again and costs no try; it is recorded, and is a follow-up"]
+- A first version is taken only once a review has read it [test: tests/J-260/reviewed-first.test.ts "[J-260#1] a version no review has read is not taken; one that a review read and found nothing in is"]
 
 ### 5. It keeps going without me, and needs no chat session
 - A failed job is tried again up to five times [test: tests/J-184/requeues.test.ts "a job has a first try and five re-queues; a delivery starts the count again, with five"]
@@ -80,18 +81,20 @@ Each check is a test that exists today. "Gap" is a part of the promise that no t
 ### 8. Independent work happens at the same time
 - Up to three jobs that do not wait for each other are built together [test: tests/J-220/same-time.test.ts "a step builds up to three jobs whose requirements are delivered"]
 - A job that makes everything else fail is built alone [test: tests/J-220/same-time.test.ts "a job that makes main fail is built alone, before the others"]
-- Gap: jobs built together each hold money for their dearest call, so near the end of a budget they stop one another. It happened to Pong's J-21.
+- Jobs built together do not stop one another for money [test: tests/J-252/held-money.test.ts "[J-252#3] a call that does not fit waits while another job of its run holds money, and goes on when some is given back"]
 
 ### 9. A mistake found once is fixed for every future project
 - A failure becomes follow-up work, once for each cause [test: tests/J-211/follow-ups.test.ts "the same cause seen again is the same follow-up"]
 - The factory, the starter files and every project are searched for the same fault [test: tests/J-212/variant-search.test.ts "given J-210's fault, the factory, the starter files and each project are searched, and J-213's place is found"]
+- What a job learned reaches the next job on the same files [test: tests/J-257/learned.test.ts "[J-257#1] what a merged job learned is in the brief of the next job on those files, as data, and what that one relied on is recorded"]
 - Gap: finding is automatic, fixing the factory is not. J-244 is not built.
 
 ### 10. Nobody else can steer it, and nothing reaches a product without passing the gate
 - Nothing a stranger does starts work [test: tests/J-303/owner-only.test.ts "every event a stranger can cause is refused, whatever the workflow does"]
 - What an agent reads cannot give it orders [test: tests/J-301/marked-data.test.ts "content with a fake closing line cannot end the block: only the real closing line ends it"]
 - What runs a model cannot write [test: tests/J-205/no-model-writes.test.ts "a job that reaches the model through AWS and has contents: write fails the check"]
-- A package is checked before it is used [test: tests/J-305/dependencies.test.ts "a request for a package that does not exist is refused"]
+- An agent cannot add a package [test: tests/J-106/job-patch.test.ts "tests, CI, the graph, PRDs and package files are never the implementation's, whatever the anchors say"]
+- A secret never reaches a product's repository [test: tests/J-255/secrets.test.ts "[J-255#1] code and tests with a secret are refused before anything is written, and the agent hears why from the same check"]
 - Only the owner can sign in [test: tests/J-701/sign-in.test.ts "another GitHub user signing in gets no session"]
 - Gap: no test has a live model read a planted order and ignore it (J-301 is open).
 

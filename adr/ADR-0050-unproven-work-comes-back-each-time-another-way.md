@@ -21,7 +21,7 @@ The factory stopped a job after three refused attempts. That was an interim limi
 3. **One job comes back for a criterion that is not proven:** none while a job not yet delivered pursues it, otherwise the job delivered last.
 4. **A challenge is to a criterion.** The reviewer names the one it is about; for something the criteria leave out, the one it comes closest to. While a criterion is challenged, no job that pursues it is dispatched.
 5. **A criterion that is not proven and that no job covers is listed,** so that work can be planned for it.
-6. **The factory does not use kinds of proof.** Kit 0.21 gives each criterion a kind (`behavior`, `static` or `human`) that sets the checks it must pass. The factory follows kit 0.21.1, except kinds of proof.
+6. **The factory does not use kinds of proof.** Kit 0.21 gives each criterion a kind (`behavior`, `static` or `human`) that sets the checks it must pass. The factory follows the kit, except kinds of proof.
    - **Why:** what only a person can judge is a concept, not a criterion (ADR-0045 point 6), so every criterion is tested by code (owner, 2026-12-27) and none needs a kind to set its checks.
 
 ## Alternatives

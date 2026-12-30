@@ -4,7 +4,7 @@
 import { adrMandateFindings } from "./adr-mandates.ts";
 
 /** The machines-that-learn kit version the factory follows. */
-export const KIT_VERSION = "0.21.1"; // except kinds of proof (ADR-0050 point 6)
+export const KIT_VERSION = "0.22.0"; // except kinds of proof (ADR-0050 point 6)
 
 function cells(line: string): string[] {
   return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
@@ -118,6 +118,16 @@ export function jobsFindings(graph: string, prds: readonly { file: string; text:
   return out;
 }
 
+/** J-262 (H2): an ADR that says where it departs from the kit, and that README's list of deviations does not link. */
+export function deviationFindings(readme: string, adrs: readonly { file: string; text: string }[]): string[] {
+  const listed = table(readme, "Deviations from the kit").join("\n");
+  const departs = (text: string) => {
+    const section = /^## Where this departs from the kit\n+([^\n]*)/m.exec(text)?.[1];
+    return section === undefined ? /\bdeparts from the kit\b/i.test(text) : !/^(?:It does not|Nowhere)\b/.test(section);
+  };
+  return adrs.filter((a) => departs(a.text) && !listed.includes(`](adr/${a.file})`)).map((a) => `${a.file.slice(0, 8)} departs from the kit, and README.md's "Deviations from the kit" does not list it`);
+}
+
 /** Every check of J-141 and J-144 over the factory, from a reader of repository files and a lister of a folder. */
 export function repoFindings(read: (path: string) => string, list: (dir: string) => string[]): string[] {
   const adrFiles = list("adr/").filter((p) => /^adr\/ADR-[0-9]{4}-.*\.md$/.test(p));
@@ -138,6 +148,7 @@ export function repoFindings(read: (path: string) => string, list: (dir: string)
     ...kitVersionFindings([{ file: "AGENTS.md", text: read("AGENTS.md") }, { file: "README.md", text: read("README.md") }]),
     ...citationFindings(texts, { adrs: new Set(adrs.map((a) => a.file.slice(0, 8))), ers, retired: RETIRED_ADRS }),
     ...jobsFindings(graph, prds),
+    ...deviationFindings(read("README.md"), adrs),
     // J-143: every ADR is written as criteria with tests, and concepts.
     ...adrMandateFindings(adrs.map((a) => ({ id: a.file.slice(0, 8), text: a.text })), (p) => {
       const files = list("tests/");

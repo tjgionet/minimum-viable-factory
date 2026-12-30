@@ -40,6 +40,18 @@ export function loads(path: string, text: string): { runs: string[]; types: stri
 /** Whether a file has only types: a module that takes them loads nothing. */
 const onlyTypes = (text: string) => !/^(?:export\s+)?(?:default|async|function|const|let|var|class|enum)\b|^export\s*(?:\{|\*)/m.test(text);
 
+/**
+ * J-262: the tests a PRD of promises names, as [test: path "name"], that are not there, or that exercise a module nothing the
+ * factory runs loads: such a test passes, and says nothing of what the factory does.
+ */
+export function promiseFindings(prd: { file: string; text: string }, read: (path: string) => string | undefined, kept: Readonly<Record<string, string>> = KEPT): string[] {
+  return [...prd.text.matchAll(/\[test: (\S+) "([^"]*)"\]/g)].flatMap(([, path, name]) => {
+    const text = read(path!);
+    if (text === undefined || !text.includes(name!)) return [`${prd.file} names a test that is not there: ${path} "${name}"`];
+    return loads(path!, text).runs.filter((p) => Object.hasOwn(kept, p)).map((p) => `${prd.file} counts ${path} as proof, and it tests ${p}, which nothing the factory runs loads`);
+  });
+}
+
 /** Each file given is by its path from the repository's root: src/ and infra/ whole, the workflows, and package.json's scripts. */
 export function connectedFindings(o: { files: ReadonlyMap<string, string>; workflows: readonly { file: string; text: string }[]; scripts: Readonly<Record<string, string>>; kept?: Readonly<Record<string, string>> }): string[] {
   const kept = o.kept ?? KEPT, live = new Set<string>(), checks = new Set<string>();

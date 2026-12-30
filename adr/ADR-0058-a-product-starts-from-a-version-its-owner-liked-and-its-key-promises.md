@@ -4,7 +4,7 @@ Status: Accepted by the owner when they merge it.
 
 Fixes: what must be known about an outcome before the factory plans it
 
-Kit lineage: [SPEC sections 2 and 6 (mandates; tests written first)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md); [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0022](ADR-0022-each-product-has-its-own-repository.md), [ADR-0039](ADR-0039-a-jobs-new-tests-must-fail-before-its-code.md), [ADR-0042](ADR-0042-criteria-are-graph-nodes-with-subjects-and-a-new-outcome-names-what-it-replaces.md), [ADR-0045](ADR-0045-sources-are-manifested-by-criteria-and-the-criterion-is-what-is-proven.md), [ADR-0053](ADR-0053-an-approved-outcome-starts-its-own-runs.md).
+Kit lineage: [SPEC sections 2 and 6, version 0.22.0](https://github.com/tjgionet/machines-that-learn/blob/v0.22.0/kit/SPEC.md), which took points 1 to 4 from here; [ADR-0005](ADR-0005-locked-tests-and-required-checks.md), [ADR-0022](ADR-0022-each-product-has-its-own-repository.md), [ADR-0039](ADR-0039-a-jobs-new-tests-must-fail-before-its-code.md), [ADR-0042](ADR-0042-criteria-are-graph-nodes-with-subjects-and-a-new-outcome-names-what-it-replaces.md), [ADR-0045](ADR-0045-sources-are-manifested-by-criteria-and-the-criterion-is-what-is-proven.md), [ADR-0053](ADR-0053-an-approved-outcome-starts-its-own-runs.md).
 
 ## Context
 
@@ -37,10 +37,6 @@ Mapping Pong's rules by hand before its fourth version found what no review had:
 5. **The promises are mapped and settled before they are approved.** The map names what they control, where they meet, and their extremes in numbers. Nothing is planned while an entry is open, and a conflict found later goes back to the map before a rule changes.
 6. **A change is tried before it is a rule.** When it can only be judged by use, the owner tries it on a copy of the product first. One that breaks no promise needs no new outcome.
 7. **Where a mistake is costly, the version tried is not kept.** That is a product that handles money, personal data or safety, or does what cannot be undone. It still starts with something to try, and is then built tests first, with as many rules as the risk needs. The owner says which kind it is before the first version is made.
-
-## Where this departs from the kit
-
-Kit 0.21.1 has tests written before any code, and every part of a mandate that code can check written as a criterion. Points 3 and 4 depart from both. The change is proposed to the kit.
 
 ## Alternatives
 

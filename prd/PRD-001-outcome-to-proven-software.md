@@ -870,7 +870,7 @@ Tests that were accepted wait for their job's code. A builder reads its own job'
 
 ## Minimum definition
 
-1. Version 1 is done when the factory proves one real outcome end to end (PRD-001) and gives a safe answer, with evidence, to all eleven Quick Assessment questions. The answers are recorded in `assessment/quick-assessment-v1.md` by the owner, in the form the kit's report template uses.
+1. Version 1 is done when the factory proves one real outcome end to end (PRD-001) and gives a safe answer, with evidence, to all eleven Quick Assessment questions. The answers are in [`README.md`](../README.md).
 2. Stop-ship questions (2 to 6) are built first, before anything that makes the factory faster.
 3. Everything below is deferred. Each is a control the kit expects that version 1 leaves off, recorded here as H2 requires: a reason and an owner.
 
