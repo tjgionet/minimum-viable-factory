@@ -14,6 +14,7 @@ import { BUDGETS_FILE } from "../run/budget-check.ts";
 import { BudgetReached, readBudgets, startWithinBudget } from "../run/budget.ts";
 import { tableSpentUsd } from "../run/month-meter.ts";
 import { isStopped, parseRunsDecisions, RUNS_PATH, type RunsDecision } from "../run/runs-control.ts";
+import { runRole } from "../store/run-id.ts";
 import { githubApiCall, readRecords } from "../store/github-records.ts";
 import { MemoryGraphStore } from "../store/memory.ts";
 import { testedAs } from "../gate/same-tree.ts";
@@ -117,7 +118,7 @@ for (const product of new Map(budgets.map((b) => [b.product.toLowerCase(), b.pro
     const runs = await store.listRuns();
     const month = now.toISOString().slice(0, 7);
     const { left } = startWithinBudget({ product, budgets, runs, tableUsd: tableSpentUsd({ env, product, month }), now });
-    const latest = runs.filter((r) => r.startedAt.toISOString().startsWith(month)).sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime()).at(-1);
+    const latest = runs.filter((r) => runRole(r.runId) !== "operator" && r.startedAt.toISOString().startsWith(month)).sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime()).at(-1);
     if (latest?.cap === "budget" && left < (latest.needsUsd ?? 0)) { say(`${product}: $${left.toFixed(2)} is left this month, less than its next call may cost.`); continue; }
 
     const state = {

@@ -186,7 +186,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-241 | A plan is reviewed item by item, and the review has an exam | J-239, J-123 | ADR-0058, ADR-0029 | delivered ([\#643](https://github.com/tjgionet/minimum-viable-factory/pull/643), [\#644](https://github.com/tjgionet/minimum-viable-factory/pull/644)) |
 | J-245 | The factory's agents run on Claude Sonnet 5.6 | J-116, J-194 | ADR-0057, ADR-0034 | delivered ([\#649](https://github.com/tjgionet/minimum-viable-factory/pull/649), [\#650](https://github.com/tjgionet/minimum-viable-factory/pull/650)) |
 | J-246 | A builder is not shown the tests of jobs that wait | J-219, J-220 | ADR-0054, ADR-0031 | delivered ([\#647](https://github.com/tjgionet/minimum-viable-factory/pull/647), [\#648](https://github.com/tjgionet/minimum-viable-factory/pull/648)) |
-| J-242 | The operator finds the cause when work is stuck | J-193, J-179 | ADR-0056, ADR-0053, ADR-0051 | open |
+| J-242 | The operator finds the cause when work is stuck | J-193, J-179 | ADR-0056, ADR-0053, ADR-0051 | delivered ([\#661](https://github.com/tjgionet/minimum-viable-factory/pull/661), [\#662](https://github.com/tjgionet/minimum-viable-factory/pull/662)) |
 | J-243 | The operator proposes changes to a product's plan and tests | J-242 | ADR-0056, ADR-0041 | open |
 | J-244 | The operator proposes changes to the factory | J-243 | ADR-0056, ADR-0029 | open |
 | J-239 | An outcome is mapped before it is planned | J-190, J-179, J-193 | ADR-0058, ADR-0029 | delivered ([\#637](https://github.com/tjgionet/minimum-viable-factory/pull/637), [\#638](https://github.com/tjgionet/minimum-viable-factory/pull/638)) |

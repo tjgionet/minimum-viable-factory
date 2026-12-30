@@ -7,7 +7,7 @@ import { runRole } from "../store/run-id.ts";
 
 export type StepKind = "plan" | "review" | "revise" | "build" | "search";
 /** The agents each step pays for. */
-const ROLES: Readonly<Record<StepKind, readonly string[]>> = { plan: ["product-owner"], review: ["reviewer"], revise: ["reviser"], build: ["tests", "implementation"], search: ["searcher"] };
+export const ROLES: Readonly<Record<StepKind, readonly string[]>> = { plan: ["product-owner"], review: ["reviewer"], revise: ["reviser"], build: ["tests", "implementation"], search: ["searcher"] };
 /** What a step leaves when it did something, a refused attempt included: those have a limit of their own (ADR-0050). */
 const DONE: ReadonlySet<string> = new Set(["agent-work", "review", "refused-attempt", "send-back", "challenge-dismissal", "challenge-resolution", "challenge-for-owner", "test-change", "variant-search", UNTOLD_FAULT, CLASH]);
 export const STALL_RUNS = 3;

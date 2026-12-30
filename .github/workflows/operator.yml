@@ -1,0 +1,158 @@
+# J-242 (ADR-0056, ADR-0051, ADR-0053): the operator looks into what is stuck. On a schedule, or when the owner starts it.
+#   operate (factory-agents): finds the first cause of stuck work that is not reported yet, in the projects with a budget, and an agent
+#     looks into it. It can read; it has nothing to write with. With nothing new stuck, or no budget of its own, it calls no model.
+#   record-report (factory-gate): the gate checks the report whole and records it for the console. It calls no model, and starts nothing.
+# Nothing secret is in GitHub: AWS credentials come from GitHub OIDC and expire within the hour.
+name: Operator
+
+on:
+  workflow_dispatch:
+  # Between the starts of the factory's own runs.
+  schedule:
+    - cron: "22,52 * * * *"
+
+concurrency:
+  group: operator
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  operate:
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: factory-agents
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # To read what a stuck run printed.
+      actions: read
+      id-token: write
+    outputs:
+      report: ${{ steps.operate.outputs.report }}
+      product: ${{ steps.operate.outputs.product }}
+      run: ${{ steps.operate.outputs.run }}
+      run_repository: ${{ steps.operate.outputs.run_repository }}
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_AGENT_ROLE_ARN }}
+      CHAT_SPEND_ROLE_ARN: ${{ vars.FACTORY_CHAT_SPEND_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: operator-${{ github.run_id }}
+      FACTORY_MODEL_ID: ${{ vars.FACTORY_MODEL_ID }}
+      FACTORY_CAP_CALLS: ${{ vars.FACTORY_CAP_CALLS }}
+      FACTORY_CAP_TOKENS: ${{ vars.FACTORY_CAP_TOKENS }}
+      FACTORY_CAP_MINUTES: ${{ vars.FACTORY_CAP_MINUTES }}
+      RECORDS_READ_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Look into what is stuck
+        id: operate
+        run: node src/operator/operate-cli.ts
+      - name: Hand the trace's content to the ledger job (J-404, ADR-0008 point 2)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trace-${{ github.job }}
+          path: ${{ runner.temp }}/trace-content/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  record-report:
+    if: ${{ !cancelled() && github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && needs.operate.outputs.report != '' }}
+    needs: operate
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      PRODUCT: ${{ needs.operate.outputs.product }}
+      REPORT: ${{ needs.operate.outputs.report }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Record what the operator found in the product's records
+        run: node src/gate/operator-records-cli.ts
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
+
+  ledger:
+    # J-124: the operator's run record, whatever its end, goes to the product's records (kit runs).
+    if: github.repository == 'tjgionet/minimum-viable-factory' && github.actor == github.repository_owner && !cancelled()
+    needs: operate
+    runs-on: ubuntu-latest
+    environment: factory-gate
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      # J-404: the workflow's own token, to read this run's trace artifacts.
+      GITHUB_TOKEN: ${{ github.token }}
+      AWS_ROLE_ARN: ${{ vars.FACTORY_GATE_ROLE_ARN }}
+      AWS_REGION: ${{ vars.FACTORY_AWS_REGION }}
+      AWS_ROLE_SESSION_NAME: gate-${{ github.run_id }}
+      GATE_APP_ID: ${{ vars.FACTORY_GATE_APP_ID }}
+      RUNS: ${{ needs.operate.outputs.run }}
+      RUN_REPOSITORIES: ${{ needs.operate.outputs.run_repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+      - name: Get the OIDC token GitHub issues for this job
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          token_file="$RUNNER_TEMP/oidc-token"
+          echo "AWS_WEB_IDENTITY_TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s' "$token" > "$token_file"
+      - name: Record the operator's run record in the product's records
+        run: node src/gate/run-record-cli.ts
+      - name: Remove the token
+        if: always()
+        run: rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"
