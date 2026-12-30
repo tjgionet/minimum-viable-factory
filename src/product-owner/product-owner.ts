@@ -431,6 +431,16 @@ export const PRODUCT_OWNER_MAP_RULES = [
   "of the job it concerns, which serves the closest line.",
 ].join("\n");
 
+/** J-248 (ADR-0058, ADR-0029): lesson from Pong, whose 12 lines became about 140 locked rules. */
+export const PRODUCT_OWNER_PROMISE_RULES = [
+  "Each Done when line of this outcome is a promise the owner would be upset to lose, and its \"## Promises\" says why. Write",
+  "one criterion for each promise, unless one test cannot check it; then as few as can. Write none for how the product works,",
+  "or for a number the owner did not promise: that is a concept, free to change, and stays out of the criteria. An entry of the",
+  "map or of \"## Settled\" needs a criterion only where a promise would break without it; for any other, answer in \"covers\"",
+  "\"nothing to test: no promise\".",
+].join("\n");
+const promised = (text: string): boolean => /^## Promises\s*$/im.test(text);
+
 /** J-241 (ADR-0058, ADR-0029): lesson from Pong v4's plan (run 52580582704), which had no rule for four entries of its map. */
 export const PRODUCT_OWNER_COVER_RULES = [
   "Each entry of the map is listed below under an ID. Add one more field to your answer, \"covers\", that names for each ID the",
@@ -571,7 +581,7 @@ export async function proposeJobs(o: ProposeOptions): Promise<{ ok: true; propos
   ];
   const entries = o.covers === true ? checklist(o.outcome.text, [], []) : [];
   if (entries.length > 0) blocks.push({ label: "the entries of the map, by ID", content: entries.map((e) => `${e.id} ${e.text}`).join("\n") });
-  const base = [PRODUCT_OWNER_INSTRUCTIONS, CRITERION_FORM_RULES, ...(entries.length > 0 ? [PRODUCT_OWNER_COVER_RULES] : []), ...(/^## Settled\s*$/im.test(o.outcome.text) ? [PRODUCT_OWNER_MAP_RULES] : [])].join("\n");
+  const base = [PRODUCT_OWNER_INSTRUCTIONS, CRITERION_FORM_RULES, ...(entries.length > 0 ? [PRODUCT_OWNER_COVER_RULES] : []), ...(/^## Settled\s*$/im.test(o.outcome.text) ? [PRODUCT_OWNER_MAP_RULES] : []), ...(promised(o.outcome.text) ? [PRODUCT_OWNER_PROMISE_RULES] : [])].join("\n");
   const instructions = o.constraints !== undefined ? `${base}\n${PRODUCT_OWNER_CONSTRAINT_RULES}` : base;
   let output: string;
   let live: CriterionNode[] = [];

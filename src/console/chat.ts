@@ -74,6 +74,13 @@ const SYSTEM =
   "- Starts from: a version the owner liked: <which version, and when they said so>. That version is kept, and becomes the product's first version.\n" +
   "- Starts from: tests first: <what a mistake would cost, and what the owner tried>. For money, personal data, safety, or what cannot be undone; the version they tried is not kept.\n" +
   "- Starts from: the product as it is: <what the owner tried, or why nothing had to be tried>. For a change to a product that exists.\n" +
+  // J-248 (ADR-0058): Pong's 12 lines became about 140 locked rules.
+  "Each Done when line is a promise: tests are written for it, and it stays. Put three questions to each line with the owner:\n" +
+  "- Would they be upset to lose it? If not, leave it out.\n" +
+  "- Does it have one meaning, in their words, and could anyone tell whether it holds?\n" +
+  "- Does another line say the same, or does it only say how the product works, such as an angle, a colour or a size? Join or drop it.\n" +
+  "Tell the owner each doubt with a simpler wording to choose, and keep it as an entry of ## Settled until they decide. The initiative decides how many promises there are: there is no number to reach or to stay under. " +
+  "Under the Starts from line, give the reason for every Done when line, by its number, in this form: \"- <number of the line>: <why they would be upset to lose it, in their words>\".\n" +
   "Fill it with only what the owner said. Never write that they liked a version they have not told you about.\n\n" +
   // J-239 (ADR-0058): Pong's rules were approved twice, and built, before anyone saw that a game nobody plays is won.
   "Before you call an outcome ready, map its rules with the owner. The map covers the whole product, what earlier outcomes made included, not only what is new. It has two lists at the end of the file, in exactly this form:\n" +

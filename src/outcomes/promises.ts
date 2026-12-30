@@ -1,7 +1,9 @@
-// J-247 (ADR-0058): what an outcome promises, found with the owner before any test is written, and what the product starts from.
-// Pure, so the console, the gate, the planner and the coordinator check the same thing. Tests: tests/J-247.
+// J-247, J-248 (ADR-0058): what an outcome promises, found with the owner before any test is written, and what the product starts from.
+// Pure, so the console, the gate, the planner and the coordinator check the same thing. Tests: tests/J-247, tests/J-248.
 //   ## Promises
 //   Starts from: <one of STARTS below, then what the owner said>
+//   - <number of a Done when line>: <why the owner would be upset to lose it, in their words>
+import { doneWhenOf } from "../planning/prd.ts";
 
 /** Approved before ADR-0058. Their next versions say what they promise. */
 const BEFORE: ReadonlySet<string> = new Set([
@@ -35,5 +37,22 @@ export const startOf = (text: string): Start | undefined => readStart(text).star
 /** Why an outcome does not say what the product starts from, or undefined. */
 export const startProblem = (file: string, text: string): string | undefined => (BEFORE.has(file) ? undefined : readStart(text).problem);
 
-/** Why an outcome's promises are not ready to be approved or planned, or undefined. */
-export const promisesProblem = (file: string, text: string): string | undefined => startProblem(file, text);
+/** Why an outcome's promises are not ready to be approved or planned, or undefined. How many there are is the initiative's to say. */
+export function promisesProblem(file: string, text: string): string | undefined {
+  const start = startProblem(file, text);
+  if (start !== undefined || BEFORE.has(file)) return start;
+  const lines = doneWhenOf(text), plain = (l: string) => l.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const twice = lines.findIndex((l, i) => lines.findIndex((x) => plain(x) === plain(l)) < i);
+  if (twice >= 0) return `Done when line ${twice + 1} says the same as an earlier one: "${lines[twice]!.slice(0, 200)}"`;
+  const reasons = new Map<number, string>();
+  for (const l of promisesSection(text) ?? []) {
+    const m = /^\s*[-*]\s+([0-9]+):\s*(.*?)\s*$/.exec(l);
+    if (m === null) continue;
+    const n = Number(m[1]);
+    if (n < 1 || n > lines.length) return `"## Promises" gives a reason for line ${n}, and there is no such Done when line`;
+    if (reasons.has(n)) return `"## Promises" gives two reasons for Done when line ${n}`;
+    reasons.set(n, m[2]!);
+  }
+  const bare = lines.findIndex((_, i) => !reasons.get(i + 1));
+  return bare < 0 ? undefined : `"## Promises" does not say why the owner would be upset to lose Done when line ${bare + 1}: "${lines[bare]!.slice(0, 200)}"`;
+}
