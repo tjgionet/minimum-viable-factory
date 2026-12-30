@@ -266,5 +266,5 @@ Edges: ADR-0014 limits `pusher` to opening pull requests.
 ## Version 1 is done when
 
 1. J-106 is proven: one real outcome, built and proven end to end by the factory.
-2. The owner has answered all eleven Quick Assessment questions safely, with evidence, in `assessment/quick-assessment-v1.md`.
+2. The owner has answered all eleven Quick Assessment questions safely, with evidence, in [`README.md`](README.md).
 3. J-700 to J-707 are proven: the owner can shape, approve, start, watch, and receive that outcome from the console (ADR-0021).

@@ -14,12 +14,12 @@ The kit defines its own minimum: the eleven questions in its [Quick Assessment](
 |---|---|---|---|
 | 1 | Is a task marked done only when checks pass? | Yes | J-201, J-202 |
 | 2 | Can the code-writing agent change the tests or CI that judge it? | No | J-203 |
-| 3 | Would a hardcoded stub pass the merge gate? | No | J-204 |
+| 3 | Would a hardcoded stub pass the merge gate? | No | J-204, J-256 |
 | 4 | Can a model's approval alone merge, mark done, or grant access? | No | J-205 |
 | 5 | Does outside content reach agents unmarked? | No | J-301 |
 | 6 | Do agents hold credentials beyond their task, or is the control plane public? | No | J-303, J-304, J-306 |
-| 7 | Are packages an agent adds checked by code before merge? | Yes | J-305 |
-| 8 | Does each task rediscover what earlier tasks learned? | No | J-401, J-402 |
+| 7 | Are packages an agent adds checked by code before merge? | Yes: an agent cannot add one | J-106 |
+| 8 | Does each task rediscover what earlier tasks learned? | No | J-401, J-402, J-257 |
 | 9 | Can you see from records everything an agent was given and did? | Yes | J-403, J-404 |
 | 10 | Can you state last month's median lead time and cost per finished task? | Yes | J-501, J-502 |
 | 11 | Do enterprise requirements reach every task as checks that must pass? | Yes | J-601, J-602, J-603 |
@@ -55,6 +55,13 @@ The kit says a control may be off only with a recorded reason and owner (H2). Ev
 |---|---|---|
 | Version 1 leaves eight controls for later: coverage-driven ranking, ensembles, retrieval scope, duplicate merging, batched escalations, mutation testing as a required check, agent evaluation sets, and static analysis and proof review for product jobs. | E5, E8, E9, E11, E13, V1, V4, V5, V7 | [PRD-001](prd/PRD-001-outcome-to-proven-software.md) |
 | Up to three jobs of one product are built at the same time ([ADR-0054](adr/ADR-0054-independent-work-runs-at-the-same-time-and-merges-one-at-a-time.md)), and the next step is chosen once per wave, not after every result, and follow-up work starts at the next wave. Result-to-dispatch time is measured to show the cost. | E2 | [PRD-001](prd/PRD-001-outcome-to-proven-software.md) |
+| An agent cannot ask for a package. The checks for such a request exist (J-305) and no run uses them, so a person adds each package, and ER-002 is guidance with no criterion of its own. | H4 | [ADR-0009](adr/ADR-0009-dependencies-verified.md) |
+| No live model is tested on an order planted in what it reads. That such text is marked as data is tested; that an agent ignores it is not (J-301). | H1 | [ADR-0007](adr/ADR-0007-untrusted-input-and-tool-allowlist.md) |
+| A person approves outcomes. The criteria and jobs an agent writes from them merge without one. | SPEC section 1 | [ADR-0004](adr/ADR-0004-agents-push-branches-gate-merges.md), [ADR-0014](adr/ADR-0014-changes-reach-main-through-the-gate.md) |
+| A finding about how a product looks never holds a job. It waits for the owner, and no human check is required. | V5 | [ADR-0026](adr/ADR-0026-a-design-reviewer-reads-the-screenshots.md) |
+| Whether tests notice anything is checked against the absence of the job's code, not against small wrong changes to it. | V4 | [ADR-0039](adr/ADR-0039-a-jobs-new-tests-must-fail-before-its-code.md) |
+| A criterion has no kind of proof: each is proven by the same required checks. | SPEC section 2 | [ADR-0050](adr/ADR-0050-unproven-work-comes-back-each-time-another-way.md) |
+| The owner's effort is counted in answers, not in minutes, which no record holds. | WO6 | [PRD-001](prd/PRD-001-outcome-to-proven-software.md) J-258 |
 
 ## Setting it up
 
@@ -72,4 +79,4 @@ Code in this repository cannot read these, so the owner sets them once, under Se
 
 ## Built against
 
-machines-that-learn kit, version 0.21.1 (release [v0.21.1](https://github.com/tjgionet/machines-that-learn/releases/tag/v0.21.1)), except kinds of proof ([ADR-0050](adr/ADR-0050-unproven-work-comes-back-each-time-another-way.md)). Expectation IDs such as E1, V2, and H3 refer to that kit; its README glossary defines every term used here.
+machines-that-learn kit, version 0.22.0 (release [v0.22.0](https://github.com/tjgionet/machines-that-learn/releases/tag/v0.22.0)), except kinds of proof ([ADR-0050](adr/ADR-0050-unproven-work-comes-back-each-time-another-way.md)). Expectation IDs such as E1, V2, and H3 refer to that kit; its README glossary defines every term used here.

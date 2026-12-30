@@ -1,6 +1,6 @@
 # Rules for agents in this repository
 
-These rules apply to every agent that works here: the agents that build the factory now, and the factory's own agents once it runs. Expectation IDs refer to the machines-that-learn kit (version 0.21.1, except kinds of proof: [ADR-0050](adr/ADR-0050-unproven-work-comes-back-each-time-another-way.md)).
+These rules apply to every agent that works here: the agents that build the factory now, and the factory's own agents once it runs. Expectation IDs refer to the machines-that-learn kit (version 0.22.0, except kinds of proof: [ADR-0050](adr/ADR-0050-unproven-work-comes-back-each-time-another-way.md)).
 
 ## Before you start
 
