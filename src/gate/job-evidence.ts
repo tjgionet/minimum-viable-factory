@@ -21,7 +21,7 @@
 // Tests: tests/J-106/job-evidence.test.ts.
 import { testCriteria } from "../planning/criteria.ts";
 import { recordDelivery } from "../store/deliveries.ts";
-import { runMandateChecks, type EnterpriseMandate } from "../enterprise/mandates.ts";
+import { ASKED_CHECKS, runMandateChecks, type CheckResult, type EnterpriseMandate, type ProductFile } from "../enterprise/mandates.ts";
 import { readPullFiles, readPullMetadata, type GateAppOptions } from "./product-writer.ts";
 import { productRecords, RecordsRefusal } from "./product-records.ts";
 import { allowedPath, MAX_FILES, TEST_FILE } from "../build-job/job-patch.ts";
@@ -70,6 +70,9 @@ function latestSuccess(runs: readonly CheckRun[], name: string): CheckRun | unde
 
 /** The test node for one of a job's test files. */
 export const testNodeId = (path: string) => path;
+
+/** The criteria whose check is asked of something outside the product. */
+const mandatesAsking = (mandates: readonly EnterpriseMandate[]): string[] => mandates.flatMap((m) => m.criteria.filter((c) => ASKED_CHECKS.has(c.check)).map((c) => c.id));
 
 export function jobEvidence(o: GateAppOptions) {
   const records = productRecords(o);
@@ -247,7 +250,9 @@ export function jobEvidence(o: GateAppOptions) {
    * proves again. The test report is read for skipped tests (J-188), and a report never turns a failed check into a pass: a failed check whose
    * reports name no failing file fails every file. Nothing is written while either check is missing or unfinished.
    */
-  async function recordMain(req: { repository: string; readReports: ReadReports; mandates?: readonly EnterpriseMandate[] }): Promise<MainResult> {
+  async function recordMain(req: { repository: string; readReports: ReadReports; mandates?: readonly EnterpriseMandate[];
+    /** J-263: asks npm about the product's packages; throws when it cannot. Without it, they are not checked. */
+    packages?: (files: readonly ProductFile[]) => Promise<CheckResult> }): Promise<MainResult> {
     const refused = (reason: string, detail: string) => ({ ok: false as const, reason, detail });
     try {
       const ctx = await records.open(req.repository);
@@ -319,11 +324,14 @@ export function jobEvidence(o: GateAppOptions) {
           notRun: notRun(testFiles.map((path) => ({ path, text: named.texts.get(path) ?? "" })), report.ok ? report.files["playwright.json"] : undefined) },
         typecheck: { passed: kPassed, link: k.html_url!, at: new Date(k.completed_at!), ...(errors ? { errors } : {}) },
       });
-      const jobOf = (path: string) => /^tests\/(J-[0-9]{1,6})\//.exec(path)![1]!;
+      const jobOf = (path: string) => /^tests\/(J-[0-9]{1,6})\//.exec(path)?.[1] ?? ""; // none for a mandate's check
 
       // J-137 (ADR-0047 point 5): each enterprise mandate's criteria are checked over main's text files, as "static"
       // evidence on a test node per criterion.
       const mandateEvidence: Evidence[] = [];
+      // J-263: npm's answer can change while the code does not, so it is asked each time and recorded when it is another one.
+      const askedOf = new Set(mandatesAsking(req.mandates ?? []));
+      let noAnswer: string | undefined;
       if (req.mandates && req.mandates.length > 0) {
         const textFiles = listing.tree.filter((e) => e.type === "blob" && ((e as { size?: number }).size ?? 0) < 512 * 1024 && !/\.(png|jpe?g|gif|ico|webp|woff2?|ttf|zip|gz|pdf)$/i.test(e.path));
         const files: { path: string; text: string }[] = [];
@@ -331,8 +339,15 @@ export function jobEvidence(o: GateAppOptions) {
           const r = await c.read(e.path, head);
           if (r) files.push({ path: e.path, text: r.text });
         }
-        for (const r of runMandateChecks(req.mandates, files)) {
-          mandateEvidence.push({ testNode: `enterprise/${r.criterion}`, checkType: "static", passed: r.passed, runAt: new Date(t.completed_at!), commit: head, runLink: t.html_url!, criteria: [r.criterion],
+        const asked = new Map<string, CheckResult>();
+        if (req.packages !== undefined && askedOf.size > 0) {
+          try { asked.set("packages-verified", await req.packages(files)); } catch (e) {
+            noAnswer = (e as Error).message;
+            asked.set("packages-verified", { passed: false, detail: `npm could not be asked, so nothing new is taken as checked: ${noAnswer}` });
+          }
+        }
+        for (const r of runMandateChecks(req.mandates, files, asked)) {
+          mandateEvidence.push({ testNode: `enterprise/${r.criterion}`, checkType: "static", passed: r.passed, runAt: askedOf.has(r.criterion) ? o.now() : new Date(t.completed_at!), commit: head, runLink: t.html_url!, criteria: [r.criterion],
             summary: `${r.mandate}: ${r.detail}`.slice(0, 500) });
         }
       }
@@ -341,8 +356,8 @@ export function jobEvidence(o: GateAppOptions) {
         const before = new Set(await provenJobIds(store, PRODUCT_CHECKS, o.now()));
         const recorded: Evidence[] = [];
         for (const ev of mandateEvidence) {
-          const seen = (await store.listEvidence(ev.testNode)).some((e) => e.checkType === ev.checkType && e.commit === ev.commit);
-          if (seen) continue;
+          const here = (await store.listEvidence(ev.testNode)).filter((e) => e.checkType === ev.checkType && e.commit === ev.commit).sort((a, b) => a.runAt.getTime() - b.runAt.getTime()).at(-1);
+          if (here !== undefined && (!askedOf.has(ev.criteria![0]!) || noAnswer !== undefined || here.passed === ev.passed)) continue;
           if (!(await store.getNode(ev.testNode))) await store.addNode({ id: ev.testNode, graph: "exploration", kind: "test", title: ev.testNode, payload: { mandate: ev.testNode.slice("enterprise/".length).replace(/-C[0-9]+$/, "") } });
           await store.recordEvidence(ev);
           recorded.push(ev);

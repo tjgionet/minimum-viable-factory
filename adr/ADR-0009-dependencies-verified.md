@@ -35,3 +35,4 @@ The rules of this decision that code checks, each with the tests that prove it (
 What the gate checks on every product's main (ADR-0045 point 5, J-165).
 
 - ADR-0009-C2 Every dependency has an exact version, and the lockfile holds it from the npm registry with its integrity [check: dependencies-pinned]
+- ADR-0009-C3 Every package the product names passes the checks of point 2, and none it installs has a known critical vulnerability, as npm says now [check: packages-verified]

@@ -6,9 +6,7 @@ import { join } from "node:path";
 import { parseAdrMandate } from "../consistency/adr-mandates.ts";
 import { adrBindsProducts } from "../planning/constraints.ts";
 import { parseOnProducts } from "./mandate-text.ts";
-import { MANDATE_CHECKS, type EnterpriseMandate } from "./mandates.ts";
-
-const KNOWN: ReadonlySet<string> = new Set(Object.keys(MANDATE_CHECKS));
+import { KNOWN_CHECKS, type EnterpriseMandate } from "./mandates.ts";
 
 /** The binding ADRs under dir, in ID order; one that cannot be read throws, naming it. */
 export function readArchitectureMandates(dir: string): EnterpriseMandate[] {
@@ -17,7 +15,7 @@ export function readArchitectureMandates(dir: string): EnterpriseMandate[] {
     const id = /^(ADR-[0-9]{4})-.*\.md$/.exec(file)?.[1];
     if (!id) continue;
     const text = readFileSync(join(dir, file), "utf8");
-    if (adrBindsProducts(text)) out.push(parseOnProducts(id, text, { taken: parseAdrMandate(id, text).criteria.map((c) => c.id), known: KNOWN }));
+    if (adrBindsProducts(text)) out.push(parseOnProducts(id, text, { taken: parseAdrMandate(id, text).criteria.map((c) => c.id), known: KNOWN_CHECKS }));
   }
   return out;
 }
