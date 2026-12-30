@@ -6,7 +6,7 @@
 // The product's store is its jobs, from graph.md, and then its records (src/store/github-records.ts): the evidence
 // and challenges the gate alone writes to the product's records branch. The graph is the only source of jobs: a
 // record that adds a job, changes a job's status, or names a job the graph does not have is refused, and the whole
-// store with it. The graph's Status column is a cache and is never read as proof.
+// store with it. A Status column in the graph is never read.
 //
 // A product's checks, and how they map onto the proof query (J-201): the product's CI has two required checks: the
 // job named `test` (src/gate/job-writer.ts REQUIRED_CHECK), and its type check, the CI job named `typecheck`
@@ -57,7 +57,9 @@ export const OUTCOME_LINE = "outcome-line";
 export interface OutcomeLine { id: string; prd: string; text: string }
 
 const JOB_ID = /^J-[0-9]{1,6}$/;
-const JOBS_HEADER = "| Job | Title | Requires | Anchors | Status |";
+/** J-254: with a Status column or without. */
+const JOBS_HEADERS = ["| Job | Title | Requires | Anchors |", "| Job | Title | Requires | Anchors | Status |"];
+const jobRows = (graph: string) => { const lines = graph.split("\n"); return tableRows(lines, "Jobs", JOBS_HEADERS.find((h) => lines.some((l) => l.trim() === h)) ?? JOBS_HEADERS[0]!); };
 const OUTCOMES_HEADER = "| ID | Outcome | Factory outcome |";
 const PRD_LINK = /^\[(PRD-[0-9]{3,6})\]\((prd\/[A-Za-z0-9][A-Za-z0-9._-]*\.md)\)$/;
 /** The check types the proof query requires of a product job. */
@@ -106,7 +108,7 @@ export function jobFilePaths(graph: string, prdTexts: Iterable<string | undefine
   const texts = [...prdTexts].filter((t): t is string => t !== undefined);
   if (!texts.some((t) => /^##\s+Criteria\s*$/im.test(t))) return [];
   const held = new Set(texts.flatMap((t) => [...t.matchAll(/^###\s+(J-[0-9]{1,6})\b/gm)].map((m) => m[1]!)));
-  return tableRows(graph.split("\n"), "Jobs", JOBS_HEADER).map((r) => cells(r)[0] ?? "").filter((id) => JOB_ID.test(id) && !held.has(id)).map((id) => `jobs/${id}.md`);
+  return jobRows(graph).map((r) => cells(r)[0] ?? "").filter((id) => JOB_ID.test(id) && !held.has(id)).map((id) => `jobs/${id}.md`);
 }
 
 /** J-146: graph.md's "## Aliases" table, | Old | New |: old criterion IDs and the IDs they now have. */
@@ -185,7 +187,7 @@ export function parseProductJobs(graph: string, readPrd: (path: string) => strin
   }
   // J-146 (ADR-0045 point 3): in a new-shape product, a job no PRD holds sits in its own file, jobs/<J-n>.md.
   if (shapes.has("new")) {
-    for (const row of tableRows(graph.split("\n"), "Jobs", JOBS_HEADER)) {
+    for (const row of jobRows(graph)) {
       const id = cells(row)[0] ?? "";
       if (!JOB_ID.test(id) || pursuing.has(id) || criteria.has(id)) continue;
       const text = readPrd(`jobs/${id}.md`);
@@ -202,9 +204,10 @@ export function parseProductJobs(graph: string, readPrd: (path: string) => strin
     criteria.set(job, ids.map((x) => sourced.get(x)!.text));
   }
   const jobs: ProductJob[] = [];
-  for (const row of tableRows(graph.split("\n"), "Jobs", JOBS_HEADER)) {
+  const columns = graph.split("\n").some((l) => l.trim() === JOBS_HEADERS[1]) ? 5 : 4;
+  for (const row of jobRows(graph)) {
     const c = cells(row);
-    if (c.length !== 5) throw new Error(`a Jobs row does not have five cells: ${row}`);
+    if (c.length !== columns) throw new Error(`a Jobs row does not have ${columns} cells: ${row}`);
     const [id, title, requires, anchors] = c as [string, string, string, string];
     if (!JOB_ID.test(id)) throw new Error(`a Jobs row's ID is not a job ID: ${id}`);
     if (jobs.some((j) => j.id === id)) throw new Error(`${id} is in the Jobs table twice`);
