@@ -51,9 +51,11 @@ function family(root: number): number[] {
 }
 
 /** Whether the command passes: exit 0 within the time. When the time is up, all it started ends with it. */
-function passes([program, ...args]: readonly string[], cwd: string, timeoutMs: number): Promise<boolean> {
+export function passes([program, ...args]: readonly string[], cwd: string, timeoutMs: number): Promise<boolean> {
   return new Promise((resolve, reject) => {
-    const p = spawn(program!, args, { cwd, stdio: "ignore", detached: true });
+    // Inside a test run, node skips the tests of a run started with this set, and they would count as passing.
+    const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+    const p = spawn(program!, args, { cwd, env, stdio: "ignore", detached: true });
     const kill = (pid: number) => { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } };
     const timer = setTimeout(() => family(p.pid!).forEach(kill), timeoutMs);
     p.on("error", (e) => { clearTimeout(timer); reject(e); });

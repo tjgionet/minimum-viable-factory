@@ -11,10 +11,11 @@ import { prdJobs } from "../reviewer/reviewer.ts";
 import { HOLDS, REVIEW_RECORD, SEND_BACK_RECORD, reviewHolds } from "../reviewer/rounds.ts";
 import { doneWhenOf } from "../planning/prd.ts";
 import { mapProblem } from "../outcomes/map.ts";
-import { promisesProblem } from "../outcomes/promises.ts";
+import { promisesProblem, startOf } from "../outcomes/promises.ts";
 import { nextFault } from "../search/fault.ts";
 import { agentWork } from "../store/agent-work.ts";
 import { deliveredJobIds } from "../store/deliveries.ts";
+import { firstVersions } from "../store/first-versions.ts";
 import type { GraphStore } from "../store/graph-store.ts";
 import { frontierJobs } from "./frontier.ts";
 import { stalledSteps, type StepKind } from "./stalled.ts";
@@ -57,6 +58,10 @@ export async function nextStep(p: ProjectState): Promise<Step | { none: string }
   const stalled = new Map((await stalledSteps(p.store)).map((s) => [s.step, s.runs.length]));
   const go = (step: StepKind, outcome?: string): Step | { none: string } => stalled.has(step)
     ? { none: `${step} ran ${stalled.get(step)} times and recorded nothing, so it waits for the owner` } : { step, ...(outcome === undefined ? {} : { outcome }) };
+
+  // J-249 (ADR-0058): the version the owner liked is kept, so nothing is planned or built before the gate has taken it.
+  const liked = p.promised === true ? p.outcomes.find((o) => { const t = p.approved?.(o)?.text; return t !== undefined && startOf(t) === "liked"; }) : undefined;
+  if (liked !== undefined && (await firstVersions(p.store)).length === 0) return { none: `${liked} starts from the version its owner liked, which waits to be taken as the first version (the First version workflow)` };
 
   const works = await agentWork(p.store);
   const nodes = await p.store.listNodes({ graph: "exploration" });

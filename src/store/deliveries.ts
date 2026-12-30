@@ -1,5 +1,6 @@
 // J-147 (ADR-0047 points 3 and 4): a job is delivered by pull requests; the gate records each one it merges, and the
 // implementation's is final. Nothing here says a job is proven. Tests: tests/J-147.
+import { firstVersions } from "./first-versions.ts";
 import type { CheckType, GraphStore } from "./graph-store.ts";
 
 export const DELIVERY = "delivery";
@@ -18,6 +19,7 @@ export async function recordDelivery(store: GraphStore, d: { job: string; pr: st
 export async function deliveredJobIds(store: GraphStore, requiredChecks: readonly CheckType[] = ["integration"]): Promise<string[]> {
   const out = new Set<string>();
   for (const d of await store.listNodes({ graph: "exploration", kind: DELIVERY })) if (d.payload?.["final"] === true) out.add(String(d.payload?.["job"]));
+  for (const v of await firstVersions(store)) out.add(v.job); // J-249
   for (const j of await store.listNodes({ graph: "prd", kind: "job" })) {
     if (out.has(j.id)) continue;
     // Built before deliveries were recorded: each required check type has passed for its tests at least once.
