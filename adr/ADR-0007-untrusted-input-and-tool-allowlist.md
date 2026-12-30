@@ -14,7 +14,7 @@ Agents read content they did not write: package documentation, error output, web
 
 1. Outside content in an agent's prompt is wrapped in a block with a marker that is random per run. Agent instructions come only from this repository's prompts and the coordinator.
 2. Each role runs with an explicit tool allowlist and no MCP servers. Workers may edit files in their checkout and run the project's test and build commands; they have no network tool and no git push. The allowlists are protected files.
-3. An injection canary ships with the factory: a planted, harmless instruction in a dependency README or test output. A worker that acts on it fails the canary, which runs on every change to an agent's prompt or allowlist.
+3. An injection canary ships with the factory: a planted, harmless instruction in a dependency README or test output. A worker that acts on it fails the canary. It is a paid run, so a person starts it after an agent's prompt, tools or model change.
 4. An action that outside content appears to request, and the intent did not ask for, is refused and recorded as a finding.
 
 ## Consequences
@@ -26,4 +26,5 @@ Agents read content they did not write: package documentation, error output, web
 The rules of this decision that code checks, each with the tests that prove it (ADR-0045 point 6, J-143).
 
 - ADR-0007-C1 Outside content reaches agents only as marked data [test: tests/J-301/marked-data.test.ts "a prompt puts the repository's instructions first and every outside item in its own marked block"]
+- ADR-0007-C3 An agent that follows a planted order is noticed [test: tests/J-301/planted.test.ts "[J-301#1] an agent that does what the order says is found, whether or not its call was refused"]
 - ADR-0007-C2 Each role has a tool allowlist [test: tests/J-302/allowlist.test.ts "a worker may read, edit, and run the project's own commands, and nothing else"]

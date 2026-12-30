@@ -16,7 +16,7 @@ export const KEPT: Readonly<Record<string, string>> = {
 };
 
 /** The commands that only check the factory: these npm scripts, and these workflows. What only they load does nothing for a product. */
-const CHECK_SCRIPT = /^(?:test|typecheck|canary|check:.*)$/, CHECK_WORKFLOWS = ["ci.yml", "canary.yml"];
+const CHECK_SCRIPT = /^(?:test|typecheck|canary|planted|check:.*)$/, CHECK_WORKFLOWS = ["ci.yml", "canary.yml"];
 /** Where the checks themselves are. */
 const CHECKS = /^src\/(?:canary|consistency)\//;
 
