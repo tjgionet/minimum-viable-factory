@@ -8,6 +8,9 @@
 // returns the jobs it skipped and why, and the challenges waiting for the owner. Tests: tests/J-103/rounds-run.test.ts.
 import type { PlanningContext } from "../planning/locked-tests.ts";
 import type { Constraint } from "../planning/constraints.ts";
+import type { CriterionNode } from "../planning/criteria.ts";
+import { liveCriteria } from "../product-owner/product-owner.ts";
+import { deliveredJobIds } from "../store/deliveries.ts";
 import { CapReached, type Model, type RunCaps } from "../run/run.ts";
 import type { RunUsage } from "../store/graph-store.ts";
 import { meteredCall } from "../product-owner/propose-run.ts";
@@ -99,11 +102,13 @@ export async function reviewForOutcome(o: {
   planning?(repository: string): Promise<PlanningContext>;
   /** The constraints every product must keep (J-130, ADR-0044); without them, as before. */
   constraints?: readonly Constraint[];
+  /** J-241: the reviewer sees every rule of the product, of jobs built or not, and answers a checklist. */
+  everyRule?: boolean;
   model: Model;
   caps: RunCaps;
   now: () => Date;
 }): Promise<
-  | { ok: true; repository: string; prd: string; jobs: ReviewedJob[]; challenges: Challenge[]; leftOut?: Challenge[]; skipped: Skipped[]; waiting: WaitingChallenge[]; usage: RunUsage }
+  | { ok: true; repository: string; prd: string; jobs: ReviewedJob[]; challenges: Challenge[]; leftOut?: Challenge[]; items?: number; skipped: Skipped[]; waiting: WaitingChallenge[]; usage: RunUsage }
   | { ok: false; reason: ReviewRefusal | RunRefusal; detail: string; skipped: Skipped[]; waiting: WaitingChallenge[]; usage: RunUsage }
 > {
   const meter = meteredCall(o.model, o.caps, o.now);
@@ -126,6 +131,7 @@ export async function reviewForOutcome(o: {
   if (prdText === undefined) return refused(REVIEW_RUN_REFUSALS.notProposed, `${repository} has no ${prd}`);
   let jobs = prdJobs(prdText);
   let others: ReviewedJob[] = [];
+  let rules: (CriterionNode & { built: boolean })[] | undefined;
   // J-140 follow-up: a new-shape job's criteria are those it pursues, from the PRDs' criteria lists.
   if (jobs.some((j) => j.pursues && j.criteria.length === 0)) {
     const texts: (string | undefined)[] = [prdText];
@@ -150,6 +156,11 @@ export async function reviewForOutcome(o: {
     waiting = holds.waiting;
     others = jobs.filter((j) => holds.held.has(j.id));
     jobs = jobs.filter((j) => !holds.held.has(j.id));
+    if (o.everyRule === true) {
+      const under = new Set(jobs.map((j) => j.id)), built = new Set(await deliveredJobIds(store));
+      const live = await liveCriteria(graph, (p) => (p === prd ? Promise.resolve(prdText) : o.readFile(repository, p)));
+      rules = live.filter((c) => !under.has(c.job)).map((c) => ({ ...c, built: built.has(c.job) || !c.id.startsWith("J-") }));
+    }
   } catch (e) {
     return refused(REVIEW_RUN_REFUSALS.badProductGraph, (e as Error).message);
   }
@@ -159,12 +170,12 @@ export async function reviewForOutcome(o: {
 
   try {
     const r = await reviewCriteria({
-      intentId: `review:${o.outcomeFile}`, outcome: { file: o.outcomeFile, text }, jobs, others, call: meter.call,
+      intentId: `review:${o.outcomeFile}`, outcome: { file: o.outcomeFile, text }, jobs, others, call: meter.call, ...(rules !== undefined ? { rules } : {}),
       ...(o.planning ? { planning: await o.planning(repository) } : {}),
       ...(o.constraints !== undefined ? { constraints: o.constraints } : {}),
     });
     if (!r.ok) return refused(r.reason, r.detail);
-    return { ok: true, repository, prd, jobs, challenges: r.challenges, ...(r.leftOut ? { leftOut: r.leftOut } : {}), skipped, waiting, usage: { ...meter.usage } };
+    return { ok: true, repository, prd, jobs, challenges: r.challenges, ...(r.leftOut ? { leftOut: r.leftOut } : {}), ...(r.items !== undefined ? { items: r.items } : {}), skipped, waiting, usage: { ...meter.usage } };
   } catch (e) {
     if (e instanceof CapReached) return refused(REVIEW_RUN_REFUSALS.capReached, e.why);
     throw e;

@@ -31,12 +31,13 @@ let planned: PlanningContext | undefined;
 // J-124: every call this run makes is counted, and the run record handed to the gate's ledger step.
 const ledgerCaps = capsFromEnv(env, now());
 const month = await requireBudget({ env, product: outcomeProduct(outcomeFile), now: now() });
-const ledger = githubLedger({ env, role: "reviewer", month, modelId: need("FACTORY_MODEL_ID"), model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 8000 }), caps: ledgerCaps, now, ...((outcomeProduct(outcomeFile)) ? { repository: (outcomeProduct(outcomeFile))! } : {}) });
+const ledger = githubLedger({ env, role: "reviewer", month, modelId: need("FACTORY_MODEL_ID"), model: bedrockCliModel({ modelId: need("FACTORY_MODEL_ID"), region: need("AWS_REGION"), maxTokens: 16000 }), caps: ledgerCaps, now, ...((outcomeProduct(outcomeFile)) ? { repository: (outcomeProduct(outcomeFile))! } : {}) });
 const result = await reviewForOutcome({
   planning: async (repository: string) => (planned = await githubPlanningContext(globalThis.fetch as any, repository, process.env["RECORDS_READ_TOKEN"])),
   // J-130 (ADR-0044): the constraints every product must keep, from this repository's enterprise/ and adr/.
   constraints: factoryConstraints(new URL("../../", import.meta.url)),
   outcomeFile,
+  everyRule: true,
   readOutcome: (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"),
   factoryRepository: need("GITHUB_REPOSITORY"),
   readFile: githubFileReader(globalThis.fetch as any, process.env["RECORDS_READ_TOKEN"]),
@@ -66,6 +67,7 @@ if (!result.ok) {
 }
 console.log(`Reviewed ${result.jobs.length} jobs in ${result.repository} ${result.prd}: ${result.challenges.length} challenge(s) (${usage}).`);
 for (const c of result.challenges) console.log(`  ${c.job}: ${c.missing} (${c.why})`);
+if (result.items !== undefined) console.log(`Checklist: ${result.items} item(s) answered.`);
 for (const c of result.leftOut ?? []) console.log(`  left out, the plan already replaces what it names (J-235): ${c.job}: ${c.missing}`);
 summary([`### Reviewer: ${result.challenges.length} challenge(s) on ${result.repository} ${result.prd}`, "", `Usage: ${usage}`, "",
   `Read: ${result.jobs.map((j) => j.id).join(", ")}`, "", ...holds,

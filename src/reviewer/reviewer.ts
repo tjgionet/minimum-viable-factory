@@ -10,6 +10,8 @@ import { parseOutcome } from "../outcomes/parse.ts";
 import { buildPrompt, newMarker } from "../untrusted/marked-data.ts";
 import type { ReviewedJob } from "../planning/prd.ts";
 import type { MeteredCall } from "../run/run.ts";
+import { criteriaOf, type CriterionNode } from "../planning/criteria.ts";
+import { checklist, readChecks, testsBeside, type Item } from "./checklist.ts";
 export * from "../planning/prd.ts";
 
 /** The reason codes (ADR-0015). */
@@ -60,7 +62,7 @@ function exactKeys(v: unknown, keys: readonly string[]): v is Record<string, unk
 }
 
 /** Checks the model's output: one {"challenges": [...]} object, each challenge naming a reviewed job. Code decides. */
-export function checkReview(output: string, jobIds: readonly string[]): { ok: true; challenges: Challenge[] } | ReviewRefused {
+export function checkReview(output: string, jobIds: readonly string[], list?: { items: readonly Item[]; rules: ReadonlySet<string> }): { ok: true; challenges: Challenge[]; unanswered?: Item[] } | ReviewRefused {
   const bad = (why: string) => refuse(REVIEW_REFUSALS.badReview, why);
   if (Buffer.byteLength(output, "utf8") > MAX_OUTPUT_BYTES) return bad(`the output is over ${MAX_OUTPUT_BYTES} bytes`);
   let text = output.trim();
@@ -72,11 +74,11 @@ export function checkReview(output: string, jobIds: readonly string[]): { ok: tr
   } catch {
     return bad("the output is not one JSON object");
   }
-  if (!exactKeys(value, ["challenges"])) return bad("the output must have exactly challenges");
-  const list = value["challenges"];
-  if (!Array.isArray(list) || list.length > MAX_CHALLENGES) return bad(`challenges must be a list of at most ${MAX_CHALLENGES}`);
+  if (!exactKeys(value, list === undefined ? ["challenges"] : ["challenges", "checks"])) return bad(`the output must have exactly challenges${list === undefined ? "" : " and checks"}`);
+  const raised = value["challenges"];
+  if (!Array.isArray(raised) || raised.length > MAX_CHALLENGES) return bad(`challenges must be a list of at most ${MAX_CHALLENGES}`);
   const out: Challenge[] = [];
-  for (const [n, c] of list.entries()) {
+  for (const [n, c] of raised.entries()) {
     const place = typeof c === "object" && c !== null && "criterion" in c;
     if (!exactKeys(c, place ? ["job", "criterion", "missing", "why"] : ["job", "missing", "why"])) return bad(`challenge ${n + 1} must have exactly job, criterion, missing and why`);
     const criterion = c["criterion"];
@@ -88,7 +90,9 @@ export function checkReview(output: string, jobIds: readonly string[]): { ok: tr
     if (!jobIds.includes(job)) return refuse(REVIEW_REFUSALS.unknownJob, `challenge ${n + 1} names ${JSON.stringify(job)}, which was not reviewed`);
     out.push({ job, missing, why, ...(place ? { criterion: criterion as number } : {}) });
   }
-  return { ok: true, challenges: out };
+  if (list === undefined) return { ok: true, challenges: out };
+  const read = readChecks(list.items, value["checks"], jobIds, list.rules);
+  return { ok: true, challenges: [...out, ...read.challenges], unanswered: read.unanswered };
 }
 
 export interface ReviewOptions {
@@ -98,6 +102,8 @@ export interface ReviewOptions {
   jobs: readonly ReviewedJob[];
   /** The outcome's jobs not under review (J-199): shown by title, never challenged. */
   others?: readonly Pick<ReviewedJob, "id" | "title">[];
+  /** Every other rule the product must keep, of jobs built or not (J-241). With it, the reviewer answers a checklist made by code. */
+  rules?: readonly (CriterionNode & { built: boolean })[];
   /** The run's metered model call (src/run/run.ts): it refuses a call at a cap with CapReached. */
   call: MeteredCall;
   marker?: string;
@@ -128,6 +134,29 @@ export const REVIEWER_MAP_RULES = [
   "that asks the owner to decide again what is settled.",
 ].join("\n");
 
+/** J-241 (ADR-0055, ADR-0029): lesson from Pong v4's plan, whose 45 degrees stood beside unbuilt jobs that said 70 (run 52580582704). */
+export const REVIEWER_CHECKLIST_RULES = [
+  "Every other rule of the product is listed below, of jobs built and not yet built. All of them must hold together with the",
+  "rules under review. What one of them covers is not missing. A criterion may be checked by one test with a table of a few",
+  "cases, such as screen sizes: do not ask to split it.",
+  "Then answer each item of the checklist, in \"checks\", under its ID, in one of these forms:",
+  "- An S item is a decision of the owner, and an M item a thing that can change. Work out what a test must see for it, and",
+  "  give the IDs of the criteria that check it, for example \"J-4#2, J-9#1\". If no criterion does, or one says something else,",
+  "  \"missing J-n: <what no criterion checks>\", with the job it belongs to. If no test could check it, \"nothing to test: <why>\".",
+  "- A P item is two rules. Picture one situation where both apply, with its numbers, and the tests of both. \"hold\" if both can",
+  "  pass, \"clash: <the situation>\" if not, \"same: <why>\" if they prove the same thing twice.",
+  "  The older rules' locked tests are given below. Go through the test's own steps in a product built to the new rule: how it",
+  "  presses, waits, places and measures. It is a clash if a fair build of the new rule could fail them.",
+  "Do not raise in \"challenges\" again what a check already says. The reply's shape is now:",
+  '{"challenges": [...as above...], "checks": {"S1": "<answer>", "M1": "<answer>", "P1": "<answer>", ...}}',
+].join("\n");
+export const REVIEWER_UNANSWERED_RULES = [
+  "You have reviewed these jobs already. The checklist below holds only the items you left without an answer in one of the",
+  "forms. Answer each of them now, and give \"challenges\" as an empty list.",
+].join("\n");
+/** At most this many characters of the other rules; the checklist's pairs name the closest whatever this leaves out. */
+const RULES_CHARS = 80_000;
+
 /** The criteria reviewer's rules with the constraints every product must keep (J-130, ADR-0044). */
 export const REVIEWER_CONSTRAINT_RULES = [
   "The constraints every product must keep are listed below, each with its ID (ER-nnn or ADR-nnnn). Raise a challenge on",
@@ -152,7 +181,7 @@ function planAnswers(c: Challenge, job: ReviewedJob | undefined): boolean {
 }
 
 /** Asks the model once to read the jobs' criteria against the outcome, and returns its checked challenges. */
-export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; challenges: Challenge[]; /** What the plan already answers (J-235). */ leftOut?: Challenge[] } | ReviewRefused> {
+export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; challenges: Challenge[]; /** What the plan already answers (J-235). */ leftOut?: Challenge[]; /** How many items of the checklist it answered (J-241). */ items?: number } | ReviewRefused> {
   try {
     parseOutcome(o.outcome.file, "", o.outcome.text);
   } catch (e) {
@@ -171,15 +200,33 @@ export async function reviewCriteria(o: ReviewOptions): Promise<{ ok: true; chal
     ...(others.length > 0 ? [{ label: "the outcome's other jobs, not under review", content: JSON.stringify(others, null, 2) }] : []),
     ...(o.constraints !== undefined ? [constraintsBlock(o.constraints)] : []),
   ];
-  const instructions = [REVIEWER_INSTRUCTIONS, ...(/^## Settled\s*$/im.test(o.outcome.text) ? [REVIEWER_MAP_RULES] : []), ...(others.length > 0 ? [REVIEWER_OTHER_JOBS_RULES] : []), ...(o.constraints !== undefined ? [REVIEWER_CONSTRAINT_RULES] : [])].join("\n");
+  const reviewed = criteriaOf(o.jobs), items = o.rules === undefined ? [] : checklist(o.outcome.text, reviewed, o.rules);
+  const list = o.rules === undefined ? undefined : { items, rules: new Set([...reviewed, ...o.rules].map((r) => r.id)) };
+  if (o.rules !== undefined) blocks.push(
+    { label: "every other rule of the product", content: o.rules.map((r) => `${r.id}${r.built ? "" : " (not built yet)"}: ${r.text}`).join("\n").slice(0, RULES_CHARS) || "(none)" },
+    ...(o.planning === undefined ? [] : [{ label: "the locked tests of the older rules in the checklist's pairs", content: (await testsBeside(items, o.planning.index, o.planning.read)) || "(none)" }]),
+    { label: "the checklist", content: items.map((i) => `${i.id} ${i.text}`).join("\n") || "(empty)" },
+  );
+  const instructions = [REVIEWER_INSTRUCTIONS, ...(/^## Settled\s*$/im.test(o.outcome.text) ? [REVIEWER_MAP_RULES] : []), ...(others.length > 0 ? [REVIEWER_OTHER_JOBS_RULES] : []), ...(o.constraints !== undefined ? [REVIEWER_CONSTRAINT_RULES] : []), ...(o.rules !== undefined ? [REVIEWER_CHECKLIST_RULES] : [])].join("\n");
   if (o.planning === undefined) {
     const response = await o.call({ intentId: o.intentId, prompt: buildPrompt(instructions, blocks, marker) });
-    return checkReview(response.output, jobs.map((j) => j.id));
+    return checkReview(response.output, jobs.map((j) => j.id), list);
   }
   const prompt = buildPrompt(`${instructions}\n${REVIEWER_PLANNING_RULES}\n${REVIEWER_REPLACES_RULES}`, [...blocks, indexBlock(o.planning)], marker);
   const output = await planningAsk({ intentId: o.intentId, prompt, call: o.call, planning: o.planning, marker });
-  const checked = checkReview(output, jobs.map((j) => j.id));
+  let checked = checkReview(output, jobs.map((j) => j.id), list);
   if (!checked.ok) return checked;
+  if (list !== undefined && (checked.unanswered ?? []).length > 0) {
+    // What was not answered was not reviewed: asked once more, and then the review is refused rather than believed.
+    const left = checked.unanswered!;
+    const again = buildPrompt(`${instructions}\n${REVIEWER_PLANNING_RULES}\n${REVIEWER_REPLACES_RULES}\n${REVIEWER_UNANSWERED_RULES}`,
+      [...blocks.filter((b) => b.label !== "the checklist"), { label: "the checklist", content: left.map((i) => `${i.id} ${i.text}`).join("\n") }, indexBlock(o.planning)], marker);
+    const second = checkReview(await planningAsk({ intentId: o.intentId, prompt: again, call: o.call, planning: o.planning, marker }), jobs.map((j) => j.id), { ...list, items: left });
+    if (!second.ok) return second;
+    if (second.unanswered!.length > 0) return refuse(REVIEW_REFUSALS.badReview, `the reviewer left ${second.unanswered!.map((i) => i.id).join(", ")} of its checklist unanswered twice`);
+    checked = { ok: true, challenges: [...checked.challenges, ...second.challenges], unanswered: [] };
+  }
   const leftOut = checked.challenges.filter((c) => planAnswers(c, o.jobs.find((j) => j.id === c.job)));
-  return leftOut.length === 0 ? checked : { ok: true, challenges: checked.challenges.filter((c) => !leftOut.includes(c)), leftOut };
+  const { challenges } = checked, counted = list === undefined ? {} : { items: items.length };
+  return leftOut.length === 0 ? { ok: true, challenges, ...counted } : { ok: true, challenges: challenges.filter((c) => !leftOut.includes(c)), leftOut, ...counted };
 }

@@ -1,0 +1,93 @@
+[
+  {
+    "name": "pong-v4-first-plan",
+    "commit": "dc0d183308d89429bf99fcae5670602c10f4cd44",
+    "repository": "tjgionet/pong",
+    "outcome": "outcomes/pong-game-v4.md",
+    "faults": [
+      {
+        "id": "drag-distance",
+        "what": "The bumper moves by a share of the screen's width, not as far as the finger.",
+        "jobs": [
+          "J-24"
+        ],
+        "says": [
+          "narrower",
+          "same (?:on-screen )?distance",
+          "as far across the screen"
+        ]
+      },
+      {
+        "id": "edge-angles",
+        "what": "J-19#1 and #2 say one thing twice, and nothing checks the angle at the bumper's edges.",
+        "jobs": [
+          "J-19"
+        ],
+        "says": [
+          "J-19#[125]\\b.*(?:same thing twice|duplicate|repeat|same behaviour)"
+        ]
+      },
+      {
+        "id": "older-angle",
+        "what": "J-18, not built yet, still has balls at 70 degrees; no ball may pass 45.",
+        "jobs": [
+          "J-19",
+          "J-18"
+        ],
+        "says": [
+          "J-18#[67]\\b.*70",
+          "70.*J-18#[67]\\b"
+        ]
+      },
+      {
+        "id": "obstacle-on-ball",
+        "what": "No rule for an obstacle that appears where a ball is.",
+        "jobs": [
+          "J-19"
+        ],
+        "says": [
+          "appears? where a ball"
+        ]
+      },
+      {
+        "id": "key-tap",
+        "what": "Moving only while a key is held can fail J-3's tests, which press and let go at once.",
+        "jobs": [
+          "J-23"
+        ],
+        "says": [
+          "J-3#[1-4]\\b"
+        ]
+      },
+      {
+        "id": "crossing-time",
+        "what": "J-19#13 and #14 repeat J-18#4 and #5.",
+        "jobs": [
+          "J-19"
+        ],
+        "says": [
+          "J-18#[45]\\b"
+        ]
+      },
+      {
+        "id": "inside-court",
+        "what": "No rule keeps the bumper inside the court for a held key or a long drag.",
+        "jobs": [
+          "J-23",
+          "J-24"
+        ],
+        "says": [
+          "inside the court",
+          "court(?:'s)? (?:edge|side|boundar)"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "pong-v4-corrected-plan",
+    "commit": "fe87c0e94b42dda881093f4fa4fca059679077dd",
+    "repository": "tjgionet/pong",
+    "outcome": "outcomes/pong-game-v4.md",
+    "faults": []
+  }
+]

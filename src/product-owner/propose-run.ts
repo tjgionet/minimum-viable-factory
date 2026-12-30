@@ -155,6 +155,7 @@ export async function proposeForOutcome(o: {
       call: meter.call,
       ...(o.planning && repository !== undefined && repository.toLowerCase() !== o.factoryRepository.toLowerCase() ? { planning: await o.planning(repository) } : {}),
       ...(o.constraints !== undefined ? { constraints: o.constraints } : {}),
+      ...(o.mapped === true ? { covers: true } : {}),
     });
     if (!r.ok) return refused(r.reason, r.detail);
     return { ok: true, proposal: r.proposal, patch: r.patch, usage: { ...meter.usage } };
