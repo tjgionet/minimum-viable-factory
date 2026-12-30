@@ -6,6 +6,19 @@ import { DELIVERY } from "../store/deliveries.ts";
 
 export interface DeliveryMeasures { delivered: number; leadTimeHours: number | null; perWeek: number; costPerDelivered: number | null }
 
+// src/store/agent-work.ts AGENT_WORK_RECORD, named here because that file loads every agent and the console carries this one.
+const AGENT_WORK_RECORD = "agent-work";
+/** When each job was proposed: the earliest product-owner work record that names it. */
+export async function jobsCreatedAt(store: GraphStore): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const n of await store.listNodes({ graph: "exploration", kind: AGENT_WORK_RECORD })) {
+    const p = n.payload as { role?: unknown; jobs?: unknown; at?: unknown } | undefined;
+    if (p?.role !== "product-owner" || !Array.isArray(p.jobs) || typeof p.at !== "string") continue;
+    for (const j of p.jobs) if (typeof j === "string" && (!out.has(j) || p.at < out.get(j)!)) out.set(j, p.at);
+  }
+  return out;
+}
+
 /** Each delivered job's delivery time. */
 export async function jobDeliveredAt(store: GraphStore, requiredChecks: readonly CheckType[]): Promise<Map<string, Date>> {
   const out = new Map<string, Date>();
@@ -30,12 +43,12 @@ export async function jobDeliveredAt(store: GraphStore, requiredChecks: readonly
 }
 
 /** Delivered jobs in the period: how many, the median lead time, per week, and the runs' cost per delivered job. */
-export async function deliveryMeasures(store: GraphStore, requiredChecks: readonly CheckType[], periodStart: Date, periodEnd: Date): Promise<DeliveryMeasures> {
+export async function deliveryMeasures(store: GraphStore, requiredChecks: readonly CheckType[], periodStart: Date, periodEnd: Date, /** When each job was proposed, where the store does not hold it. */ createdAt?: ReadonlyMap<string, string>): Promise<DeliveryMeasures> {
   const at = await jobDeliveredAt(store, requiredChecks);
   const inPeriod = [...at].filter(([, t]) => t >= periodStart && t < periodEnd);
   const leads: number[] = [];
   for (const [job, t] of inPeriod) {
-    const created = (await store.getNode(job))?.payload?.["createdAt"];
+    const created = (await store.getNode(job))?.payload?.["createdAt"] ?? createdAt?.get(job);
     if (typeof created === "string") leads.push((t.getTime() - new Date(created).getTime()) / 3_600_000);
   }
   leads.sort((a, b) => a - b);

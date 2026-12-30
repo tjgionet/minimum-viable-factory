@@ -61,14 +61,16 @@ console.log(`Outcomes met: ${met.length} of ${outcomesAll.length}${list(met)}.`)
 // creation (the product owner's work records).
 {
   const { deliveryMeasures } = await import("./deliveries.ts");
+  const { measureLines, measuresNow } = await import("./trust.ts"); // J-258
   const { outcomeMeasures, outcomeWorkflowOutcomes } = await import("./outcome-measures.ts");
-  const { jobsCreatedAt } = await import("./product-measures.ts");
+  const { jobsCreatedAt } = await import("./deliveries.ts");
   const readPrd = (p: string) => prds.get(p);
   const created = await jobsCreatedAt(store);
   const timed = await productStore(jobs, (f) => snap.texts.get(f), { createdAt: created, lines: outcomeLines(graph, readPrd), criteria: sourceCriteria(graph, readPrd) });
   const end = new Date(), start = new Date(end.getTime() - 30 * 86_400_000);
   const d = await deliveryMeasures(timed, PRODUCT_CHECKS, start, end);
   console.log(`Delivered jobs (30 days): ${d.delivered}; WO1 median lead time ${d.leadTimeHours ?? "no value"} h; WO2 ${d.perWeek} per week; WO5 cost per delivered job ${d.costPerDelivered === null ? "no value" : `$${d.costPerDelivered}`}.`);
+  for (const l of measureLines(await measuresNow(timed, PRODUCT_CHECKS, end))) console.log(`  ${l.id} ${l.name}: ${l.value}`);
   const w = await outcomeWorkflowOutcomes(timed, PRODUCT_CHECKS, start, end);
   console.log(`Met outcomes (30 days): ${w.met}; WO1 median lead time ${w.leadTimeHours ?? "no value"} h; WO2 ${w.perWeek} per week; WO5 cost per met outcome ${w.costPerMet === null ? "no value" : `$${w.costPerMet}`}.`);
   for (const m of await outcomeMeasures(timed, PRODUCT_CHECKS, end)) console.log(`  ${m.outcome}: ${m.metAt ? `met ${m.metAt.slice(0, 16)}Z, lead time ${m.leadTimeHours ?? "no value"} h` : "not met"}; ${m.jobs} job(s).`);

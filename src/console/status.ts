@@ -15,6 +15,7 @@ import { frontierJobs } from "../coordinator/frontier.ts";
 import { builtOnUnproven } from "../proof/stale.ts";
 import { isEscalated, refusedAttempts, type RefusedAttempt } from "../store/attempts.ts";
 import type { EnterpriseMandate } from "../enterprise/mandate-text.ts";
+import { measureLines, measuresNow, type ProductMeasures } from "../measure/trust.ts";
 import { unpursuedCriteria, type Unpursued } from "../planning/unpursued.ts";
 
 /** Every check type the proof query knows (graph-store.ts), for checking configuration. */
@@ -87,6 +88,8 @@ export interface FactoryStatus {
   unpursued: Unpursued[];
   escalations: EscalationStatus[];
   cost: { usd: number; calls: number; tokens: number; runs: number };
+  /** How the last 30 days went (J-258). */
+  measures: ProductMeasures;
   actions: ActionsRun[];
 }
 
@@ -159,7 +162,7 @@ export async function statusFromRecords(
 
   return {
     repository: o.repository, computedAt: o.now.toISOString(), requiredChecks: [...o.requiredChecks],
-    jobs, frontier, unpursued: await unpursuedCriteria(store, o.requiredChecks, o.now), escalations, cost, actions,
+    jobs, frontier, unpursued: await unpursuedCriteria(store, o.requiredChecks, o.now), escalations, cost, actions, measures: await measuresNow(store, o.requiredChecks, o.now),
   };
 }
 
@@ -198,6 +201,7 @@ export function renderStatus(s: FactoryStatus): string {
     (s.escalations.length === 0 ? `<h3>Open escalations</h3><p>None.</p>` : "") +
     `<h3>Cost so far</h3><p data-cost-usd="${escape(s.cost.usd)}">USD ${escape(s.cost.usd)} over ${escape(s.cost.runs)} runs: ` +
     `${escape(s.cost.calls)} model calls, ${escape(s.cost.tokens)} tokens.</p>` +
+    `<h3>The last 30 days</h3><table><tbody>${measureLines(s.measures).map((m) => `<tr data-measure="${escape(m.id)}"><td>${escape(m.name)}</td><td>${escape(m.value)}</td></tr>`).join("")}</tbody></table>` +
     `<h3>Workflow runs</h3>${s.actions.length === 0 ? "<p>None.</p>" : `<ul>${actions}</ul>`}</details></section>`;
 }
 
