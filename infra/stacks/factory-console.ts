@@ -13,7 +13,7 @@
 export interface ConsoleConfig {
   region: string;
   accountId: string;
-  /** Pinned Bedrock model or inference-profile ARNs front may call (ADR-0012, ADR-0017). */
+  /** Pinned Bedrock model or inference-profile ARNs front may call (ADR-0012). */
   modelIds: string[];
   /** Reserved concurrency for front, which also caps its spend (ADR-0021 rule 7). */
   frontReservedConcurrency: number;
@@ -25,7 +25,7 @@ export interface ConsoleConfig {
     clientId: string;
     /** owner/name of the repository whose factory workflow the Run button opens (J-704). */
     repository: string;
-    /** The model the chat calls: one of modelIds (ADR-0017). */
+    /** The model the chat calls: one of modelIds (ADR-0057). */
     chatModelId: string;
     /**
      * The public product repository whose records the page shows (J-705), the check types a job needs to be proven,
