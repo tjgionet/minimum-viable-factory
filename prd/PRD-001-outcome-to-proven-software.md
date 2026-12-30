@@ -598,6 +598,9 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Step 1 of ADR-0056. Asked for by the owner, 2026-12-29.
 - Test: work that stops starts the operator once for each cause; it reads the run, the records and the code, and writes nothing to any repository; the owner is shown one question with what is stuck, why, what is proposed and what it costs, and is emailed; at the end of its own budget it is not started, and the owner is told that work stopped.
 
+### J-245 The factory's agents run on Claude Sonnet 5.6 (ADR-0057, ADR-0034)
+Sonnet 5.6 refuses a request that forces a tool, always thinks before it answers, and refuses a conversation whose earlier turns changed. The calls to Bedrock fit the pinned model: they ask for a tool in words, leave room for the thinking and count it in what a call may cost, send the model's turns back as they came, and treat an answer without a tool as a turn that is asked again, within the same budget. Requests to Sonnet 4.6 do not change.
+
 ### J-246 A builder is not shown the tests of jobs that wait (ADR-0054, ADR-0031)
 Tests that were accepted wait for their job's code. A builder reads its own job's waiting tests, and never another job's: those are not on main, their code is not there, and a builder told that all tests must pass builds the other jobs too. Pong's J-22 did that for J-23 and J-15, twice, and broke the keys.
 
