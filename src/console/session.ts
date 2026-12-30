@@ -1,4 +1,4 @@
-// J-701: only the owner can sign in (PRD-007, ADR-0021 point 2, ADR-0015 point 4).
+// J-701: only the owner can sign in (PRD-001, ADR-0021 point 2, ADR-0015 point 4).
 // Sign-in goes through the GitHub App. A session is issued only when the GitHub user's numeric ID equals the
 // configured owner ID. Sessions are HMAC-SHA256 signed with the stack's signing key and last at most an hour.
 // The OAuth state binds GitHub's redirect to the browser that started the sign-in (RFC 6749 section 10.12) and

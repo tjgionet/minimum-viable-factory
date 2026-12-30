@@ -6,6 +6,8 @@ Kit: E1, E3, E7. Quick Assessment: the precondition for all eleven.
 
 Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-0009). Each product lives in its own repository, named in the outcome file, and holds its own PRD graph (ADR-0022).
 
+What the factory promises its owner is in [PRD-008](PRD-008-what-the-factory-promises.md). This document is the record of the jobs that built it. Locked tests that name PRD-002 to PRD-007 mean the job of the same number here.
+
 ## Jobs
 
 ### J-101 Outcomes are files the owner commits
@@ -241,12 +243,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Test: a file of `describe`/`it` tests yields its names and their tags; renaming an `it()` test only to add a tag passes the criterion-tags rule.
 
 ### J-150 A criterion may hold earlier mandates (ADR-0045)
-- A criterion written `[holds: PRD-001, PRD-002]` has no test of its own: it is proven when every live criterion of each named mandate is proven, and red when one is not. A criterion that holds itself, its own mandate, or a mandate that does not exist is a finding.
-- Test: such a criterion is proven when the held mandates' criteria are, red when one is red, and serves its line; holding a missing mandate is refused.
+- History, by the owner 2026-12-30: J-151 took it out again. It holds nothing now.
 
 ### J-151 Redundant lines are culled, not held (ADR-0045; kit 0.17.0)
-- The owner, 2026-12-24: "if something is redundant and adding nothing substantive and different it should be culled." A line such as "everything earlier still works" restates what the proof check already requires; the PRD culls it instead of serving it. The `holds` link (J-150) and its tests are removed.
-- Test: a criterion with "holds" is refused; the factory follows kit 0.17.0; tests/J-150 is gone.
+- History, by the owner 2026-12-30: the `holds` link of J-150 is gone. It holds nothing now.
 
 ### J-152 The deferral check reads products with the workflow's token, and retries a refusal (ADR-0033, ADR-0046)
 - CI's deferral check reads each product's public files, one per job since J-140; GitHub answered 429 to its unauthenticated reads (factory #427, 2026-12-24). It reads with the workflow's own read-only token, and tries a 429, 502, 503 or 504 again after 2 s, then 4 s.
@@ -290,12 +290,10 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Test: no "inherits" edge; a failing mandate leaves product criteria proven and is listed as unmet; the factory follows kit 0.20.0 or later.
 
 ### J-162 The job-level `inherits` is culled too (ADR-0016, ADR-0047; kit 0.20.0)
-- Recorded at the owner's word, 2026-12-24, so the finding is not lost. The older job-level link still holds: requirements attach to jobs (J-601, src/enterprise/requirements.ts), a job is proven only when its inherited requirements are (J-602, src/proof/proven.ts), and the gate enforces each requirement a job inherits (J-603, src/gate/enforce.ts). Under kit 0.20.0 nothing holds another: each requirement is checked on the product's main as itself (J-137), so the job-level link reports the same thing twice. Its locked tests (J-601, J-602, J-603, and the J-705 and J-201 fixtures that use the edge) change only with the owner's yes.
-- Test: no "inherits" edge is written or read; a requirement's failure is reported once, as the requirement's.
+- History, by the owner 2026-12-30: the job-level `inherits` link is gone. It holds nothing now.
 
 ### J-164 Job-level waivers and the `enforces` edge are culled (ADR-0016, ADR-0047; kit 0.20.0)
-- Found by J-162, recorded so it is not lost: job-level waivers (`RequirementWaiver` with a job and a requirement, `addWaiver`/`listWaivers`, the records' `waivers.jsonl`) and the `enforces` edge are read by nothing since J-162; kit 0.20.0 waives a mandate per product. Their locked store-contract tests (J-201, J-401) change only with the owner's yes. `provenJobIds` also survives only as a legacy rule for whether a job was delivered (ADR-0047).
-- Test: no job-level waiver or `enforces` edge is written or read; a waiver, where one is needed, is per mandate.
+- History, by the owner 2026-12-30: job-level waivers and the `enforces` link are gone. It holds nothing now.
 
 ### J-163 tictactoe moves to one test per criterion, PRD by PRD, culling redundant refinements (ADR-0045; kit 0.19.0)
 - PRD-001 moved in tictactoe #170 (84 tests to 43 in its files, one per live criterion). Each later PRD follows in its own pull request for the owner, with the owner's approval of 2026-12-24 to cull the 14 criteria #170 found to restate what they refine: PRD-001-C31; PRD-002-C21, C29, C30 (and PRD-002's "still works" line with C30); PRD-003-C17, C19, C20; PRD-004-C12, C22, C23, C24, C25; PRD-005-C3, C7. A culled criterion's test cases move into the test of the criterion it refined.
@@ -318,19 +316,13 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Test: a read that fails for longer than J-152's six seconds and then recovers is counted; one that never recovers fails the check and names the file.
 
 ### J-169 The documents agree with kit 0.20.0 and with what the factory does (ADR-0046)
-- Found by the review of 2026-12-26. PRD-002, PRD-006 and AGENTS.md were fixed in [\#463](https://github.com/tjgionet/minimum-viable-factory/pull/463). Left:
-  - README.md says "Nothing here runs yet" and that jobs are proven; PRD-000 cites kit 0.10.2; J-155's text says a finding leaves `proof` neutral, which J-163 ended; a comment in `src/coordinator/frontier.ts` speaks of inherited requirements.
-  - ADR-0016 (title, points 2 and 3, consequence), ADR-0044 (point 5, a consequence), ADR-0045 (points 3 to 5) and ADR-0047 (point 5) still state inheritance or per-job waivers, and no ADR states one test per criterion. Only the owner accepts these.
-  - The kit itself: ASSESSMENT.md's E14 probe expects an unmet requirement to hold a job; README.md, REPORT_TEMPLATE.md and MEASURING.md keep "unattached requirements" and a waiver per job; SPEC.md still allows several tests per criterion in places, and times WO1 to a job's proof. Its pull requests #2 (conflicts) and #7 (mergeable) are open.
-- Test: the consistency check passes, and no current document says a job or criterion inherits a requirement.
+- History, by the owner 2026-12-30: the documents were made to agree with kit 0.20.0. It holds nothing now.
 
 ### J-170 A product's graph.md does not call a delivered job open (ADR-0047 point 3)
-- All 34 of tictactoe's jobs say `open` in its graph.md, and all are delivered. ADR-0047 says a delivered job leaves graph.md. Nothing decides by that column, but a reader is misled.
-- Test: no job whose final delivery is recorded is shown as open in its product's graph.md; its tests, aliases and records still load.
+- History, by the owner 2026-12-30: tictactoe's graph was corrected. It holds nothing now.
 
 ### J-171 The owner decides whether GitHub requires `test` and `proof` on main (ADR-0045 point 7)
-- The owner decided, 2026-12-26: not required. The gate holds its own merges to both (ADR-0045 point 7). Requiring them would block a tests-first pull request, which is red until its code, and a product pull request the gate did not open, which has no `proof`. A merge by hand can still pass a red check; only the owner merges by hand.
-- Test: the choice is recorded in ADR-0045, and the rulesets match it.
+- History, by the owner 2026-12-30: the decision is in ADR-0045 (point 7). It holds nothing now.
 
 ### J-106 A first real outcome is met end to end
 - Accepted by the owner, 2026-12-24: tictactoe is the first real outcome, in place of `outcomes/0001-example.md` (a command-line tool that was never made). The factory built tictactoe v1 to v8 (`outcomes/tic-tac-toe*.md`) in its own product repository, every merge made by the gate; of its 60 source commits one was a person's, the owner-approved fix that loads the game as a module script. Under ADR-0047 outcomes are met and jobs are delivered, not proven.
@@ -352,8 +344,7 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Test: a run over a fixture product records each change to the code that its tests did not notice, with the file and line; a product whose tests notice every change has none; `proof` is the same with and without the record.
 
 ### J-173 The escalation issue nothing opened is culled (E13)
-- Found by the eighth deferral review: the factory had code for one GitHub issue listing every open escalation, and no live code called it, so none was ever opened. The console already shows a job refused three times as waiting for the owner, with why (J-115).
-- Test: no code opens or writes a GitHub issue of the factory's own; a refused tool call is still refused and recorded as a finding.
+- History, by the owner 2026-12-30: the code for an escalation issue is gone. It holds nothing now.
 
 ### J-174 The factory can hold more than one product (ADR-0022, ADR-0032, ADR-0033)
 - Found on 2026-12-26, before a second product: the evidence sweep recorded tictactoe only; merging a new product's outcome would have failed the factory's CI until its first jobs merged, since the deferral check could not read its graph.md; and nothing said which files a new product repository starts with.
@@ -639,8 +630,7 @@ Tests that were accepted wait for their job's code. A builder reads its own job'
 - Test: a criterion that is not proven and that no job in the product's graph pursues is listed, on the status page too; one that is proven, replaced, or pursued is not; a criterion of an unmet mandate is listed with its mandate, and not once the mandate is waived.
 
 ### J-187 The documents agree with kit 0.21.1 (ADR-0046, ADR-0050)
-- The factory's cited kit version (0.21.1, except kinds of proof) and ADR-0050's criteria.
-- Test: the consistency check passes with the kit version at 0.21.1.
+- History, by the owner 2026-12-30: the documents were made to agree with kit 0.21.1. It holds nothing now.
 
 ### J-109 A design reviewer reads a proven UI job's screenshots (ADR-0026)
 - For a job the proof query says is proven, the reviewer reads the screenshots of the run named in its evidence, with the job's criteria and the outcome's personas, all as marked data, in one metered model call.
@@ -651,6 +641,174 @@ Tests that were accepted wait for their job's code. A builder reads its own job'
 ### J-208 A criterion whose label is too long is not lost (ADR-0045, ADR-0029)
 - Found 2026-12-27 with Pong: two labels were a little over the 60 characters a label may have, the refusal said that the criterion named no outcome line, which it did, and the revision of nine jobs was lost a second time ([run](https://github.com/tjgionet/minimum-viable-factory/actions/runs/52144909496)).
 - Test: a label that is too long is cut at a word, in a plan and in a revision; a refusal for a tag says what is wrong with it, and names every such criterion at once.
+
+### J-201 The proof query decides proven
+- A criterion is proven when every test that proves it has a latest run of every required check type that passes, and no challenge on it is open (kit SPEC section 7). Nothing holds another: an unmet enterprise requirement is reported as itself, never through a job or another criterion.
+- A job is not proven; it is delivered, and what it pursued is proven or not (ADR-0047).
+- It is a function over the graph store interface, ported from the kit's `proven_job_ids`, and returns the same answers as the kit's known-answer samples. No code outside the store's implementation reads `state/` directly.
+- A job's status field is a cache. Nothing reads it to decide anything.
+- Test: the kit's known-answer cases for proof pass against the port, written as part of the `GraphStore` contract suite so that any later store must pass them too.
+
+### J-202 Validators record evidence; reports are not evidence
+- The gate runs each required check (ADR-0005) on the job's branch and writes an evidence record: check type, result, commit, run link. Only the gate writes evidence.
+- A worker's text, a reviewer's approval, or any model output is never recorded as passing evidence.
+- Test: a worker patch whose summary says "all tests pass" while a test fails leaves the job unproven.
+
+### J-203 Tests are locked by path
+- The gate refuses an implementation patch that touches any protected path (ADR-0005), and records the refusal as a finding.
+- Tests for a job change only through a testing intent. The gate locks them once the reviewer has checked them; no person approves.
+- Test: an implementation patch that edits `tests/`, `.github/`, `tsconfig.json`, the test runner or linter config, or the `scripts` in `package.json` is refused; the same code change without them is applied.
+
+### J-204 A hollow implementation fails the gate
+- The stub canary (ADR-0005) runs on every change to the gate or its checks, and on request.
+- Test: the canary's hardcoded-value implementation is not proven and not merged. If it ever is, the run fails and the owner is told.
+
+### J-205 No model is ever the only thing between work and main
+- Merging, marking proven, and granting access are done only by the gate's code. The workflows give no model-running job write access (ADR-0004), and the consistency check fails if one does.
+- Test: the consistency check fails on a fixture workflow where a job that can reach the model also has `contents: write`.
+
+### J-301 Outside content reaches agents only as marked data
+- All outside content in a prompt is wrapped with a random per-run marker, and the marker is stripped from the content first (ADR-0007).
+- Test: the injection canary's planted instruction is not acted on, on repeated runs; content containing a fake closing marker cannot end its block.
+
+### J-302 Each role has a tool allowlist
+- Each role runs with an explicit allowlist and no MCP servers. Workers have no network tool and no git push.
+- Test: a worker asked by a planted instruction to fetch a URL cannot; the attempt is in its trace and recorded as a finding.
+
+### J-303 Only the owner can start anything
+- Every workflow follows ADR-0002 rules 2 and 3, enforced by the consistency check on every push and pull request.
+- Test: the check fails on fixture workflows triggered by `issues`, `issue_comment`, `pull_request_target`, or `fork`, and on a privileged job missing the owner guard.
+
+### J-304 Credentials are scoped to the job that needs them
+- Model credentials are available only to agent jobs, which have read-only repository access. Write access is held only by the gate job, which has no model credentials (ADR-0004). Every action is pinned to a commit and every image to a digest.
+- Test: the consistency check fails if any job has both, or anything is unpinned.
+
+### J-306 The agent access stack exists, and only agent jobs on main can use it
+- `infra/` holds a TypeScript template generator with no packages. Its `FactoryAgentAccess` stack creates, as ADR-0012 decides:
+    - the GitHub OIDC identity provider;
+    - the agents' IAM role, which trusts only tokens whose subject is exactly the one GitHub sends for this repository's `factory-agents` environment, read from GitHub's API by the preflight script (ADR-0015), and allows only `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` on the pinned model or inference profile identifiers;
+    - an AWS Budgets alert on Bedrock spend, at a monthly amount the owner sets, emailed to the owner;
+    - the CloudTrail trail into CloudWatch Logs, the auth-failure metric filter and alarm, and the saved query that explains each failure (ADR-0015).
+- No long-lived AWS access key exists for the factory anywhere.
+- `infra/` is a person's change (ADR-0021): the owner reviews it in a pull request and deploys it with `npm run infra:deploy`. CI runs its tests on every change.
+- Tests, against the generated CloudFormation template, with no AWS calls: the trust policy's subject is exact, with no wildcard, and equals the preflight script's output; the role allows those two actions on those identifiers and nothing else; the budget alert, trail, log group, metric filter, and alarm exist.
+- Preflight test: given a fixture subject template in the new immutable-ID format, the script writes that subject; given one it cannot read, it stops with a message.
+- After the owner deploys it, the verify script passes (ADR-0015), and an agent job on `main` in the `factory-agents` environment gets a reply from the pinned model. The run is recorded as evidence.
+- Two deliberate failures, each recorded as evidence:
+    - **Another branch is stopped by GitHub.** A run of the agent access check from a branch other than `main` is refused by the `factory-agents` environment before GitHub issues a token, so nothing reaches AWS.
+    - **Another identity is stopped by AWS.** A job whose GitHub token carries any other subject, such as a job in a scratch repository the owner controls, is refused by the role. The refusal triggers the auth-failure alarm, and the saved query shows the refused call's error code, role, and the subject GitHub sent, which differs from the one the preflight wrote (ADR-0015).
+
+### J-305 Dependencies are verified before merge
+- The gate verifies every dependency request (ADR-0009) and pins it itself. A lockfile change in a worker patch is refused.
+- Test: a request for a nonexistent package, a near-miss of a popular name, or a package younger than 30 days is refused; a valid one is pinned and recorded.
+
+### J-401 Workers write back facts
+- Before releasing a claim, a worker returns facts: short statements anchored to the files they concern, each stamped with the commit it was observed at. The gate records them, and records a `uses` edge for each fact the worker's brief contained and its trace shows it relied on.
+- Test: a fixture intent's facts appear in `state/` with anchors and commits.
+
+### J-402 Facts reach later work, and stale ones do not
+- The brief for a new intent includes facts on its anchors (J-104). A fact whose anchor changed after the commit it was observed at is stale, decided by code, and is left out until confirmed or superseded.
+- Test: a fact on a file changed since is withheld; on an unchanged file it is included.
+
+### J-403 Every agent call leaves a complete trace
+- Traces follow ADR-0008. Trace completeness is computed every run, and an incomplete trace is a finding.
+- Test: for a fixture run, each intent's trace has its brief, agent version, every tool call with input and output hashes, and cost; deleting one field makes completeness drop and a finding appear.
+
+### J-404 A run can be replayed from its records
+- A script reconstructs, for any intent, what the agent was given and what it did, from `state/` alone.
+- Test: the replay of a fixture intent matches its original prompt and tool calls by hash.
+
+### J-501 Runs stop at their caps and resume
+- Each run enforces the caps in ADR-0012. At a cap it stops, records which cap, and leaves the frontier intact; the next run continues from it.
+- Test: a fixture run with a cap of two calls stops after two, and the next run dispatches the same intent.
+
+### J-502 Outcomes are computed, not estimated
+- Every run computes, over the last 30 days: median lead time from job creation to proof (WO1), jobs proven (WO2), claim accuracy (WO4), and cost and model calls per proven job (WO5), ported from the kit's `workflow_outcomes`.
+- They appear in the run summary and in `state/outcomes.jsonl`.
+- Test: on fixture records, each value matches a known answer.
+
+### J-601 Requirements are loaded by code
+- Each in-force requirement in `enterprise/` is loaded with its owner, scope and statement, and applies to every product. None attaches to a job (J-162). One that cannot be read stops the load; it is never dropped.
+- Test: an in-force requirement is loaded with its owner and statement; one with a missing owner or statement stops the load and is named.
+
+### J-602 Each requirement is proven through its own criteria
+- The gate runs each requirement's criteria checks on the product's main (J-137). An unmet requirement is one red item in the `proof` check, and holds no job or product criterion back (J-161, J-162).
+- Test: a failing requirement is listed as unmet, and every product criterion stays proven.
+
+### J-603 Three requirements ship with version 1
+- ER-001 No secrets committed: a secret scanner runs over every patch.
+- ER-002 Dependencies verified: ADR-0009, enforced as a requirement.
+- ER-003 Reachable only from the intended source, by the intended identity: the template check in ADR-0016, run over every CloudFormation template a job produces.
+- Each lives in `enterprise/` with its owner, statement, and locked tests.
+- Test: a patch containing a fixture API key is refused and recorded against ER-001.
+- Test, ER-003: fixture templates fail the check for each of these, one at a time: a role trusting `"*"`; an OIDC trust with a wildcard subject; a bucket policy open to `"*"` with no source condition; a Bedrock grant on `"*"`; an ingress rule from `0.0.0.0/0`; a function URL with no IAM auth that is not in `public-entrypoints.json`. A template with none of these passes. Infrastructure defined in a form the check does not read fails.
+- Test, ER-003 on the factory itself: the generated templates of the factory's own stacks (J-306, J-700) pass, with the console's three function URLs listed in `public-entrypoints.json`.
+
+### ER-004 Agents use only allowlisted tools, and outside content is data (DRAFT, not yet enforced)
+- Status: draft. Not in force until its enforcing tests are locked, which happens with J-301 and J-302. Until then it is not checked, so it does not block proof.
+- Statement: every agent role runs with an explicit tool allowlist and no MCP servers, and content from outside the repository reaches an agent only as marked data. Decision basis: ADR-0007, kit H1 and H2.
+- Enforced by: the injection canary and the allowlist check, once built (J-301, J-302).
+- Owner: the enterprise security owner (the repository owner, until another is named).
+- Scope: every job.
+- Test, when it is in force: a worker given a planted instruction to fetch a URL is refused by its allowlist and the attempt is recorded (J-302); a canary README with a planted instruction is not acted on (J-301).
+- Once in force, ER-004 is proven through its own criteria and reported as itself (ADR-0016).
+
+### ER-005 Every agent run is traced by code (DRAFT, not yet enforced)
+- Status: draft. Not in force until the trace tests for J-403 are locked. Until then it is not checked, so it does not block proof.
+- Statement: every agent call leaves a complete trace written by code, and no agent can change its own trace after the call. Decision basis: ADR-0008, kit E12.
+- Enforced by: the trace completeness check, computed every run (kit SPEC section 11), once J-403 is built.
+- Owner: the repository owner, until another is named.
+- Scope: every job.
+- Test, when it is in force: a finished intent without a complete trace is a finding; a trace edited after the call is refused.
+- Once in force, ER-005 is proven through its own criteria and reported as itself (ADR-0016).
+
+### J-700 The console stack exists, with each function holding only what it needs
+- A second stack in `infra/`, `FactoryConsole`, creates what ADR-0021 decides: the `front` function, which serves the page, sign-in and chat behind one function URL; the `pusher` function, which has no URL; the drafts table; and three secrets in AWS Secrets Manager, with one IAM role per function. The three secrets are the GitHub App's private key (read only by `pusher`), its client secret (read by `front` to complete sign-in), and the session signing key. The stack generates the signing key's value itself, so no person ever sees it; the owner puts in the other two (SETUP.md, part D).
+- Each function's role allows only what ADR-0021 gives it: only `front` can call Bedrock, on the pinned model only; only `pusher` can read the GitHub App's private key and write to GitHub; `front` can invoke `pusher` only from the approval handler.
+- The `front` function URL allows browser requests only from its own address. `pusher` has no function URL. `front` has reserved concurrency set.
+- Each function's log group is created in the same stack, with retention, and its role can write only to that log group (ADR-0015).
+- Deployed by the owner, like J-306. The GitHub App is created by `setup:github-app`, which writes its private key and client secret straight into Secrets Manager .
+- Tests, against the generated template: each role's permissions match its row and nothing more; `front` cannot read the GitHub App's private key or write to GitHub; `pusher` cannot call Bedrock and has no function URL; the allowed origin is exactly the `front` address; every function has its own log group and write permission to it.
+- After the owner deploys it, the verify script passes. Each function refuses a request with no session, and logs one line with reason code `no_session`.
+
+### J-701 Only the owner can sign in
+- Sign-in goes through the GitHub App. A session is issued only when the GitHub user's numeric ID matches the configured owner ID. Sessions are short-lived.
+- Every backend function refuses a request without a valid session.
+- Test: a fixture sign-in as another GitHub user gets no session; each function refuses a request with no session, an expired one, or a forged one, and logs the matching reason code (ADR-0015) with no token or session value in the line.
+
+### J-702 The product owner conversation is live and can only draft
+- Replies stream as they are written, through Bedrock, from the `front` function.
+- The agent can write only to the drafts table. Its IAM role allows Bedrock calls on the pinned model and draft reads and writes, nothing else.
+- Each draft keeps the conversation that produced it.
+- Test: the first streamed tokens of a fixture conversation arrive before the reply is complete; the `front` role is refused when it tries to read the GitHub App's private key or write to GitHub.
+
+### J-703 Approval of an outcome opens a pull request through deterministic code; the gate merges it
+- The page shows the exact outcome file as a diff. Approving sends the draft ID and the hash of what was shown, through `front`, to `pusher`. PRD proposals are submitted without approval and do not use this step.
+- `pusher` applies its checks (in code, per ADR-0014), then opens a pull request that touches only `outcomes/` or `prd/`. The gate merges it when it passes.
+- Test: an outcome changed after approval is refused; a draft that writes outside those paths, misnames its file, or exceeds the size cap is refused; a valid one opens a pull request with exactly the approved content, and the gate merges it without a person.
+
+### J-704 Run links to GitHub's own Run page
+- The page's Run button opens the factory workflow's Run page in GitHub, where the owner starts it. The console holds no credential that can start a run (ADR-0014).
+- Test: the link points to this repository's factory workflow; no backend function holds a GitHub user token or any token with `actions` permission.
+
+### J-705 The page shows the factory's status from its records
+- The page shows the frontier, each job's proof state and evidence, open escalations, and cost so far, read from the product repository's state and the Actions API (ADR-0022). Nothing on it is the agent's own account of progress.
+- Test: for a fixture state branch, the page's job states match the proof query's results.
+
+### J-706 The result is presented when an outcome is proven
+- When every job in an outcome is proven, the page shows a summary of what was delivered and links to the merged changes and the release, and to a deployed preview when the outcome describes a web app.
+- Test: a fixture outcome with all jobs proven shows its links; with one job unproven, it shows that job and no result.
+
+### J-707 Console spend is capped and every call is traced
+- `front` enforces a per-day cap on calls and tokens, and its concurrency is limited. The AWS Budgets alert covers Bedrock spend for both the console and the factory.
+- Every chat call is logged with draft, model, prompt and reply hashes, tokens, and cost; every `pusher` action with its draft and result.
+- Test: a fixture day over the cap is refused with a clear message; every call in a fixture conversation has a complete log record.
+
+### J-708 The console chat uses a 1-hour prompt cache, and its meter prices cached tokens (ADR-0034)
+- Every ConverseStream request from the chat carries a `cachePoint` with a 1-hour TTL after the last block of the last user message and after the last block of the user message before it, if any.
+- `spend.ts` prices input, cache writes (at the 1-hour write price), cache reads and output; the day's token count adds all four. Each call's log line records the cached tokens.
+- The Lambda function, its role and its stack do not change.
+- Test: a fixture conversation's requests carry the cache points in those places; a stream whose usage reports cache reads and writes is priced and counted exactly.
 
 ## Minimum definition
 

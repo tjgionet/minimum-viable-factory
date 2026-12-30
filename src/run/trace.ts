@@ -1,4 +1,4 @@
-// J-403 (PRD-004; ADR-0008; kit trace_completeness, E12): every agent call leaves a complete trace. The run ledger
+// J-403 (PRD-001; ADR-0008; kit trace_completeness, E12): every agent call leaves a complete trace. The run ledger
 // (J-124) feeds the tracer each model request and its answer, so the trace rides on the run record the agent job
 // already hands the gate; the gate sets each trace's agent version itself (J-107) and records an incomplete trace as a
 // finding, linked to the run and the intent (ADR-0008 point 3). Tests: tests/J-403.

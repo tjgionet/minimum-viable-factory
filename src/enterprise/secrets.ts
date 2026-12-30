@@ -1,4 +1,4 @@
-// ER-001 No secrets committed (PRD-006, J-603). Scans the lines a patch adds for secret-shaped strings. A finding
+// ER-001 No secrets committed (PRD-001, J-603). Scans the lines a patch adds for secret-shaped strings. A finding
 // names the file, the line in the new file, and the kind of secret, never the secret itself.
 
 export interface SecretFinding {

@@ -1,5 +1,5 @@
 // The proof query (kit SPEC section 7; a port of proven_job_ids in the kit's schema.sql). Code decides what is
-// proven; a job's status field is a cache of this answer and is never read here (PRD-002, J-201).
+// proven; a job's status field is a cache of this answer and is never read here (PRD-001, J-201).
 import type { CheckType, Evidence, GraphStore } from "../store/graph-store.ts";
 import { replacedCriteria } from "../planning/criteria.ts";
 import { isChallenged } from "../store/challenges.ts";

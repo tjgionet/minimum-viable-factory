@@ -1,4 +1,4 @@
-// Workers write back facts (PRD-004, J-401; kit E4). The gate records the facts a worker returns before it
+// Workers write back facts (PRD-001, J-401; kit E4). The gate records the facts a worker returns before it
 // releases its claim: each a short statement, anchored to the files it concerns, stamped with the commit it was
 // observed at. Each becomes a fact node the intent yields. A `uses` edge records each fact the worker's brief
 // contained and its trace shows it relied on: a fact it was never given cannot have been used. A worker's facts are

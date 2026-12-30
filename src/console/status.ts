@@ -1,4 +1,4 @@
-// The factory's status from its records (PRD-007 J-705; ADR-0021, ADR-0022). A product repository's state/ records
+// The factory's status from its records (PRD-001 J-705; ADR-0021, ADR-0022). A product repository's state/ records
 // are replayed into a store, and every answer is computed from them by the factory's own code: job states by the
 // proof query (J-201), the frontier by the coordinator's rule (J-104), open escalations, and cost so far from
 // the runs' recorded usage (J-501). A job's status field and a worker's reported success are never read: they are

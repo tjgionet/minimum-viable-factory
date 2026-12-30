@@ -41,7 +41,7 @@ The last point is the risk. Today both meters (`src/run/bedrock-cli.ts` for the 
 ## Consequences
 
 - J-116 (PRD-001): the factory's Converse calls mark cache points in conversations, and its meter prices cached tokens.
-- J-708 (PRD-007): the console chat does the same over ConverseStream, with a 1-hour cache, and `spend.ts` prices cached tokens. It reaches the owner on the next console deploy.
+- J-708 (PRD-001): the console chat does the same over ConverseStream, with a 1-hour cache, and `spend.ts` prices cached tokens. It reaches the owner on the next console deploy.
 - Expected effect: on J-18's implementation, later turns read the brief and earlier reads at 0.1 times instead of 1 times; the estimate is about half of its $0.70. The first v3 builds after J-116 are the measurement, compared with J-18 and with J-10 to J-13.
 - If Bedrock stops honouring a cache point, nothing breaks: the call is billed as today, and the log line shows zero read from cache.
 

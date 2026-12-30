@@ -1,4 +1,4 @@
-// A product's records, kept in its own repository (ADR-0022 point 3; PRD-002 J-201, J-202; PRD-001 J-103, J-104).
+// A product's records, kept in its own repository (ADR-0022 point 3; PRD-001 J-201, J-202; PRD-001 J-103, J-104).
 //
 // Where they live: state/*.jsonl, the same append-only JSON Lines the file store writes (src/store/records.ts), on
 // the branch RECORDS_BRANCH ("factory-state") of the product repository, not on its main. Why a branch of its own:

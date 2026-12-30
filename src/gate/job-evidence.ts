@@ -1,4 +1,4 @@
-// The gate records evidence for a product job whose implementation it merged (PRD-002 J-201, J-202; ADR-0004,
+// The gate records evidence for a product job whose implementation it merged (PRD-001 J-201, J-202; ADR-0004,
 // ADR-0005, ADR-0022). Used twice, with the same checks: right after the gate merges a job's implementation pull
 // request (src/gate/job-apply-cli.ts), and to record a job merged before records existed (the backfill,
 // src/gate/records-cli.ts evidence). It trusts nothing handed to it but the pull request's number and the job's ID,

@@ -1,4 +1,4 @@
-// J-703 (part A): pusher, the console's pull-request function (PRD-007, ADR-0014, ADR-0021 points 4 and 5, ADR-0022).
+// J-703 (part A): pusher, the console's pull-request function (PRD-001, ADR-0014, ADR-0021 points 4 and 5, ADR-0022).
 // It runs no model. It takes the owner's session, a draft ID and the hash of what the owner was shown, checks the
 // draft in code, and opens a pull request that adds exactly that file under outcomes/. It never writes to main and
 // never merges. Every action is one log line with its draft and result. Tests: tests/J-703/pusher.test.ts.

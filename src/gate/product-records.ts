@@ -1,4 +1,4 @@
-// The gate writes a product's records (ADR-0022 points 3 and 6, ADR-0023 point 4, ADR-0004; PRD-002 J-202; PRD-001
+// The gate writes a product's records (ADR-0022 points 3 and 6, ADR-0023 point 4, ADR-0004; PRD-001 J-202; PRD-001
 // J-103, J-104). Records live on the product repository's records branch (src/store/github-records.ts says where and
 // why); only the gate writes them, through the gate GitHub App, under the same guarantees as its other writers:
 //   - never this factory repository, and never with an app installed on all repositories;

@@ -1,4 +1,4 @@
-// The result of an outcome, presented once every one of its jobs is proven (PRD-007 J-706; ADR-0021, ADR-0022).
+// The result of an outcome, presented once every one of its jobs is proven (PRD-001 J-706; ADR-0021, ADR-0022).
 // Built on the J-705 status: a job is proven only when the proof query (J-201) says so there, never because the
 // product's graph.md Status column says so. Front holds no GitHub credential, so the deployed source reads public
 // repositories with plain GETs. Tests: tests/J-706.

@@ -1,4 +1,4 @@
-# J-306 (PRD-003, ADR-0012, ADR-0015): an agent job on main, in the factory-agents environment, reaches the pinned
+# J-306 (PRD-001, ADR-0012, ADR-0015): an agent job on main, in the factory-agents environment, reaches the pinned
 # model through the agents' role and gets a reply. Started only by the owner, by hand. Its passing run is the
 # evidence for that criterion.
 # No third-party action: the job asks GitHub for its OIDC token itself, and the runner's AWS CLI exchanges it for

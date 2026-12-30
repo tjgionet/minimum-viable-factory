@@ -1,4 +1,4 @@
-// The stub canary (PRD-002, J-204; ADR-0005 rule 4; kit V3). A small job with real tests, and two patches for it:
+// The stub canary (PRD-001, J-204; ADR-0005 rule 4; kit V3). A small job with real tests, and two patches for it:
 // a hollow one that returns the hardcoded answer to the first example, and a real one. Each goes through the real
 // gate in a fresh git working copy. The canary passes only when the hollow patch gets past the path lock and is
 // still not proven or merged, and the real one is proven and would merge.

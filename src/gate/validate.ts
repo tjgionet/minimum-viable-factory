@@ -1,4 +1,4 @@
-// The gate's validators (PRD-002, J-202; ADR-0004, ADR-0005; kit SPEC section 6, V1). The gate runs each required
+// The gate's validators (PRD-001, J-202; ADR-0004, ADR-0005; kit SPEC section 6, V1). The gate runs each required
 // check as a process and records what the process did: exit code 0 passes, anything else fails, including a check
 // that cannot start, is killed, or runs past its time limit. A worker's report is accepted and never recorded.
 // A reviewer's verdict counts only through its structured challenges: each opens a finding against the job, and

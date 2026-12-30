@@ -1,4 +1,4 @@
-// Enterprise requirements reach every job (PRD-006, J-601; ADR-0016; kit E14).
+// Enterprise requirements reach every job (PRD-001, J-601; ADR-0016; kit E14).
 // Each requirement lives in enterprise/<ID>/requirement.json with a title, owner, scope, status, and statement, next
 // to its own locked tests. In-force requirements are loaded as enterprise requirement nodes; drafts are not. A
 // requirement the loader cannot read stops the load instead of being dropped. J-162 (kit 0.20.0): nothing holds

@@ -1,4 +1,4 @@
-// The gate's decision for one patch (PRD-002; ADR-0004, ADR-0005): refuse it if it adds a secret (ER-001), apply it
+// The gate's decision for one patch (PRD-001; ADR-0004, ADR-0005): refuse it if it adds a secret (ER-001), apply it
 // under the role's path lock (J-203),
 // run the required checks and record their evidence (J-202), then ask the proof query (J-201). The patch may be
 // merged only if the job is proven. No model output, report, or status field takes part.

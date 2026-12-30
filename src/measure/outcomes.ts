@@ -1,4 +1,4 @@
-// Workflow outcomes are computed, not estimated (PRD-005, J-502). A port of the kit's `job_proven_at` and the WO1,
+// Workflow outcomes are computed, not estimated (PRD-001, J-502). A port of the kit's `job_proven_at` and the WO1,
 // WO2, WO4, and WO5 rows of `workflow_outcomes` (kit schema.sql, SPEC section 14), over the 30 days before `now`:
 // - WO1: median hours from a job's creation (payload.createdAt) to its proof, the time of its latest evidence for a
 //   required check, for jobs proven in the period.

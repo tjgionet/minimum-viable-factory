@@ -1,4 +1,4 @@
-// front: the console's one public address (PRD-007, ADR-0021). It serves the page, the GitHub sign-in and the
+// front: the console's one public address (PRD-001, ADR-0021). It serves the page, the GitHub sign-in and the
 // chat. Everything but sign-in needs the owner's session (J-701); the chat streams (J-702); the Run button is a
 // link to GitHub's Run page (J-704); the page and GET /status show the factory's status from its records (J-705);
 // the page and GET /results present each outcome's result once all its jobs are proven (J-706).

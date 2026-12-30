@@ -1,4 +1,4 @@
-// Dependencies are verified by code before merge (PRD-003, J-305; ADR-0009; kit H4).
+// Dependencies are verified by code before merge (PRD-001, J-305; ADR-0009; kit H4).
 // A worker asks for a dependency with a request: name, exact version, and why. The gate checks it against the
 // registry and the policy file, records every check, and pins the exact version itself only if all pass. A
 // registry it cannot reach fails the checks that needed it. Version 1 supports npm only (ADR-0009 rule 5).
