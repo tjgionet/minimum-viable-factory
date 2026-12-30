@@ -180,6 +180,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-228 | One fault is one entry in the mailbox | J-211, J-212, J-179 | ADR-0052, ADR-0049 | delivered ([\#604](https://github.com/tjgionet/minimum-viable-factory/pull/604), [\#605](https://github.com/tjgionet/minimum-viable-factory/pull/605)) |
 | J-229 | The console says first whether you have anything to do | J-178, J-179, J-196, J-228 | ADR-0049, ADR-0014 | delivered ([\#606](https://github.com/tjgionet/minimum-viable-factory/pull/606), [\#607](https://github.com/tjgionet/minimum-viable-factory/pull/607)) |
 | J-245 | The factory's agents run on Claude Sonnet 5.6 | J-116, J-194 | ADR-0057, ADR-0034 | open |
+| J-246 | A builder is not shown the tests of jobs that wait | J-219, J-220 | ADR-0054, ADR-0031 | delivered ([\#647](https://github.com/tjgionet/minimum-viable-factory/pull/647), [\#648](https://github.com/tjgionet/minimum-viable-factory/pull/648)) |
 | J-242 | The operator finds the cause when work is stuck | J-193, J-179 | ADR-0056, ADR-0053, ADR-0051 | open |
 | J-243 | The operator proposes changes to a product's plan and tests | J-242 | ADR-0056, ADR-0041 | open |
 | J-244 | The operator proposes changes to the factory | J-243 | ADR-0056, ADR-0029 | open |
