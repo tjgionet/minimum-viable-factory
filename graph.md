@@ -20,6 +20,7 @@ The PRD and ADR graph for the minimum viable factory. Edge meanings follow the m
 | [PRD-005](prd/PRD-005-measured-and-budgeted.md) | Measured and within budget | 10 | E7, WO1, WO2, WO4, WO5 |
 | [PRD-006](prd/PRD-006-enterprise-requirements.md) | Enterprise requirements reach every job | 11 | E14 |
 | [PRD-007](prd/PRD-007-owner-console.md) | The owner drives the factory from one page | adds no new authority | V6, H1, H3, E7, E12 |
+| [PRD-008](prd/PRD-008-what-the-factory-promises.md) | What the factory promises its owner | all | E1, V1, H1, E7, E12 |
 
 ## Jobs
 
