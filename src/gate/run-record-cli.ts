@@ -12,6 +12,7 @@ import { productRecords } from "./product-records.ts";
 import { isThisWorkflowRun, recordRunOnce } from "./run-records.ts";
 import { decodeRunRecord } from "../run/run-ledger.ts";
 import { recordTraceFindings, traceAgentVersion, traceCompleteness, type RunContent } from "../run/trace.ts";
+import { outsideCalls, recordOutsideCalls } from "../run/role-tools.ts";
 import { decodeRunContent, replayRun, traceFileName } from "../run/replay.ts";
 import { readRunArtifact } from "../reviewer/screenshots.ts";
 
@@ -45,6 +46,8 @@ for (const r of runs) {
 // J-193: a run of the factory holds many steps' artifacts; only this step's are read.
 const round = env["ROUND"] ?? "";
 const contents = new Map<string, RunContent>();
+/** What was read of each run, kept or not. */
+const read = new Map<string, RunContent>();
 const replays: string[] = [];
 {
   const token = env["GITHUB_TOKEN"]?.trim();
@@ -66,6 +69,7 @@ const replays: string[] = [];
       try {
         const c = decodeRunContent(a.files["trace.json"]);
         if (runs.some((r) => r.runId === c.runId)) {
+          read.set(c.runId, c);
           // J-255: a records branch is as public as its product. The trace's hashes stay; what holds a secret is not kept.
           if (holdsSecret(c)) replays.push(`${artifact}: holds a string shaped like a secret (ER-001), so it is not kept`);
           else contents.set(c.runId, c);
@@ -97,13 +101,15 @@ const ctx = await records.open(repository);
 const done = await records.append(ctx, `run records of ${env["GITHUB_RUN_ID"]}`, async (store) => {
   const recorded: string[] = [];
   // J-403: completeness is computed every run, and each incomplete trace of a newly recorded run is a finding.
-  for (const r of runs) if (await recordRunOnce(store, r)) { recorded.push(r.runId); await recordTraceFindings(store, r); }
+  for (const r of runs) if (await recordRunOnce(store, r)) { recorded.push(r.runId); await recordTraceFindings(store, r); await recordOutsideCalls(store, r, read.get(r.runId)); }
   return recorded;
 }, (recorded) => recorded.filter((id) => contents.has(id)).map((id) => ({ path: `traces/${traceFileName(id)}`, content: JSON.stringify(contents.get(id)) })));
 const line = runs.map((r) => `${r.runId.split("#")[1]}: ${r.usage.calls} call(s), ${r.usage.tokens} tokens, $${r.usage.costUsd.toFixed(4)}${r.usage.unpricedCalls ? `, ${r.usage.unpricedCalls} unpriced` : ""}, ended ${r.endedBy}`).join("; ");
 const traces = runs.flatMap((r) => r.traces ?? []);
 const completeness = traceCompleteness(traces);
 const traced = traces.length === 0 ? "no traces" : `trace completeness ${(completeness.rate * 100).toFixed(0)}% of ${traces.length}${completeness.incomplete.length ? `; incomplete: ${completeness.incomplete.map((i) => `${i.intentId} (${i.missing.slice(0, 3).join(", ")})`).join("; ")}` : ""}`;
-const said = `Recorded ${done.result.length} run record(s) in ${repository}${done.commit ? `, records commit ${done.commit}` : ""}: ${line}; ${traced}; ${replays.join("; ") || "no replay"}.`;
+// J-259: a call to a tool the role does not have did nothing, and is said.
+const outside = runs.flatMap((r) => outsideCalls(r, read.get(r.runId)));
+const said = `Recorded ${done.result.length} run record(s) in ${repository}${done.commit ? `, records commit ${done.commit}` : ""}: ${line}; ${traced}; ${replays.join("; ") || "no replay"}${outside.length === 0 ? "" : `; asked for a tool it does not have: ${outside.map((c) => `${c.role}: ${c.tool}`).join(", ")}`}.`;
 console.log(said);
 if (env["GITHUB_STEP_SUMMARY"]) appendFileSync(env["GITHUB_STEP_SUMMARY"], `### Gate: run records\n\n${said}\n`);
