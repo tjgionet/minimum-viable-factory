@@ -179,6 +179,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-227 | A run that has nothing left to do ends | J-193, J-220 | ADR-0053, ADR-0054 | delivered ([\#599](https://github.com/tjgionet/minimum-viable-factory/pull/599), [\#600](https://github.com/tjgionet/minimum-viable-factory/pull/600)) |
 | J-228 | One fault is one entry in the mailbox | J-211, J-212, J-179 | ADR-0052, ADR-0049 | delivered ([\#604](https://github.com/tjgionet/minimum-viable-factory/pull/604), [\#605](https://github.com/tjgionet/minimum-viable-factory/pull/605)) |
 | J-229 | The console says first whether you have anything to do | J-178, J-179, J-196, J-228 | ADR-0049, ADR-0014 | delivered ([\#606](https://github.com/tjgionet/minimum-viable-factory/pull/606), [\#607](https://github.com/tjgionet/minimum-viable-factory/pull/607)) |
+| J-241 | A plan is reviewed item by item, and the review has an exam | J-239, J-123 | ADR-0055, ADR-0029 | open |
 | J-245 | The factory's agents run on Claude Sonnet 5.6 | J-116, J-194 | ADR-0057, ADR-0034 | delivered ([\#649](https://github.com/tjgionet/minimum-viable-factory/pull/649), [\#650](https://github.com/tjgionet/minimum-viable-factory/pull/650)) |
 | J-246 | A builder is not shown the tests of jobs that wait | J-219, J-220 | ADR-0054, ADR-0031 | delivered ([\#647](https://github.com/tjgionet/minimum-viable-factory/pull/647), [\#648](https://github.com/tjgionet/minimum-viable-factory/pull/648)) |
 | J-242 | The operator finds the cause when work is stuck | J-193, J-179 | ADR-0056, ADR-0053, ADR-0051 | open |
