@@ -57,6 +57,7 @@ Each check is a test that exists today. "Gap" is a part of the promise that no t
 - Code that only looks finished is not proven and not merged [test: tests/J-204/canary.test.ts "the canary's hollow implementation gets past the lock, and is not proven and not merged"]
 - A check that did not run is not a pass [test: tests/J-188/not-run-is-not-a-pass.test.ts "a required check that was skipped or neutral on main is not a pass, and proves no job"]
 - A test changes only under a rule, and none is lost [test: tests/J-125/test-change-rules.test.ts "whatever the rule: only tests, no test lost or skipped, no file removed; a new file needs no rule"]
+- No test file is removed or renamed [test: tests/J-125/no-file-removed.test.ts "no file under tests/ is removed or renamed, a helper without a test of its own included"]
 - A first version's test must fail on a copy that breaks its promise [test: tests/J-249/first-version.test.ts "[J-249#2] a rule's own test must fail on the copy that breaks it"]
 - Gap: tests that fail at random still refuse good code. It held up Pong's version 4 twice.
 
@@ -72,10 +73,12 @@ Each check is a test that exists today. "Gap" is a part of the promise that no t
 ### 7. It never spends more than the budget I set, and I can see where the time and money went
 - No call starts that does not fit what is left of the month [test: tests/J-194/month-meter.test.ts "a run stops before the first call that does not fit the month, and its record says so"]
 - Builds and conversation share one budget [test: tests/J-194/month-meter.test.ts "runs and chat together never pass the budget, and each part is known"]
-- Time and cost are computed for each outcome [test: tests/J-138/outcome-measures.test.ts "workflow outcomes per met outcome for a period"]
+- What the conversation spent counts before a build starts [test: tests/J-181/chat-budget.test.ts "a paid run counts what the chat has spent, and does not start if it cannot read it"]
+- Time and cost are computed for each outcome [test: tests/J-138/cost-of-a-period.test.ts "an outcome's cost is what the runs of its period cost, and an outcome met in another period is not counted"]
 
 ### 8. Independent work happens at the same time
 - Up to three jobs that do not wait for each other are built together [test: tests/J-220/same-time.test.ts "a step builds up to three jobs whose requirements are delivered"]
+- A job that makes everything else fail is built alone [test: tests/J-220/same-time.test.ts "a job that makes main fail is built alone, before the others"]
 - Gap: jobs built together each hold money for their dearest call, so near the end of a budget they stop one another. It happened to Pong's J-21.
 
 ### 9. A mistake found once is fixed for every future project
