@@ -590,6 +590,24 @@ Version 1 builds TypeScript projects on Node.js, with packages from npm (ADR-000
 - Found with Pong v4 (run 52580582704, 2026-12-29): the plan said 45° beside jobs not yet built that said 70°, had no rule for entries of its map, and could fail an older test. The reviewer had been shown none of it, and a person found it. The owner: more should be caught "during that step rather than hoping the orchestrator catches it".
 - Test: the reviewer sees every other rule of the product, of jobs built or not, and the locked test of each older rule set beside a new one; code sets each new rule beside those most like it, first those with another amount in the same unit; a clash, or an entry of the map with no rule, becomes a challenge, and a review that leaves an item unanswered twice is refused; a plan that names no rule for an entry of the map is refused and mended; a review of a plan with known faults is graded by code, which says what it found, what it missed and what else it raised.
 
+### J-244 The operator proposes changes to the factory (ADR-0056, ADR-0029)
+- Step 3 of ADR-0056, built only after the owner's yes to it.
+- Test: a cause in the factory itself leads to a pull request of tests and one of code, each naming the failure; neither can merge without the owner.
+
+### J-243 The operator proposes changes to a product's plan and tests (ADR-0056, ADR-0041)
+- Step 2 of ADR-0056, built only after the owner's yes to it.
+- Test: the operator's change to a plan or a locked test is a pull request the gate holds to the same rules as any other; the owner's answer in the console, and nothing the operator writes, lets it go on.
+
+### J-242 The operator finds the cause when work is stuck (ADR-0056, ADR-0053, ADR-0051)
+- Step 1 of ADR-0056. Asked for by the owner, 2026-12-29.
+- Test: work that stops starts the operator once for each cause; it reads the run, the records and the code, and writes nothing to any repository; the owner is shown one question with what is stuck, why, what is proposed and what it costs, and is emailed; at the end of its own budget it is not started, and the owner is told that work stopped.
+
+### J-245 The factory's agents run on Claude Sonnet 5.6 (ADR-0057, ADR-0034)
+Sonnet 5.6 refuses a request that forces a tool, always thinks before it answers, and refuses a conversation whose earlier turns changed. The calls to Bedrock fit the pinned model: they ask for a tool in words, leave room for the thinking and count it in what a call may cost, send the model's turns back as they came, and treat an answer without a tool as a turn that is asked again, within the same budget. Requests to Sonnet 4.6 do not change.
+
+### J-246 A builder is not shown the tests of jobs that wait (ADR-0054, ADR-0031)
+Tests that were accepted wait for their job's code. A builder reads its own job's waiting tests, and never another job's: those are not on main, their code is not there, and a builder told that all tests must pass builds the other jobs too. Pong's J-22 did that for J-23 and J-15, twice, and broke the keys.
+
 ### J-188 What did not run is not recorded as a pass (ADR-0032; kit V1)
 - On a product's main, a required check that concluded `skipped` or `neutral` was recorded as passing evidence and proved every job, and so was a skipped browser test. Found on 2026-12-26 by giving the gate such a run; none of the 131 check runs behind tictactoe's evidence was skipped. Only `success` passes. The gate reads the test report of a passing run too, and a test that was skipped or never ran does not pass; where no report can tell, a file that can skip a test does not pass.
 - Test: a skipped or neutral check proves no job; a skipped browser test fails only its own criterion; a browser test file the report does not hold, and a unit file that can skip a test, do not pass; at a merge, such a file waits for main's own run.

@@ -4,7 +4,7 @@ Status: Accepted by the owner, 2026-12-20.
 
 Fixes: how agent changes are versioned and what a prompt lesson may say
 
-Kit lineage: [SPEC section 6 V7, section 5 (facts)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-001 deferrals](../prd/PRD-001-outcome-to-proven-software.md), [ADR-0012](ADR-0012-bedrock-through-oidc.md), [ADR-0017](ADR-0017-sonnet-4-6-until-5x-opens.md).
+Kit lineage: [SPEC section 6 V7, section 5 (facts)](https://github.com/tjgionet/machines-that-learn/blob/main/kit/SPEC.md), [PRD-001 deferrals](../prd/PRD-001-outcome-to-proven-software.md), [ADR-0012](ADR-0012-bedrock-through-oidc.md), [ADR-0057](ADR-0057-the-factorys-agents-use-claude-sonnet-5-6.md).
 
 ## Context
 

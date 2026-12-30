@@ -37,18 +37,20 @@ export function gitSnapshot(repository: string, o: { url?: string; /** J-219: ac
       const m = /^100[0-9]{3} blob ([0-9a-f]{40})\t(.+)$/s.exec(line);
       if (m) blobs.set(m[2]!, m[1]!);
     }
+    const waiting: string[] = [];
     for (const h of o.held ?? []) {
       if (!/^[0-9a-f]{40}$/.test(h.commit) || !/^J-[0-9]{1,6}$/.test(h.job)) throw new Error("held tests are not a job and a commit");
       if (paths.some((p) => p.startsWith(`tests/${h.job}/`))) continue; // tests on main come before them
       git(repo, ["-c", "credential.helper=", "fetch", "--quiet", "--depth", "1", "--no-tags", "origin", h.commit]);
       for (const line of git(repo, ["ls-tree", "-r", "-z", h.commit, "--", `tests/${h.job}/`]).split("\0")) {
         const m = /^100[0-9]{3} blob ([0-9a-f]{40})\t(.+)$/s.exec(line);
-        if (m) { blobs.set(m[2]!, m[1]!); paths.push(m[2]!); }
+        if (m) { blobs.set(m[2]!, m[1]!); paths.push(m[2]!); waiting.push(m[2]!); }
       }
     }
     return {
       sha,
       paths,
+      waiting,
       read: (path) => {
         const blob = blobs.get(path);
         return blob === undefined ? undefined : git(repo, ["cat-file", "blob", blob]);

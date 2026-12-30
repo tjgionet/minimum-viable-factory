@@ -22,6 +22,8 @@ export const PRICES_PER_MTOK: Readonly<Record<string, Price>> = Object.freeze({
   // A cache write is 1.25 times the input price and a cache read 0.1 times (Anthropic's pricing page, 2026-12-21;
   // ADR-0034). With caching on, Bedrock's inputTokens counts only tokens neither read from nor written to the cache.
   "us.anthropic.claude-sonnet-4-6": { input: 3.3, output: 16.5, cacheWrite: 4.125, cacheRead: 0.33 },
+  // US$2 input and US$10 output; a cache read is 0.05 times the input price (Anthropic's pricing page, 2026-12-29).
+  "us.anthropic.claude-sonnet-5-6": { input: 2.2, output: 11, cacheWrite: 2.75, cacheRead: 0.11 },
 });
 
 /** The name of the error a call over the day's cap throws. */
