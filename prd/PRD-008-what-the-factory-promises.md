@@ -22,7 +22,7 @@ These are the factory's product mandates. Everything else about how the factory 
 ## Promises
 Starts from: the product as it is: the owner has run the factory on two games, so nothing new had to be tried
 
-- 1: not said yet
+- 1: "I need this factory to build product according to my expectations. Else I would build it manually."
 - 2: "The pong Claude artifact was a great product that offered what I wanted to build."
 - 3: "The most important part is that the key promises are identified and clarified and simplified before the tests are written."
 - 4: "So criterion are all tested by code."
@@ -31,7 +31,7 @@ Starts from: the product as it is: the owner has run the factory on two games, s
 - 7: "i can control the budget"
 - 8: "speed and time are my limiting factors"
 - 9: "I want all initiatives to win from this learning."
-- 10: not said yet
+- 10: "If it could be controlled by someone else I wouldn't be able to protect my spending or ensure that the product was to my liking"
 - 11: "I really want a 'don't make me think' approach to the design."
 - 12: "... tell me why it didn't log the failure reasons"
 
