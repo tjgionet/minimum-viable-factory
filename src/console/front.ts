@@ -6,10 +6,10 @@
 // With projects, the page has a view for the outcome owner and one for the factory manager, for any project (J-178).
 // Tests: tests/J-178, tests/J-702/front.test.ts, tests/J-705/front-status.test.ts, tests/J-706/front-result.test.ts.
 import { randomBytes } from "node:crypto";
-import { COOKIE_NAME, STATE_COOKIE_NAME, completeSignIn, guard, startSignIn, type GitHubApi } from "./session.ts";
+import { COOKIE_NAME, STATE_COOKIE_NAME, STATE_TTL_SECONDS, completeSignIn, guard, startSignIn, type GitHubApi } from "./session.ts";
 import { newFileDiff, sha256Hex } from "./diff.ts";
 import { APPROVE_SAYS, nextVersion } from "./version.ts";
-import { chat, firstCallBytes, type DraftStore, type KnownConstraints, type Model } from "./chat.ts";
+import { chat, firstCallBytes, type DraftStore, type KnownConstraints, type Model, type Turn } from "./chat.ts";
 import type { Constraint } from "../planning/constraint-text.ts";
 import { startMessage, type ChatBudget, type Held } from "./chat-budget.ts";
 import { runButton } from "./run-link.ts";
@@ -88,32 +88,55 @@ async function send(open: Open, statusCode: number, body: string, headers: Recor
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-function signInPage(): string {
+/** The page a sign-in comes back to (J-266): a project, a conversation or both, and nothing else, so no link can send the owner elsewhere. */
+const RETURN_COOKIE = "factory_return";
+function pageOf(q: { project?: unknown; draft?: unknown }): string {
+  const to = new URLSearchParams();
+  if (typeof q.project === "string" && /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(q.project)) to.set("project", q.project);
+  if (typeof q.draft === "string" && UUID.test(q.draft)) to.set("draft", q.draft);
+  return String(to);
+}
+const returnCookie = (value: string, seconds: number) => `${RETURN_COOKIE}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${seconds}`;
+
+function signInPage(back = ""): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Factory console</title>` +
-    `<meta name="viewport" content="width=device-width, initial-scale=1"><style>${STYLE}</style></head><body class="door"><h1>Factory console</h1><p><a href="/signin">Sign in with GitHub</a></p></body></html>`;
+    `<meta name="viewport" content="width=device-width, initial-scale=1"><style>${STYLE}</style></head><body class="door"><h1>Factory console</h1><p><a href="/signin${back === "" ? "" : escape(`?${back}`)}">Sign in with GitHub</a></p></body></html>`;
 }
 
-function signedInPage(): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=/">` +
-    `<title>Signed in</title></head><body><p>Signed in. <a href="/">Open the console</a>.</p></body></html>`;
+function signedInPage(back = ""): string {
+  const to = back === "" ? "/" : escape(`/?${back}`);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${to}">` +
+    `<title>Signed in</title></head><body><p>Signed in. <a href="${to}">Open the console</a>.</p></body></html>`;
 }
+
+// J-266: every request a page makes can find the sign-in ended. Signing in happens in another tab, so what is on this page stays.
+const SIGNED_OUT = `
+const signedOut = (said) => {
+  const a = document.createElement("a"); a.href = "/signin"; a.textContent = "Sign in again"; a.target = "_blank"; a.rel = "noopener noreferrer";
+  said.textContent = ""; said.append("Your sign-in has ended: one lasts an hour. ", a, " in a new tab, then come back to this one and try again.");
+};`;
 
 const htmlPage = (nonce: string, nav: string, main: string, script: string) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Factory console</title>` +
   `<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="${STYLE_PATH}"></head><body>` +
-  `<header class="top"><h1>Factory console</h1>${nav}</header><main>${main}</main><script nonce="${escape(nonce)}">${script}</script></body></html>`;
+  `<header class="top"><h1>Factory console</h1>${nav}</header><main>${main}</main><script nonce="${escape(nonce)}">${SIGNED_OUT}${script}</script></body></html>`;
 
 // Choosing a project opens its page. The page's policy allows no form to be sent, so the script does it (J-178).
 const PROJECT_SCRIPT = `
 document.getElementById("project").addEventListener("change", (e) => {
-  const to = new URL(location.href); to.searchParams.set("project", e.target.value); location.href = to.href;
+  const to = new URL(location.href); to.searchParams.set("project", e.target.value); to.searchParams.delete("draft"); location.href = to.href;
 });`;
 
+/** A conversation the page was asked for by its link (J-266), or that there is no such one. */
+type Opened = { id: string; conversation: readonly Turn[] } | "none";
+const renderOpened = (o: Opened | undefined): string => o === undefined ? "" : o === "none" ? `<p>There is no such conversation in this project.</p>`
+  : o.conversation.map((t) => `<p class="${t.role === "user" ? "you" : "agent"}">${escape(t.text)}</p>`).join("");
+
 // The outcome owner's page: the Run button and the chat. Its one script streams the reply from POST /chat into the page.
-function consolePage(repository: string, nonce: string, status: string, results: string, now: string, chosen?: { nav: string; repository: string }, asks = false): string {
+function consolePage(repository: string, nonce: string, status: string, results: string, now: string, chosen?: { nav: string; repository: string }, asks = false, open?: Opened): string {
   const script = `
 const form = document.getElementById("chat"), project = form.dataset.repository, log = document.getElementById("log"), box = document.getElementById("text");
-let draftId = null;
+let draftId = form.dataset.draft || null;
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = box.value.trim(); if (!text) return;
@@ -123,7 +146,10 @@ form.addEventListener("submit", async (e) => {
   try {
     const res = await fetch("/chat", { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ text, ...(draftId ? { draftId } : {}), ...(project ? { project } : {}) }) });
+    if (res.status === 401) { signedOut(them); box.value = text; form.querySelector("button").disabled = false; return; }
     if (res.headers.get("x-draft-id")) draftId = res.headers.get("x-draft-id");
+    // The address opens this conversation again, after a reload or from the browser's history.
+    if (draftId) { const at = new URL(location.href); at.searchParams.set("draft", draftId); history.replaceState(null, "", at.href); }
     const reader = res.body.getReader(), dec = new TextDecoder();
     for (;;) { const { done, value } = await reader.read(); if (done) break; them.textContent += dec.decode(value, { stream: true }); }
     if (!res.ok && !them.textContent) them.textContent = "Refused (" + res.status + ").";
@@ -147,14 +173,16 @@ approve.addEventListener("click", async () => {
   const res = await fetch("/approve", { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ draftId: shown.id, sha256: shown.sha256, path: shown.path }) });
   const r = await res.json().catch(() => ({}));
-  if (r.ok && r.pr) { result.textContent = ""; const a = document.createElement("a"); a.href = r.pr; a.textContent = "Pull request opened"; a.target = "_blank"; a.rel = "noopener noreferrer"; result.append(a); }
+  if (res.status === 401 || r.reason === "no_valid_session") { signedOut(result); approve.disabled = false; }
+  else if (r.ok && r.pr) { result.textContent = ""; const a = document.createElement("a"); a.href = r.pr; a.textContent = "Pull request opened"; a.target = "_blank"; a.rel = "noopener noreferrer"; result.append(a); }
   else { result.textContent = "Not opened. " + (SAYS[r.reason] || "Something went wrong that this page has no words for (" + (r.reason || res.status) + ")."); approve.disabled = false; }
-});`;
+});
+if (draftId) showDraft();`;
   return htmlPage(nonce, chosen?.nav ?? "", now + results +
     `<div class="part"><h2>Ask for something</h2><p class="why">Say the outcome you want, in your own words. An AI product owner asks what it needs to know and writes it up. Nothing is built until you approve that text.</p></div>` +
-    `<section id="log" aria-live="polite"></section>` +
-    `<form id="chat"${chosen === undefined ? "" : ` data-repository="${escape(chosen.repository)}"`}><label for="text">What should ${escape(chosen === undefined ? "it" : shortName(chosen.repository))} do next?</label><textarea id="text" rows="4" cols="60" aria-label="Message to the product owner"></textarea>` +
-    `<button type="submit">Send</button></form>` +
+    `<section id="log" aria-live="polite">${renderOpened(open)}</section>` +
+    `<form id="chat"${chosen === undefined ? "" : ` data-repository="${escape(chosen.repository)}"`}${typeof open === "object" ? ` data-draft="${escape(open.id)}"` : ""}><label for="text">What should ${escape(chosen === undefined ? "it" : shortName(chosen.repository))} do next?</label><textarea id="text" rows="4" cols="60" aria-label="Message to the product owner"></textarea>` +
+    `<button type="submit">Send</button>${typeof open === "object" ? ` <a href="/${chosen === undefined ? "" : escape(`?${pageOf({ project: chosen.repository })}`)}">Start a new conversation</a>` : ""}</form>` +
     `<section id="draft" hidden><h2>Read it, then approve it</h2><p>${by("ai")} It counts only once you approve it. This is exactly what the factory will build. To change it, say so above.</p><pre id="diff"></pre><button id="approve" type="button">Approve</button> <span id="result"></span></section>` +
     status + `<div class="part"><details class="more"><summary>Start a run by hand, and the rules every project keeps</summary><p>The factory starts its own runs. To start one now:</p><p>${runButton(repository)}</p>` +
     `<p>Every project must also keep the <a href="https://github.com/${escape(repository)}/tree/main/enterprise" target="_blank" rel="noopener noreferrer">enterprise requirements</a>.</p></details></div>`, script + (chosen === undefined ? "" : PROJECT_SCRIPT) + (asks ? MAILBOX_SCRIPT : ""));
@@ -187,6 +215,8 @@ function header(event: any, name: string): string {
   return "";
 }
 
+const queryOf = (event: any): Record<string, unknown> => event?.queryStringParameters ?? Object.fromEntries(new URLSearchParams(String(event?.rawQueryString ?? "")));
+
 /** front's handler: one call of open, then the body, then end. */
 export function frontApp(d: FrontDeps) {
   return async function handle(event: any, open: Open): Promise<void> {
@@ -196,10 +226,11 @@ export function frontApp(d: FrontDeps) {
     const now = d.now();
 
     if (path === "/signin" && method === "GET") {
+      const back = pageOf(queryOf(event));
       const { state, cookie: stateCookie } = startSignIn(signingKey, now);
       const to = new URL("https://github.com/login/oauth/authorize");
       to.search = new URLSearchParams({ client_id: d.config.clientId, state }).toString();
-      return send(open, 302, "", { location: to.toString() }, [stateCookie]);
+      return send(open, 302, "", { location: to.toString() }, back === "" ? [stateCookie] : [stateCookie, returnCookie(back, STATE_TTL_SECONDS)]);
     }
 
     if (path === "/callback" && method === "GET") {
@@ -216,11 +247,13 @@ export function frontApp(d: FrontDeps) {
       if (!r.ok) return send(open, 401, "Sign-in refused.", {}, [clear]);
       // Not a redirect: GitHub's return is a cross-site navigation, and browsers keep the SameSite=Strict session
       // cookie off any redirect in it. This page moves on to the console itself, a same-site navigation.
-      return send(open, 200, signedInPage(), { "content-type": "text/html; charset=utf-8", "referrer-policy": "no-referrer" }, [r.cookie, clear]);
+      const kept = cookie(event, RETURN_COOKIE);
+      const back = kept === undefined ? "" : pageOf(Object.fromEntries(new URLSearchParams(kept)));
+      return send(open, 200, signedInPage(back), { "content-type": "text/html; charset=utf-8", "referrer-policy": "no-referrer" }, kept === undefined ? [r.cookie, clear] : [r.cookie, clear, returnCookie("", 0)]);
     }
 
     const g = guard("front", event, { signingKey, ownerId: d.config.ownerId, now, log: d.log });
-    if (!g.ok) return send(open, 401, signInPage(), { "content-type": "text/html; charset=utf-8" });
+    if (!g.ok) return send(open, 401, signInPage(path === "/" ? pageOf(queryOf(event)) : ""), { "content-type": "text/html; charset=utf-8" });
 
     if (path === "/console.css") {
       if (method !== "GET") return send(open, 405, "Method not allowed.", { allow: "GET" });
@@ -250,7 +283,7 @@ export function frontApp(d: FrontDeps) {
     };
 
     // J-178: undefined without projects; null for a project that is not listed. As above, the error's text is not logged.
-    const query = event?.queryStringParameters ?? Object.fromEntries(new URLSearchParams(String(event?.rawQueryString ?? "")));
+    const query: any = queryOf(event);
     const failed = (reason: string, e: unknown) => d.log(JSON.stringify({ fn: "front", outcome: "error", reason, error: e instanceof Error ? e.name : "unknown" }));
     const choose = async (name: unknown): Promise<Chosen | null | undefined> => {
       if (d.projects === undefined || d.status === undefined) return undefined;
@@ -392,6 +425,10 @@ export function frontApp(d: FrontDeps) {
         })));
         return send(open, 200, htmlPage(nonce, nav!.nav, (reading === undefined ? "" : managerNow(await reading)) + (reading === undefined ? renderSpending(rows, now) : renderMailbox(await reading, renderSpending(rows, now))) + renderSetup(await setupLeft(project!)), PROJECT_SCRIPT + (reading === undefined ? "" : MAILBOX_SCRIPT)), pageHeaders(nonce));
       }
+      // J-266: only this project's conversation is shown, and one that cannot be read stops nothing else on the page.
+      const asked = typeof query.draft === "string" && UUID.test(query.draft) ? await d.drafts.get(query.draft).catch((e) => { failed("draft_failed", e); return undefined; }) : undefined;
+      const mine = asked !== undefined && (project === undefined || asked.project?.toLowerCase() === project.repository.toLowerCase());
+      const opened: Opened | undefined = query.draft === undefined ? undefined : mine ? { id: asked.id, conversation: asked.conversation } : "none";
       const s = await readStatus(project);
       const status = s === undefined ? "" : s === null ? statusUnavailable() : renderStatus(s);
       let results = "", read: Results | null = null;
@@ -399,7 +436,7 @@ export function frontApp(d: FrontDeps) {
         const r = read = s === null ? null : await readResults(s, project);
         results = r === null ? resultsUnavailable() : renderResults(r);
       }
-      return send(open, 200, consolePage(d.config.repository, nonce, status, results, s === undefined ? "" : ownerNow({ repository: project?.repository ?? d.status!.repository, status: s, results: read, mailbox: await reading }) + (project === undefined ? "" : renderYours(await reading, project.repository)), nav, reading !== undefined), pageHeaders(nonce));
+      return send(open, 200, consolePage(d.config.repository, nonce, status, results, s === undefined ? "" : ownerNow({ repository: project?.repository ?? d.status!.repository, status: s, results: read, mailbox: await reading }) + (project === undefined ? "" : renderYours(await reading, project.repository)), nav, reading !== undefined, opened), pageHeaders(nonce));
     }
 
     if (path === "/draft") {
