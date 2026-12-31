@@ -174,6 +174,7 @@ Status is a cache. Until the factory runs, a job is marked proven here only with
 | J-227 | A run that has nothing left to do ends | J-193, J-220 | ADR-0053, ADR-0054 | delivered ([\#599](https://github.com/tjgionet/minimum-viable-factory/pull/599), [\#600](https://github.com/tjgionet/minimum-viable-factory/pull/600)) |
 | J-228 | One fault is one entry in the mailbox | J-211, J-212, J-179 | ADR-0052, ADR-0049 | delivered ([\#604](https://github.com/tjgionet/minimum-viable-factory/pull/604), [\#605](https://github.com/tjgionet/minimum-viable-factory/pull/605)) |
 | J-229 | The console says first whether you have anything to do | J-178, J-179, J-196, J-228 | ADR-0049, ADR-0014 | delivered ([\#606](https://github.com/tjgionet/minimum-viable-factory/pull/606), [\#607](https://github.com/tjgionet/minimum-viable-factory/pull/607)) |
+| J-267 | The console's page loads quickly | J-201, J-179, J-705 | ADR-0021, ADR-0049 | open |
 | J-266 | A conversation in the console can be opened again, and an ended sign-in says so | J-702, J-703, J-178 | ADR-0049, ADR-0021 | open |
 | J-264 | A live agent's call to a tool it was not given is recorded | J-259 | ADR-0007, ADR-0008 | delivered ([\#702](https://github.com/tjgionet/minimum-viable-factory/pull/702), [\#703](https://github.com/tjgionet/minimum-viable-factory/pull/703)) |
 | J-263 | The packages a product uses are checked against npm | J-305, J-165 | ADR-0009 | delivered ([\#700](https://github.com/tjgionet/minimum-viable-factory/pull/700), [\#701](https://github.com/tjgionet/minimum-viable-factory/pull/701)) |
