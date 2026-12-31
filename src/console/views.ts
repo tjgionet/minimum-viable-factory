@@ -73,14 +73,14 @@ let shown = null;
 const ask = async (body) => {
   const res = await fetch("/project", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const r = await res.json().catch(() => ({}));
-  return r.ok ? r : { ok: false, why: WHY[r.reason] || "Refused (" + (r.reason || res.status) + ")." };
+  return r.ok ? r : { ok: false, out: res.status === 401, why: WHY[r.reason] || "Refused (" + (r.reason || res.status) + ")." };
 };
 start.addEventListener("input", () => { shown = null; change.hidden = true; });
 start.addEventListener("submit", async (e) => {
   e.preventDefault(); started.textContent = "";
   const project = { repository: document.getElementById("repository").value.trim(), usd: Number(document.getElementById("usd").value), every: document.getElementById("every").value };
   const r = await ask(project);
-  if (!r.ok) { change.hidden = true; started.textContent = r.why; return; }
+  if (!r.ok) { change.hidden = true; if (r.out) signedOut(started); else started.textContent = r.why; return; }
   shown = { ...project, sha256: r.sha256 };
   document.getElementById("entry").textContent = r.change; create.disabled = false; change.hidden = false;
 });
@@ -88,7 +88,7 @@ create.addEventListener("click", async () => {
   if (!shown) return;
   create.disabled = true; started.textContent = "Opening the pull request...";
   const r = await ask(shown);
-  if (!r.ok) { started.textContent = r.why; create.disabled = false; return; }
+  if (!r.ok) { if (r.out) signedOut(started); else started.textContent = r.why; create.disabled = false; return; }
   const a = document.createElement("a"); a.href = r.pr; a.textContent = "Pull request opened"; a.target = "_blank"; a.rel = "noopener noreferrer";
   started.textContent = ""; started.append(a, ". The gate merges it within about half an hour. The project is then in the list, and the factory manager's view shows its setup steps.");
 });`;

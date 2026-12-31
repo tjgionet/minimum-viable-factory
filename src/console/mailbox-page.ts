@@ -95,6 +95,7 @@ for (const entry of document.querySelectorAll("[data-entry]")) {
     const res = await fetch("/answer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
     const r = res ? await res.json().catch(() => ({})) : {};
     said.textContent = r.ok ? "" : SAY[r.reason] || "Refused (" + (r.reason || (res ? res.status : "no connection")) + ").";
+    if (res && res.status === 401) signedOut(said);
     return r;
   };
   for (const form of entry.querySelectorAll("form")) {
@@ -129,6 +130,7 @@ for (const form of document.querySelectorAll("[data-together]")) {
     const r = res ? await res.json().catch(() => ({})) : {};
     const left = [...new Set((r.left || []).map((l) => l.job + (l.why === "changed" ? ": a finding has changed since the page was loaded" : ": another of its findings has no answer")))];
     said.textContent = (r.ok ? "" : (SAY[r.reason] || "Refused (" + (r.reason || (res ? res.status : "no connection")) + ").") + " ") + (left.length ? "Left out: " + left.join("; ") + "." : "");
+    if (res && res.status === 401) signedOut(said);
     return r;
   };
   for (const f of findings) {
