@@ -661,6 +661,11 @@ Tests that were accepted wait for their job's code. A builder reads its own job'
 - The error names the tool in words the gate reads, and carries what the call cost. The run still ends.
 - Test: through the code that reads Bedrock's replies, such a call leaves the finding and its cost; so does the cost of any other reply that cannot be used.
 
+### J-266 A conversation in the console can be opened again, and an ended sign-in says so (ADR-0049, ADR-0021)
+- Found 2026-12-31 with the outcome of positive-feedback: after an hour the owner approved and was told "Something went wrong that this page has no words for (401)". They closed the tab. All 26 messages were saved, and nothing in the console could open them.
+- A conversation has its own address, which the page takes on at the first message. Signing in from it comes back to it.
+- Test: the address shows the conversation's messages, as text, and its draft; one of another project, or none, is not shown and the page says so; every request that finds the sign-in ended says so with a link that opens in a new tab, and what was typed stays; a sign-in comes back only to a page of the console.
+
 ### J-262 The documents agree with kit 0.22.0 (ADR-0046, ADR-0050)
 - What 0.22.0 asks for is J-247 to J-249 and J-260. The version the documents name moves to it, and README's list of deviations has every one a decision admits.
 - A promise in PRD-008 is proven by a test of code the factory runs. One was not: "a package is checked before it is used" named the tests of J-305, whose check no run uses (J-261).
