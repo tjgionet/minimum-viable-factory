@@ -20,19 +20,20 @@ async function store(tests: number, runs: number): Promise<MemoryGraphStore> {
 /** The quickest of several tries, in milliseconds: what else the computer does can only slow one down. */
 async function quickest(work: () => Promise<unknown>): Promise<number> {
   let best = Infinity;
-  for (let i = 0; i < 7; i++) { const t = performance.now(); for (let k = 0; k < 400; k++) await work(); best = Math.min(best, performance.now() - t); }
+  for (let i = 0; i < 7; i++) { const t = performance.now(); for (let k = 0; k < 200; k++) await work(); best = Math.min(best, performance.now() - t); }
   return best;
 }
 
 test("[J-267#1] looking up one test's evidence or edges, or one kind of node, does not take longer because there are many others", async () => {
-  const few = await store(20, 5), many = await store(4000, 5);
+  const few = await store(20, 1), many = await store(40_000, 1);
   for (const s of [few, many]) await s.addNode({ id: "d", graph: "exploration", kind: "delivery" });
   const ways: Record<string, (s: MemoryGraphStore) => Promise<unknown>> = {
     evidence: (s) => s.listEvidence("t7"), "edges from": (s) => s.listEdges({ kind: "proves", src: "t7" }), "edges to": (s) => s.listEdges({ dst: "t7" }), kind: (s) => s.listNodes({ graph: "exploration", kind: "delivery" }),
   };
   for (const [name, way] of Object.entries(ways)) {
     const a = await quickest(() => way(few)), b = await quickest(() => way(many));
-    assert.ok(b < Math.max(a, 0.2) * 20, `${name}: ${a.toFixed(2)} ms with 20 tests, ${b.toFixed(2)} ms with 4000`);
+    const said = `${name}: ${a.toFixed(2)} ms with 20 tests, ${b.toFixed(2)} ms with 40,000`;
+    assert.ok(b < Math.max(a, 0.5) * 10, said);
   }
 });
 
