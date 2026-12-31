@@ -70,5 +70,13 @@
     "approvedBy": "owner",
     "reason": "The owner, in the build session: add 1 to finish version 4's last job, J-21.",
     "on": "2026-12-29"
+  },
+  {
+    "product": "tjgionet/pong-play",
+    "monthlyUsd": 5,
+    "from": "2026-12",
+    "approvedBy": "owner",
+    "reason": "Set in the console when the month's budget was reached.",
+    "on": "2026-12-31"
   }
 ]
