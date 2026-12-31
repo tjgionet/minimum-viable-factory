@@ -319,7 +319,8 @@ export function factoryConsole(c: ConsoleConfig): Template {
       Code: { ZipFile: c.front === undefined ? refusingHandler("front") : frontCode() },
       Role: arn("FrontRole"),
       Timeout: 60,
-      MemorySize: 512,
+      // One whole processor: a page is computed from every project's records (J-267).
+      MemorySize: 1769,
       ReservedConcurrentExecutions: c.frontReservedConcurrency,
       LoggingConfig: { LogGroup: { Ref: "FrontLogGroup" }, LogFormat: "Text" },
       Environment: {
