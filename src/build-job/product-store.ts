@@ -326,12 +326,7 @@ export async function productStore(jobs: readonly ProductJob[], records?: ReadSt
   // J-146: records name criteria by their old IDs until a product moves; read them through its aliases.
   const aliases = ALIASES.get(jobs);
   const through: ReadState | undefined = records && aliases && aliases.size > 0
-    ? async (f) => {
-      let t = await records(f);
-      if (t === undefined) return t;
-      for (const [old, now] of aliases) t = t.split(`"${old}"`).join(`"${now}"`);
-      return t;
-    }
+    ? async (f) => (await records(f))?.replace(/"([^"\\]+)(?=")/g, (all, id: string) => { const now = aliases.get(id); return now === undefined ? all : `"${now}`; })
     : records;
   // J-185: a challenge may name a criterion a revision has since removed; it is history, and the records still load.
   for (const line of through ? ((await through("edges.jsonl")) ?? "").split("\n") : []) {

@@ -118,7 +118,7 @@ npm run infra:verify -- FactoryAgentAccess --region us-east-1
 **4.1 SCRIPT**
 
 ```sh
-npm run infra:deploy -- FactoryConsole --region us-east-1 --model-id <pinned-model-arn> --front-reserved-concurrency 2 --apply
+npm run infra:deploy -- FactoryConsole --region us-east-1 --model-id <pinned-model-arn> --front-reserved-concurrency 10 --apply
 ```
 
 **AUTOMATIC:** it creates the two functions (`front`, the console's one public address, and `pusher`, which opens pull requests and has no address), the drafts table, and three secrets in AWS Secrets Manager. AWS generates the session signing key itself, so no person ever sees it.

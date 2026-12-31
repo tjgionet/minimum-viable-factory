@@ -42,16 +42,15 @@ export async function recordRefusedAttempt(store: GraphStore, r: { job: string; 
 
 /** A job's refused attempts since its last delivery and the owner's latest send-back of it, oldest first. */
 export async function refusedAttempts(store: GraphStore, job: string): Promise<RefusedAttempt[]> {
-  const nodes = await store.listNodes({ graph: "exploration" });
   let reset = (await lastDelivered(store, job)) ?? "";
-  for (const n of nodes) {
+  for (const n of await store.listNodes({ graph: "exploration", kind: SEND_BACK_RECORD })) {
     const p = n.payload ?? {};
-    if (n.kind === SEND_BACK_RECORD && p["jobId"] === job && str(p["at"]) && p["at"] > reset) reset = p["at"];
+    if (p["jobId"] === job && str(p["at"]) && p["at"] > reset) reset = p["at"];
   }
   const out: RefusedAttempt[] = [];
-  for (const n of nodes) {
+  for (const n of await store.listNodes({ graph: "exploration", kind: REFUSED_ATTEMPT })) {
     const p = n.payload ?? {};
-    if (n.kind !== REFUSED_ATTEMPT || p["jobId"] !== job || !str(p["at"]) || p["at"] <= reset) continue;
+    if (p["jobId"] !== job || !str(p["at"]) || p["at"] <= reset) continue;
     let fact: AttemptFact | undefined;
     try {
       if (p["fact"] !== undefined) fact = checkFact(p["fact"]);
