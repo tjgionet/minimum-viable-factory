@@ -33,5 +33,12 @@
     "approvedBy": "owner",
     "reason": "The owner, in the build session: hold the project while the Raspberry Pi version they liked is brought in, so that it is not built again.",
     "on": "2027-01-01"
+  },
+  {
+    "product": "tjgionet/positive-feedback",
+    "runs": "start",
+    "approvedBy": "owner",
+    "reason": "The owner, in the build session: the Raspberry Pi version they liked is on the product's main, with its 13 promises proven.",
+    "on": "2027-01-01"
   }
 ]
