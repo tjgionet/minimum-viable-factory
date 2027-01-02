@@ -185,7 +185,13 @@ async function showDraft() {
   const res = await fetch("/draft?id=" + encodeURIComponent(draftId));
   if (!res.ok) { panel.hidden = true; return; }
   shown = await res.json();
-  diff.textContent = shown.diff; result.textContent = ""; approve.disabled = false; panel.hidden = false;
+  diff.textContent = shown.diff; result.textContent = ""; approve.disabled = false; approve.textContent = "Approve"; panel.hidden = false;
+  if (shown.approved) isApproved(shown.approved.url, shown.approved.pr ? "See its pull request" : "See it in the factory");
+}
+// J-269: approved, and the same text is not approved twice.
+function isApproved(url, says) {
+  approve.textContent = "Approved"; approve.disabled = true; result.textContent = "";
+  const a = document.createElement("a"); a.href = url; a.textContent = says; a.target = "_blank"; a.rel = "noopener noreferrer"; result.append(a);
 }
 approve.addEventListener("click", async () => {
   if (!shown) return;
@@ -194,7 +200,7 @@ approve.addEventListener("click", async () => {
     body: JSON.stringify({ draftId: shown.id, sha256: shown.sha256, path: shown.path }) });
   const r = await res.json().catch(() => ({}));
   if (res.status === 401 || r.reason === "no_valid_session") { signedOut(result); approve.disabled = false; }
-  else if (r.ok && r.pr) { result.textContent = ""; const a = document.createElement("a"); a.href = r.pr; a.textContent = "Pull request opened"; a.target = "_blank"; a.rel = "noopener noreferrer"; result.append(a); }
+  else if (r.ok && r.pr) isApproved(r.pr, "Pull request opened");
   else { result.textContent = "Not opened. " + (SAYS[r.reason] || "Something went wrong that this page has no words for (" + (r.reason || res.status) + ")."); approve.disabled = false; }
 });
 if (draftId) showDraft();`;
@@ -477,7 +483,11 @@ export function frontApp(d: FrontDeps) {
       // J-192: shown under the name it will have. If main cannot be read, pusher, which reads it again, decides.
       const next = d.outcomes === undefined ? undefined : await nextVersion(draft.path, draft.content, d.outcomes).catch((e) => { failed("outcomes_failed", e); return undefined; });
       const as = next !== undefined && "path" in next ? next.path : draft.path;
-      return send(open, 200, JSON.stringify({ id, path: as, content: draft.content, sha256: sha256Hex(draft.content), diff: newFileDiff(as, draft.content) }), JSON_TYPE);
+      // J-269: approved already, as long as its text is the same: by its pull request, or, from before that was kept, because main has it.
+      const hash = sha256Hex(draft.content);
+      const approved = draft.approved?.sha256 === hash ? { url: draft.approved.pr, pr: true }
+        : next !== undefined && "at" in next ? { url: `https://github.com/${d.config.repository}/blob/main/${next.at}`, pr: false } : undefined;
+      return send(open, 200, JSON.stringify({ id, path: as, content: draft.content, sha256: hash, ...(approved === undefined ? {} : { approved }), diff: newFileDiff(as, draft.content) }), JSON_TYPE);
     }
 
     if (path === "/approve") {
@@ -491,6 +501,9 @@ export function frontApp(d: FrontDeps) {
       if (d.approve === undefined) return send(open, 503, JSON.stringify({ ok: false, reason: "approval_not_set_up" }), JSON_TYPE);
       // pusher checks the owner's own session again: front passes it on, as J-701 requires.
       const r = await d.approve({ session: cookie(event, COOKIE_NAME)!, draftId, sha256, ...(shown === undefined ? {} : { path: shown }) });
+      if (r.ok && r.pr !== undefined) {
+        await (async () => { const kept = await d.drafts.get(draftId); if (kept !== undefined) await d.drafts.put({ ...kept, approved: { sha256, pr: r.pr! } }); })().catch((e) => failed("approved_failed", e));
+      }
       return send(open, r.ok ? 200 : 409, JSON.stringify(r.ok ? { ok: true, pr: r.pr } : { ok: false, reason: r.reason }), JSON_TYPE);
     }
 
