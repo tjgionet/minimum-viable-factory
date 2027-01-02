@@ -8,7 +8,7 @@ import { promisesProblem } from "../outcomes/promises.ts";
 import { constraintLines, type Constraint } from "../planning/constraint-text.ts";
 
 export interface Turn { role: "user" | "assistant"; text: string }
-export interface Draft { id: string; /** The project the conversation is about (J-178). */ project?: string; path?: string; content?: string; conversation: Turn[]; updatedAt: string }
+export interface Draft { id: string; /** The project the conversation is about (J-178). */ project?: string; path?: string; content?: string; conversation: Turn[]; updatedAt: string; /** The text last approved, by its hash, and its pull request (J-269). */ approved?: { sha256: string; pr: string } }
 export interface DraftStore { get(id: string): Promise<Draft | undefined>; put(draft: Draft): Promise<void> }
 
 type ContentBlock = { text: string } | { toolUse: { toolUseId: string; name: string; input: unknown } } | {

@@ -2,7 +2,7 @@
 // version, <name>-v2.md and so on. Shared by front, which shows the name, and pusher, which works it out again. Tests: tests/J-192.
 import { outcomeRepository } from "../outcomes/repository.ts";
 
-export type NextVersion = { path: string } | { reason: "already_exists" | "name_taken" };
+export type NextVersion = { path: string } | { reason: "already_exists"; /** The file that has it (J-269). */ at: string } | { reason: "name_taken" };
 
 /** main reads an outcome on main; undefined when there is none. */
 export async function nextVersion(path: string, content: string, main: (path: string) => Promise<string | undefined>): Promise<NextVersion> {
@@ -11,7 +11,7 @@ export async function nextVersion(path: string, content: string, main: (path: st
   for (let at = path, n = Number(m[2] ?? 1); ; at = `${m[1]}-v${++n}.md`) {
     const there = await main(at);
     if (there === undefined) return { path: at };
-    if (there === content) return { reason: "already_exists" };
+    if (there === content) return { reason: "already_exists", at };
     if (outcomeRepository(there)?.toLowerCase() !== outcomeRepository(content)?.toLowerCase()) return { reason: "name_taken" };
   }
 }
