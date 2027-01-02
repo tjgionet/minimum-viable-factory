@@ -13,6 +13,7 @@ import { bedrockModel } from "./chat.ts";
 import { githubApi } from "./github-app.ts";
 import { STATE_TTL_SECONDS } from "./session.ts";
 import { DAILY_CAPS, type Meter } from "./spend.ts";
+import { recentConversations } from "./recent.ts";
 import { chatLedger } from "./chat-ledger.ts";
 import type { ChatBudget } from "./chat-budget.ts";
 import { replayState } from "../store/records.ts";
@@ -254,6 +255,7 @@ export function makeHandler(rt: Runtime) {
     config,
     secrets: loadSecrets,
     drafts,
+    recent: recentConversations({ ddb, db, table }),
     states,
     model: bedrockModel((input) => bedrock.send(new br.ConverseStreamCommand(input))),
     github: (clientSecret) => githubApi({ fetch: rt.fetch, clientId: config.clientId, clientSecret }),
