@@ -661,6 +661,10 @@ Tests that were accepted wait for their job's code. A builder reads its own job'
 - The error names the tool in words the gate reads, and carries what the call cost. The run still ends.
 - Test: through the code that reads Bedrock's replies, such a call leaves the finding and its cost; so does the cost of any other reply that cannot be used.
 
+### J-269 What is approved already says so, and cannot be approved twice (ADR-0014, ADR-0049)
+- The owner (2027-01-01), about the Approve button once a pull request was made from it: "While the text remains the same as what was approved. The button should be disabled and have the text say approved possibly with a link to the PR that was generated". After a reload the button offered again what was already on main.
+- Test: an approval is kept with its conversation, with the hash of what was approved and its pull request; the page then shows Approved, a button that cannot be pressed, and a link to the pull request, also after a reload; a draft whose text has changed can be approved again, and one changed back says Approved; text approved before this, which main already has, says so with a link to the file; a refused approval keeps nothing; an approval that cannot be kept is still told as made.
+
 ### J-268 The console lists a project's recent conversations (ADR-0021, ADR-0049)
 - The owner (2027-01-01): "add a session drop down in the factory console so i can easily navigate to recent sessions without needing the id to add to the url". A conversation had an address (J-266), and nothing in the console led to it.
 - The list is kept beside the conversations, one entry for each project, so front needs no right to read the whole table.
