@@ -26,5 +26,12 @@
     "approvedBy": "owner",
     "reason": "The owner, in the build session: version 4's plan is corrected; restart if nothing needs the owner.",
     "on": "2026-12-29"
+  },
+  {
+    "product": "tjgionet/positive-feedback",
+    "runs": "stop",
+    "approvedBy": "owner",
+    "reason": "The owner, in the build session: hold the project while the Raspberry Pi version they liked is brought in, so that it is not built again.",
+    "on": "2027-01-01"
   }
 ]
