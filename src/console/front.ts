@@ -17,6 +17,7 @@ import { SPEND_CAP_REACHED, capReached, dayOf, meteredModel, type Meter } from "
 import { renderStatus, statusFromRecords, statusUnavailable, type FactoryStatus, type StatusSource } from "./status.ts";
 import { outcomeResults, renderResults, resultsUnavailable, type ResultSource, type Results } from "./result.ts";
 import { NEW_PROJECT_SCRIPT, newProjectPage, projectsNav, renderSetup, renderSpending, spendingOf, type Setup, type View } from "./views.ts";
+import { titleOf, type Recent, type RecentStore } from "./recent.ts";
 import { projectChange, PROJECT_REFUSALS, type ProjectRequest } from "./project.ts";
 import { ANSWER_REFUSALS, answerChange, questionOf, togetherChange, type Answer, type Question } from "./answer.ts";
 import { settle, type FindingAnswer } from "../reviewer/waiting.ts";
@@ -40,6 +41,8 @@ export interface FrontDeps {
   config: { ownerId: number; clientId: string; repository: string; modelId: string };
   secrets(): Promise<{ signingKey: string; clientSecret: string }>;
   drafts: DraftStore;
+  /** Each project's recent conversations (J-268). The deployed front always has them. */
+  recent?: RecentStore;
   states: { consume(state: string): Promise<boolean> };
   model: Model;
   github(clientSecret: string): GitHubApi;
@@ -127,13 +130,30 @@ document.getElementById("project").addEventListener("change", (e) => {
   const to = new URL(location.href); to.searchParams.set("project", e.target.value); to.searchParams.delete("draft"); location.href = to.href;
 });`;
 
+// J-268: choosing a conversation opens it. Its time is shown as the owner's own clock has it, which only the browser knows.
+const RECENT_SCRIPT = `
+const recent = document.getElementById("conversation");
+for (const o of document.querySelectorAll("#conversation option[data-at]")) o.textContent += " \\u00b7 " + new Date(o.dataset.at).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+recent.addEventListener("change", (e) => {
+  const to = new URL(location.href); to.searchParams.delete("view"); to.searchParams.delete("draft");
+  if (e.target.value) to.searchParams.set("draft", e.target.value);
+  location.href = to.href;
+});
+function nowOpen(id, said) {
+  if (![...recent.options].some((o) => o.value === id)) { const o = document.createElement("option"); o.value = id; o.textContent = said.slice(0, 60); recent.append(o); }
+  recent.value = id;
+}`;
+const recentMenu = (list: readonly Recent[], open: string | undefined): string =>
+  `<p class="pick"><label for="conversation">Conversation</label> <select id="conversation"><option value=""${open === undefined ? " selected" : ""}>New conversation</option>` +
+  list.map((r) => `<option value="${escape(r.id)}" data-at="${escape(r.at)}"${r.id === open ? " selected" : ""}>${escape(r.title)}</option>`).join("") + `</select></p>`;
+
 /** A conversation the page was asked for by its link (J-266), or that there is no such one. */
 type Opened = { id: string; conversation: readonly Turn[] } | "none";
 const renderOpened = (o: Opened | undefined): string => o === undefined ? "" : o === "none" ? `<p>There is no such conversation in this project.</p>`
   : o.conversation.map((t) => `<p class="${t.role === "user" ? "you" : "agent"}">${escape(t.text)}</p>`).join("");
 
 // The outcome owner's page: the Run button and the chat. Its one script streams the reply from POST /chat into the page.
-function consolePage(repository: string, nonce: string, status: string, results: string, now: string, chosen?: { nav: string; repository: string }, asks = false, open?: Opened): string {
+function consolePage(repository: string, nonce: string, status: string, results: string, now: string, chosen?: { nav: string; repository: string; script: string }, asks = false, open?: Opened): string {
   const script = `
 const form = document.getElementById("chat"), project = form.dataset.repository, log = document.getElementById("log"), box = document.getElementById("text");
 let draftId = form.dataset.draft || null;
@@ -149,7 +169,7 @@ form.addEventListener("submit", async (e) => {
     if (res.status === 401) { signedOut(them); box.value = text; form.querySelector("button").disabled = false; return; }
     if (res.headers.get("x-draft-id")) draftId = res.headers.get("x-draft-id");
     // The address opens this conversation again, after a reload or from the browser's history.
-    if (draftId) { const at = new URL(location.href); at.searchParams.set("draft", draftId); history.replaceState(null, "", at.href); }
+    if (draftId) { const at = new URL(location.href); at.searchParams.set("draft", draftId); history.replaceState(null, "", at.href); if (typeof nowOpen === "function") nowOpen(draftId, text); }
     const reader = res.body.getReader(), dec = new TextDecoder();
     for (;;) { const { done, value } = await reader.read(); if (done) break; them.textContent += dec.decode(value, { stream: true }); }
     if (!res.ok && !them.textContent) them.textContent = "Refused (" + res.status + ").";
@@ -185,7 +205,7 @@ if (draftId) showDraft();`;
     `<button type="submit">Send</button>${typeof open === "object" ? ` <a href="/${chosen === undefined ? "" : escape(`?${pageOf({ project: chosen.repository })}`)}">Start a new conversation</a>` : ""}</form>` +
     `<section id="draft" hidden><h2>Read it, then approve it</h2><p>${by("ai")} It counts only once you approve it. This is exactly what the factory will build. To change it, say so above.</p><pre id="diff"></pre><button id="approve" type="button">Approve</button> <span id="result"></span></section>` +
     status + `<div class="part"><details class="more"><summary>Start a run by hand, and the rules every project keeps</summary><p>The factory starts its own runs. To start one now:</p><p>${runButton(repository)}</p>` +
-    `<p>Every project must also keep the <a href="https://github.com/${escape(repository)}/tree/main/enterprise" target="_blank" rel="noopener noreferrer">enterprise requirements</a>.</p></details></div>`, script + (chosen === undefined ? "" : PROJECT_SCRIPT) + (asks ? MAILBOX_SCRIPT : ""));
+    `<p>Every project must also keep the <a href="https://github.com/${escape(repository)}/tree/main/enterprise" target="_blank" rel="noopener noreferrer">enterprise requirements</a>.</p></details></div>`, script + (chosen === undefined ? "" : chosen.script) + (asks ? MAILBOX_SCRIPT : ""));
 }
 
 const pageHeaders = (nonce: string) => ({
@@ -414,20 +434,28 @@ export function frontApp(d: FrontDeps) {
       if (project === null) return send(open, 404, "No such project.");
       const view: View = project !== undefined && query.view === "manager" ? "manager" : project !== undefined && query.view === "new" ? "new" : "owner";
       const reading = project === undefined || d.mailbox === undefined ? undefined : d.mailbox(now).catch((e) => { failed("mailbox_failed", e); return undefined; });
-      const nav = project === undefined ? undefined : { nav: projectsNav(view, { ...project, waiting: (await reading)?.entries.filter((e) => !canWait(e) && !forOutcomeOwner(e)).length, asks: (await reading)?.entries.filter(forOutcomeOwner).length }), repository: project.repository };
+      // J-266: only this project's conversation is shown, and one that cannot be read stops nothing else on the page.
+      const asked = view === "owner" && typeof query.draft === "string" && UUID.test(query.draft) ? await d.drafts.get(query.draft).catch((e) => { failed("draft_failed", e); return undefined; }) : undefined;
+      const mine = asked !== undefined && (project === undefined || asked.project?.toLowerCase() === project.repository.toLowerCase());
+      // J-268: the list stops nothing either. One opened by its link that is not in it is put there.
+      let recent = project === undefined ? undefined : await d.recent?.list(project.repository).catch((e) => { failed("recent_failed", e); return undefined; });
+      if (recent !== undefined && mine && !recent.some((r) => r.id === asked.id)) {
+        const entry = { id: asked.id, title: titleOf(asked), at: asked.updatedAt };
+        recent = [...recent, entry].sort((a, b) => b.at.localeCompare(a.at));
+        await d.recent!.note(project!.repository, entry).catch((e) => failed("recent_failed", e));
+      }
+      const script = PROJECT_SCRIPT + (recent === undefined ? "" : RECENT_SCRIPT);
+      const nav = project === undefined ? undefined : { script, nav: projectsNav(view, { ...project, waiting: (await reading)?.entries.filter((e) => !canWait(e) && !forOutcomeOwner(e)).length, asks: (await reading)?.entries.filter(forOutcomeOwner).length }) + (recent === undefined ? "" : recentMenu(recent, mine ? asked.id : undefined)), repository: project.repository };
       if (view === "new") {
-        return send(open, 200, htmlPage(nonce, nav!.nav, newProjectPage(d.config.repository.split("/")[0]!), PROJECT_SCRIPT + NEW_PROJECT_SCRIPT), pageHeaders(nonce));
+        return send(open, 200, htmlPage(nonce, nav!.nav, newProjectPage(d.config.repository.split("/")[0]!), script + NEW_PROJECT_SCRIPT), pageHeaders(nonce));
       }
       if (view === "manager") {
         const budgets = await d.projects!.budgets().catch((e) => { failed("budgets_failed", e); return undefined; });
         const rows = await Promise.all(project!.all.map((r) => spendingOf({
           repository: r, source: project!.listed ? d.projects!.open(r).status : project!.status, budgets, now, failed: (e) => failed("spending_failed", e), ...(d.budget === undefined ? {} : { chat: d.budget.ledger }),
         })));
-        return send(open, 200, htmlPage(nonce, nav!.nav, (reading === undefined ? "" : managerNow(await reading)) + (reading === undefined ? renderSpending(rows, now) : renderMailbox(await reading, renderSpending(rows, now))) + renderSetup(await setupLeft(project!)), PROJECT_SCRIPT + (reading === undefined ? "" : MAILBOX_SCRIPT)), pageHeaders(nonce));
+        return send(open, 200, htmlPage(nonce, nav!.nav, (reading === undefined ? "" : managerNow(await reading)) + (reading === undefined ? renderSpending(rows, now) : renderMailbox(await reading, renderSpending(rows, now))) + renderSetup(await setupLeft(project!)), script + (reading === undefined ? "" : MAILBOX_SCRIPT)), pageHeaders(nonce));
       }
-      // J-266: only this project's conversation is shown, and one that cannot be read stops nothing else on the page.
-      const asked = typeof query.draft === "string" && UUID.test(query.draft) ? await d.drafts.get(query.draft).catch((e) => { failed("draft_failed", e); return undefined; }) : undefined;
-      const mine = asked !== undefined && (project === undefined || asked.project?.toLowerCase() === project.repository.toLowerCase());
       const opened: Opened | undefined = query.draft === undefined ? undefined : mine ? { id: asked.id, conversation: asked.conversation } : "none";
       const s = await readStatus(project);
       const status = s === undefined ? "" : s === null ? statusUnavailable() : renderStatus(s);
@@ -520,6 +548,10 @@ export function frontApp(d: FrontDeps) {
         if (project !== undefined) args.project = project.repository;
         if (constraints !== undefined) args.constraints = constraints;
         await chat(args);
+        // J-268: the reply is already sent, and is kept whatever becomes of the list.
+        if (d.recent !== undefined && project !== undefined) {
+          await (async () => { const kept = await d.drafts.get(id); if (kept !== undefined) await d.recent!.note(project.repository, { id, title: titleOf(kept), at: kept.updatedAt }); })().catch((e) => failed("recent_failed", e));
+        }
       } catch (e) {
         if (e instanceof Error && e.name === SPEND_CAP_REACHED) {
           d.log(JSON.stringify({ fn: "front", outcome: "refused", reason: "spend_cap" }));

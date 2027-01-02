@@ -70,6 +70,7 @@ input,textarea,select{font:inherit;color:inherit;background:var(--bg);border:1px
 article label,[data-together] label,#new p label,#chat label{display:block;margin:10px 0}
 article label input,[data-together] label textarea,#chat textarea{display:block;width:100%;margin-top:4px;font-weight:400}
 article label input[type=date],article label input[type=number]{width:200px}
+#conversation{width:min(100%,340px)}
 #new input,#new select{display:block;width:min(100%,420px)}
 button,.answer>summary,a.run,#status>a.run,.run a{font:inherit;font-weight:700;min-height:44px;padding:9px 18px;border-radius:8px;border:2px solid var(--go);background:var(--bg);color:var(--go);cursor:pointer}
 button[type=submit],[data-change] button,#approve,#create{background:var(--go-band);border-color:var(--go-band);color:#fff}
