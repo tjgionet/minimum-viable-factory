@@ -661,6 +661,11 @@ Tests that were accepted wait for their job's code. A builder reads its own job'
 - The error names the tool in words the gate reads, and carries what the call cost. The run still ends.
 - Test: through the code that reads Bedrock's replies, such a call leaves the finding and its cost; so does the cost of any other reply that cannot be used.
 
+### J-268 The console lists a project's recent conversations (ADR-0021, ADR-0049)
+- The owner (2027-01-01): "add a session drop down in the factory console so i can easily navigate to recent sessions without needing the id to add to the url". A conversation had an address (J-266), and nothing in the console led to it.
+- The list is kept beside the conversations, one entry for each project, so front needs no right to read the whole table.
+- Test: a project's conversations are offered newest first, named by their outcome or else by their first words, as text and never as markup; choosing one opens it, and the first choice starts a new one; a message puts its conversation in the list, and so does opening one that is not there; one of another project is never listed; a list that cannot be read or written stops nothing else.
+
 ### J-267 The console's page loads quickly (ADR-0021, ADR-0049)
 - Found 2026-12-31: a page took 15 to 25 seconds, and the console answered two requests at once, so the owner's sign-in was refused with "Reserved Function Concurrent Invocation Limit Exceeded". The time went to computing, not to GitHub: each look-up in a product's records went through all of them and copied far more than it returned.
 - Test: a look-up of one test's evidence or edges, or of one kind of node, takes no longer because there are many others, and still returns the caller's own copy, in the same order; a job's refused attempts are found without copying other kinds of record; the console has a whole processor.
